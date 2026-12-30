@@ -103,7 +103,7 @@ test('all expected tables and indexes exist', async () => {
     for (const index of [
       'idx_devices_user', 'idx_room_order_position', 'idx_messages_room_epoch_seq',
       'idx_messages_room_created', 'idx_reactions_message', 'idx_local_messages_room',
-      'idx_attachments_message', 'idx_outbox_room', 'idx_sessions_room',
+      'idx_attachments_message', 'idx_outbox_room', 'idx_outbox_room_seq', 'idx_sessions_room',
       'idx_calls_room', 'idx_processed_events_time'
     ]) {
       assert.ok(indexes.includes(index), `missing index ${index}`)
@@ -133,6 +133,9 @@ test('amendment columns and tables are present', async () => {
     assert.ok(columns('local_messages').includes('speaker'))
     assert.ok(columns('local_messages').includes('content_type'))
     assert.ok(columns('local_messages').includes('card_data'))
+    assert.ok(columns('outbox').includes('queue_seq'))
+    assert.ok(columns('outbox').includes('last_error'))
+    assert.ok(columns('outbox').includes('state'))
     assert.ok(tableNames(db).includes('room_secrets'))
   } finally {
     await driver.close()

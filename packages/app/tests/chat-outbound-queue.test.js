@@ -1,0 +1,458 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+
+import chatPlugin from '../src/plugins/chat-plugin.js'
+import cryptoPlugin from '../src/plugins/crypto-plugin.js'
+import outboxPlugin from '../src/plugins/outbox-plugin.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
+import { decodeMessage } from '../src/lib/chat/message-envelope.js'
+import { createNodeDriver } from './helpers/sqlite.js'
+
+const plaintextCrypto = () => ({
+  mls: () => ({
+    hasGroup: () => true,
+    decryptMessage: async (_roomId, wire) => ({ plaintext: String(wire) }),
+    encryptMessage: async (_roomId, text) => ({ ciphertext: text, epoch: 1 })
+  }),
+  mlsSync: {
+    ensureKeyPackages: async () => {},
+    pollWelcomes: async () => [],
+    restoreRoomGroup: async () => false,
+    createRoomGroup: async () => false
+  }
+})
+
+const processAttachment = async (file, opts = {}) => {
+  opts.onProgress?.({ percent: 50, stage: 'uploading' })
+  return {
+    blob: file,
+    mimeType: file.type || 'application/octet-stream',
+    thumbnail: null,
+    width: null,
+    height: null,
+    duration: null,
+    quality: 'original'
+  }
+}
+
+const waitFor = async (condition, timeoutMs = 3000) => {
+  const started = Date.now()
+  while (!(await condition())) {
+    if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for condition')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+const createHarness = async (database = null) => {
+  const storage = (await storagePlugin.client.context({}))({})
+  const db = await storage.openSqlite('u-queue', { driver: createNodeDriver(database ?? undefined) })
+  const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const outbox = (await outboxPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-queue' }) },
+    storage
+  })
+  const chat = (await chatPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-queue' }) },
+    storage,
+    crypto: plaintextCrypto(),
+    outbox,
+    media: { processAttachment },
+    settings: { get: () => null },
+    preferences: { get: () => null, set: () => {}, delete: () => {}, keys: () => [] },
+    i18n: { t: (key) => key }
+  })
+  return {
+    chat,
+    db,
+    outbox,
+    close: async () => {
+      await storage.close('u-queue')
+    }
+  }
+}
+
+const createRoom = async (harness, name) => {
+  const room = await harness.chat.createRoom(name)
+  await harness.db.driver.run('UPDATE rooms SET server_room = 1 WHERE room_id = ?', [room.id])
+  return room
+}
+
+const fakeResponse = ({ ok = true, status = 200, body = {} } = {}) => ({
+  ok,
+  status,
+  json: async () => body
+})
+
+const photoFile = (name = 'photo.png') => new File([new Uint8Array([1, 2, 3, 4])], name, { type: 'image/png' })
+
+test('queue shows an upload bubble before upload finishes and keeps FIFO order', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let releaseUpload
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve })
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  const posts = []
+  const uploads = []
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploads.push(path)
+      uploadStartedResolve()
+      await uploadGate
+      return fakeResponse({ status: 201, body: { id: 'att-1' } })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      posts.push(decodeMessage(body.ciphertext))
+      return fakeResponse({
+        status: 201,
+        body: { message_id: `server-msg-${posts.length}`, epoch: 1, seq: posts.length }
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Queue Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+
+    const first = await harness.chat.enqueueMessage(room.id, 'photo caption', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'pending-photo',
+        name: 'photo.png',
+        mimeType: 'image/png',
+        size: 4,
+        file: photoFile(),
+        previewUrl: 'blob:photo'
+      }]
+    })
+    const second = await harness.chat.enqueueMessage(room.id, 'after photo', { localSend: true })
+
+    await uploadStarted
+    // Both bubbles are local immediately and the second send is queued behind
+    // the first upload instead of overtaking it.
+    const duringUpload = await harness.chat.listMessages(room.id)
+    assert.deepEqual(duringUpload.map((message) => message.plaintext), ['photo caption', 'after photo'])
+    assert.equal(duringUpload[0].id, first.id)
+    assert.equal(duringUpload[0].attachments[0].pending, true)
+    assert.equal(duringUpload[0].attachments[0].previewUrl, 'blob:photo')
+    assert.equal(duringUpload[1].id, second.id)
+    assert.equal(posts.length, 0)
+
+    releaseUpload()
+    await waitFor(() => harness.outbox.pending() === 0)
+    await waitFor(async () => {
+      const list = await harness.chat.listMessages(room.id)
+      return list.length === 2 && list.every((message) => message.sendState === 'sent')
+    })
+    assert.deepEqual(posts.map((post) => post.text), ['photo caption', 'after photo'])
+    assert.deepEqual(posts[0].attachments.map((attachment) => attachment.id), ['att-1'])
+    assert.equal(uploads.length, 1)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('permanent failure passes later messages, and retry reuses the uploaded attachment at the tail', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let failFirst = true
+  let uploadCount = 0
+  const messagePosts = []
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploadCount += 1
+      return fakeResponse({ status: 201, body: { id: `att-${uploadCount}` } })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      const decoded = decodeMessage(body.ciphertext)
+      messagePosts.push({ text: decoded.text, failed: false })
+      if (decoded.text === 'first' && failFirst) {
+        failFirst = false
+        messagePosts.at(-1).failed = true
+        return fakeResponse({ ok: false, status: 400, body: { error: 'bad request' } })
+      }
+      return fakeResponse({
+        status: 201,
+        body: { message_id: `server-${messagePosts.length}`, epoch: 1, seq: messagePosts.length }
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Retry Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+
+    const first = await harness.chat.enqueueMessage(room.id, 'first', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'photo',
+        name: 'photo.png',
+        mimeType: 'image/png',
+        size: 4,
+        file: photoFile()
+      }]
+    })
+    await waitFor(() => harness.outbox.get(first.id)?.state === 'failed')
+    assert.equal(harness.chat.outboundInfo(first.id).state, 'failed')
+    assert.match(harness.chat.outboundInfo(first.id).error, /400/)
+
+    const second = await harness.chat.enqueueMessage(room.id, 'second', { localSend: true })
+    await waitFor(() => harness.outbox.get(second.id) === null)
+
+    const retried = await harness.chat.retrySend(first.id)
+    assert.equal(retried, true)
+    await waitFor(() => harness.outbox.pending() === 0)
+    await waitFor(async () => {
+      const list = await harness.chat.listMessages(room.id)
+      return list.length === 2 && list.every((message) => message.sendState === 'sent')
+    })
+
+    assert.deepEqual(messagePosts.map((post) => post.text), ['first', 'second', 'first'])
+    assert.equal(messagePosts.filter((post) => post.failed).length, 1)
+    assert.equal(uploadCount, 1, 'retry reuses the attachment uploaded before the failed POST')
+    const list = await harness.chat.listMessages(room.id)
+    assert.deepEqual(list.map((message) => message.plaintext), ['second', 'first'])
+    assert.equal(list[1].attachments[0].id, 'att-1')
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('discarding a pending upload removes the bubble and stops the upload', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let aborted = false
+  let startedResolve
+  const started = new Promise((resolve) => { startedResolve = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      startedResolve()
+      return new Promise((_resolve, reject) => {
+        const onAbort = () => {
+          aborted = true
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        if (options.signal?.aborted) onAbort()
+        else options.signal?.addEventListener('abort', onAbort, { once: true })
+      })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      throw new Error('discarded messages must never be posted')
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Discard Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+
+    const pending = await harness.chat.enqueueMessage(room.id, 'discard me', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'photo',
+        name: 'photo.png',
+        mimeType: 'image/png',
+        size: 4,
+        file: photoFile()
+      }]
+    })
+    await started
+    await waitFor(async () => (await harness.chat.listMessages(room.id)).length === 1)
+    const removed = await harness.chat.discardSend(pending.id)
+    assert.equal(removed, true)
+    await waitFor(() => aborted)
+    assert.equal(harness.outbox.pending(), 0)
+    assert.deepEqual(await harness.chat.listMessages(room.id), [])
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('restarting restores queued messages and fails interrupted uploads with a re-add hint', async () => {
+  const sharedDb = new DatabaseSync(':memory:')
+  const first = await createHarness(sharedDb)
+  const originalFetch = globalThis.fetch
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(first, 'Restart Room')
+    // Always persist the local row immediately when enqueued, even before the
+    // queue worker can start uploading its attachment.
+    const interrupted = await first.chat.enqueueMessage(room.id, 'interrupted', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'lost',
+        name: 'lost.png',
+        mimeType: 'image/png',
+        size: 4,
+        file: photoFile('lost.png')
+      }]
+    })
+    globalThis.fetch = async (url, options = {}) => {
+      if (String(url).endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+      if (String(url).endsWith('/attachments') && options.method === 'POST') {
+        return new Promise(() => {})
+      }
+      return fakeResponse()
+    }
+    setSessionToken('token')
+    first.chat.startOutbound(controller.signal)
+    await first.chat.enqueueMessage(room.id, 'queued text', { localSend: true })
+    await waitFor(() => first.outbox.list(room.id).length >= 2)
+    await first.outbox.settled()
+    controller.abort()
+    const savedRows = await first.db.repos.outbox.all()
+    assert.ok(savedRows.length >= 2)
+    assert.ok(savedRows.some((row) => row.state === 'preparing' || row.state === 'sending'))
+
+    // Fresh session over the same SQLite database: the text goes out, while
+    // the interrupted upload becomes a visible permanent failure.
+    const second = await createHarness(sharedDb)
+    const posts = []
+    globalThis.fetch = async (url, options = {}) => {
+      const path = String(url)
+      if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+      if (path.endsWith('/messages') && options.method === 'POST') {
+        const decoded = decodeMessage(JSON.parse(options.body).ciphertext)
+        posts.push(decoded.text)
+        return fakeResponse({
+          status: 201,
+          body: { message_id: `srv-${posts.length}`, epoch: 1, seq: posts.length }
+        })
+      }
+      return fakeResponse()
+    }
+    const restarted = new AbortController()
+    second.chat.startOutbound(restarted.signal)
+    await waitFor(() => posts.includes('queued text'))
+    await waitFor(() => second.outbox.get(interrupted.id)?.state === 'failed')
+    assert.match(second.outbox.get(interrupted.id).lastError, /remove and resend|re-add attachment/i)
+    restarted.abort()
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    try { sharedDb.close() } catch {}
+  }
+})
+
+test('local rooms settle queued sends locally without network dispatch', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let fetchCalls = 0
+  globalThis.fetch = async () => {
+    fetchCalls += 1
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await harness.chat.createRoom('Local Queue Room')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'local hello', { localSend: true })
+    await waitFor(() => harness.outbox.pending() === 0)
+    await harness.outbox.settled()
+    await waitFor(async () => {
+      const [message] = await harness.chat.listMessages(room.id)
+      return message?.sendState === 'sent'
+    })
+    const messages = await harness.chat.listMessages(room.id)
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].id, sent.id)
+    assert.equal(messages[0].plaintext, 'local hello')
+    assert.equal(messages[0].sendState, 'sent')
+    assert.equal(fetchCalls, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('partial upload failure reuses the uploaded file and only re-uploads the missing one', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let uploadCount = 0
+  let failSecond = true
+  const uploads = []
+  const messagePosts = []
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploadCount += 1
+      uploads.push(uploadCount)
+      if (uploadCount === 2 && failSecond) {
+        failSecond = false
+        return fakeResponse({ ok: false, status: 400, body: { error: 'second rejected' } })
+      }
+      return fakeResponse({ status: 201, body: { id: `att-${uploadCount}` } })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      const decoded = decodeMessage(body.ciphertext)
+      messagePosts.push(decoded)
+      return fakeResponse({
+        status: 201,
+        body: { message_id: `srv-partial-${messagePosts.length}`, epoch: 1, seq: messagePosts.length }
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Partial Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'two files', {
+      localSend: true,
+      pendingAttachments: [
+        { key: 'one', name: 'first.png', mimeType: 'image/png', size: 4, file: photoFile('first.png') },
+        { key: 'two', name: 'second.png', mimeType: 'image/png', size: 4, file: photoFile('second.png') }
+      ]
+    })
+    await waitFor(() => harness.outbox.get(sent.id)?.state === 'failed')
+    assert.equal(uploadCount, 2)
+    const failedEntry = harness.outbox.get(sent.id)
+    assert.equal(failedEntry.payload.pendingAttachments[0].meta.id, 'att-1')
+    assert.equal(failedEntry.payload.pendingAttachments[1].meta, undefined)
+
+    assert.equal(await harness.chat.retrySend(sent.id), true)
+    await waitFor(() => harness.outbox.pending() === 0)
+    await waitFor(async () => {
+      const [message] = await harness.chat.listMessages(room.id)
+      return message?.sendState === 'sent'
+    })
+    assert.equal(uploads.length, 3, 'first file uploaded once, missing file retried once')
+    assert.equal(messagePosts[0].attachments.length, 2)
+    assert.deepEqual(messagePosts[0].attachments.map((attachment) => attachment.id), ['att-1', 'att-3'])
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})

@@ -362,8 +362,9 @@
       })
       if (results.some((result) => result.status === 'complete')) {
         const caption = i18n.t('p2p.sentNotice', { name: pickerFile.name })
-        const sent = await chat.send(activeRoomId(), caption, { localSend: true })
-        await extensions.emit('core.chat', 'chat:message-sent', { roomId: activeRoomId(), messageId: sent.id })
+        const roomId = activeRoomId()
+        const sent = await chat.enqueueMessage(roomId, caption, { localSend: true })
+        await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
         closePicker()
         return
       }
@@ -1112,10 +1113,10 @@
       renderAttachments()
     }
 
-    const clearAttachments = () => {
+    const clearAttachments = ({ abort = true, revoke = true } = {}) => {
       for (const entry of pendingAttachments) {
-        entry.controller?.abort()
-        if (entry.filePreviewUrl) URL.revokeObjectURL(entry.filePreviewUrl)
+        if (abort) entry.controller?.abort()
+        if (revoke && entry.filePreviewUrl) URL.revokeObjectURL(entry.filePreviewUrl)
       }
       pendingAttachments = []
       renderAttachments()
@@ -1131,6 +1132,7 @@
       entry.controller = controller
       entry.preset = preset
       entry.meta = null
+      entry.error = null
       entry.status = 'processing'
       entry.percent = 0
       entry.detail = i18n.t('composer.preparing')
@@ -1139,16 +1141,21 @@
       entry.promise = chat.uploadAttachment(activeRoomId(), entry.file, {
         preset,
         signal: controller.signal,
-        onProgress: ({ percent, stage }) => {
+        onProgress: (event) => {
           if (entry.controller !== controller) return
+          const { percent, stage } = event
           entry.percent = percent
           entry.detail = i18n.t('composer.progress', { label: stageLabel(stage), percent })
+          for (const listener of entry.progressListeners ?? []) {
+            try { listener(event) } catch {}
+          }
           renderAttachments()
         }
       }).then(async (meta) => {
         if (entry.controller !== controller) return null
         const { formatBytes } = await loadAttachmentHelpers()
         entry.meta = meta
+        entry.error = null
         entry.status = 'ready'
         entry.percent = 100
         entry.detail = i18n.t('composer.readyToSend', { size: formatBytes(meta.size) })
@@ -1156,6 +1163,7 @@
         return meta
       }).catch((err) => {
         if (entry.controller !== controller || err?.name === 'AbortError') return null
+        entry.error = err
         if (err?.status === 413) {
           void openPicker(entry.file, null)
           removeAttachment(entry.key)
@@ -1181,10 +1189,12 @@
           preset: settings.get('transcodeQuality') ?? 'balanced',
           controller: null,
           meta: null,
+          error: null,
           promise: null,
           status: 'processing',
           percent: 0,
-          detail: ''
+          detail: '',
+          progressListeners: new Set()
         }
         pendingAttachments.push(entry)
         startAttachment(entry, entry.preset)
@@ -1265,7 +1275,7 @@
       const roomId = activeRoomId()
       const replyTo = activeReply
       if (activeReply) clearContext()
-      const sent = await chat.send(roomId, '', {
+      const sent = await chat.enqueueMessage(roomId, '', {
         localSend: true,
         sticker: { pack_id: payload.pack_id, sticker_id: payload.sticker_id },
         ...(replyTo ? { replyTo } : {})
@@ -1365,12 +1375,8 @@
       const text = inputEl.value.trim()
 
       if (pendingAttachments.length > 0) {
-        // Wait for every upload to settle; failed ones can be retried.
-        await Promise.all(pendingAttachments.map((entry) => entry.promise))
-        const ready = pendingAttachments.filter((entry) => entry.meta)
-        if (ready.length === 0) return
+        const entries = pendingAttachments
         const caption = text
-        const attachments = ready.map((entry) => entry.meta)
         const mentions = normalizeMentions(caption, pendingMentions)
         const replyTo = activeReply
         pendingMentions = []
@@ -1378,11 +1384,12 @@
         state.paletteOpen = false
         updateSendState()
         void chat.clearDraft?.(roomId)
-        clearAttachments()
+        // The queue now owns these uploads and their preview URLs.
+        clearAttachments({ abort: false, revoke: false })
         if (activeReply) clearContext()
-        const sent = await chat.send(roomId, caption, {
+        const sent = await chat.enqueueMessage(roomId, caption, {
           localSend: true,
-          attachments,
+          pendingAttachments: entries,
           mentions,
           ...(replyTo ? { replyTo } : {})
         })
@@ -1428,7 +1435,11 @@
       pendingMentions = []
       if (activeReply) clearContext()
 
-      const sent = await chat.send(roomId, text, { localSend: true, replyTo, mentions })
+      const sent = await chat.enqueueMessage(roomId, text, {
+        localSend: true,
+        replyTo,
+        mentions
+      })
       await extensions.emit('core.chat', 'chat:message-sent', {
         roomId,
         messageId: sent.id

@@ -26,10 +26,19 @@ test('socket trigger applies the client- prefix', async () => {
 })
 
 test('outbox messages enter the queued state', async () => {
-  const api = (await outboxPlugin.client.context({}))({})
-  api.enqueue({ id: 'm1' })
+  const rows = new Map()
+  const repo = {
+    all: async () => [...rows.values()],
+    upsert: async (row) => { rows.set(row.outbox_id, row) },
+    remove: async (key) => { rows.delete(key) }
+  }
+  const api = (await outboxPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    storage: { openSqlite: async () => ({ repos: { outbox: repo } }) }
+  })
+  const entry = await api.enqueue({ id: 'm1', roomId: 'r1', payload: { text: 'hi' } })
   assert.equal(api.pending(), 1)
-  assert.equal(api.drain()[0].sendState, 'queued')
+  assert.equal(entry.state, 'queued')
 })
 
 test('command registry exposes core commands', () => {
