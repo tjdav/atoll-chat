@@ -6534,6 +6534,17 @@ test('media viewer delete confirms, handles failure, advances and restores focus
   // Viewer shortcuts are suspended while the confirmation is open.
   await page.keyboard.press('ArrowRight')
   await expect(counter).toHaveText('2 of 3')
+
+  // Android hardware Back cancels the confirmation without navigating.
+  await expect.poll(() => page.evaluate(() => typeof window.Capacitor?.Plugins?.App?.notifyListeners === 'function')).toBe(true)
+  await page.evaluate(() => window.Capacitor.Plugins.App.notifyListeners('backButton', { canGoBack: true }))
+  await expect(modal).toBeHidden()
+  await expect(viewer).toBeVisible()
+  await expect(counter).toHaveText('2 of 3')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('delete-media')
+
+  await page.locator('curation-media-viewer [data-action="delete-media"]').click()
+  await expect(modal).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toBeHidden()
   await expect(viewer).toBeVisible()
