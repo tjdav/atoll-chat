@@ -407,3 +407,32 @@ pub fn validate_request(body: &Value, max_ui_bytes: usize) -> (ValidationResult,
     )
 }
 
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_capsule_ui_validation_fixtures() {
+        let raw = include_str!("../../../../packages/app/tests/fixtures/capsule-ui-validation.json");
+        let doc: Value = serde_json::from_str(raw).expect("fixture JSON parses");
+        for case in doc["cases"].as_array().expect("cases array") {
+            let name = case["name"].as_str().unwrap_or("unnamed");
+            let source = case["source"].as_str().expect("source");
+            let expected_valid = case["valid"].as_bool().expect("valid bool");
+            let result = validate_ui_source(source, 1024 * 1024);
+            assert_eq!(result.valid, expected_valid, "fixture {name}: {:?}", result.errors);
+            if let Some(codes) = case["expectedCodes"].as_array() {
+                for code in codes {
+                    let code = code.as_str().expect("expected code string");
+                    assert!(
+                        result.errors.iter().any(|error| error.code == code),
+                        "fixture {name}: expected error code {code}, got {:?}",
+                        result.errors
+                    );
+                }
+            }
+        }
+    }
+}
