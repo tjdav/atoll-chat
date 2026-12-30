@@ -85,6 +85,7 @@ pub struct Config {
     pub extension_proxy_user_agent: String,
     pub extension_proxy_deny_domains: String,
     pub extension_proxy_deny_domains_path: String,
+    pub bot: crate::bot_config::BotConfig,
     pub sessions_enabled: bool,
     pub server_max_sessions_per_room: u32,
     pub server_max_session_participants: u32,
@@ -242,6 +243,8 @@ pub fn validate_attachment_limit(
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let app_env = env::var("APP_ENV").unwrap_or_else(|_| "production".to_string());
+
+        let bot = crate::bot_config::BotConfig::from_env();
 
         let app_url = env::var("APP_URL").ok();
         if app_env == "production" {
@@ -1465,6 +1468,7 @@ impl Config {
             key_transparency_enabled,
             key_transparency_log_path,
             key_transparency_auditor_keys,
+            bot,
             link_preview_proxy_enabled,
             link_preview_proxy_timeout_seconds,
             link_preview_proxy_max_bytes,
@@ -1667,6 +1671,7 @@ impl Config {
                 rate_p2p_signal_per_min: 120,
                 rate_mls_self_repair_per_min: 5,
             },
+            bot: crate::bot_config::BotConfig::default(),
             link_preview_proxy_enabled: false,
             link_preview_proxy_timeout_seconds: 5,
             link_preview_proxy_max_bytes: 1_048_576,

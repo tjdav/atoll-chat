@@ -6,6 +6,7 @@ pub mod attachments;
 pub mod audit;
 pub mod auth;
 pub mod backup;
+pub mod bot_config;
 pub mod calls;
 pub mod cleanup;
 pub mod cli;

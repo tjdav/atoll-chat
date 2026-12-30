@@ -39,6 +39,26 @@ pub struct WebSocketCapability {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct BotLimitsCapability {
+    pub max_capsules_per_user: u32,
+    pub max_bots_per_room: u32,
+    pub max_bots_per_user: u32,
+    pub max_state_bytes_per_bot: u64,
+    pub max_state_keys_per_bot: u32,
+    pub max_timers_per_bot: u32,
+    pub max_manifest_bytes: u64,
+    pub max_ui_source_bytes: u64,
+    pub max_asset_bytes: u64,
+    pub max_command_payload_bytes: u64,
+    pub max_events_per_minute: u32,
+    pub max_webhooks_per_minute: u32,
+    pub llm_daily_budget_units: u64,
+    pub event_log_retention_days: u64,
+    pub command_ttl_hours: u64,
+    pub state_revoke_grace_days: u64,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct CapabilitiesResponse {
     pub version: String,
     pub calling: bool,
@@ -90,6 +110,13 @@ pub struct CapabilitiesResponse {
     pub extension_proxy_max_response_bytes: u64,
     pub extension_proxy_supports_streaming: bool,
     pub extension_proxy_key: Option<String>,
+    pub bots_enabled: bool,
+    pub capsules_enabled: bool,
+    pub engine_available: bool,
+    pub llm_proxy_enabled: bool,
+    pub operator_queue_enabled: bool,
+    pub webhooks_enabled: bool,
+    pub bot_limits: BotLimitsCapability,
 }
 
 #[utoipa::path(
@@ -321,5 +348,29 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         extension_proxy_max_response_bytes: state.config.extension_proxy_max_response_bytes,
         extension_proxy_supports_streaming: false,
         extension_proxy_key,
+        bots_enabled: state.config.bot.bots_enabled,
+        capsules_enabled: state.config.bot.capsules_enabled,
+        engine_available: state.config.bot.engine_available,
+        llm_proxy_enabled: state.config.bot.llm_proxy_enabled,
+        operator_queue_enabled: state.config.bot.operator_queue_enabled,
+        webhooks_enabled: state.config.bot.webhooks_enabled,
+        bot_limits: BotLimitsCapability {
+            max_capsules_per_user: state.config.bot.max_capsules_per_user,
+            max_bots_per_room: state.config.bot.max_bots_per_room,
+            max_bots_per_user: state.config.bot.max_bots_per_user,
+            max_state_bytes_per_bot: state.config.bot.max_state_bytes_per_bot,
+            max_state_keys_per_bot: state.config.bot.max_state_keys_per_bot,
+            max_timers_per_bot: state.config.bot.max_timers_per_bot,
+            max_manifest_bytes: state.config.bot.max_manifest_bytes,
+            max_ui_source_bytes: state.config.bot.max_ui_source_bytes,
+            max_asset_bytes: state.config.bot.max_asset_bytes,
+            max_command_payload_bytes: state.config.bot.max_command_payload_bytes,
+            max_events_per_minute: state.config.bot.max_events_per_minute,
+            max_webhooks_per_minute: state.config.bot.max_webhooks_per_minute,
+            llm_daily_budget_units: state.config.bot.llm_daily_budget_units,
+            event_log_retention_days: state.config.bot.event_log_retention_days,
+            command_ttl_hours: state.config.bot.command_ttl_hours,
+            state_revoke_grace_days: state.config.bot.state_revoke_grace_days,
+        },
     })
 }
