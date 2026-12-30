@@ -7,6 +7,7 @@ export default definePlugin({
   client: {
     context: async () => {
       const host = await import('../lib/bot/capsule-host.js')
+      const surfaceState = await import('../lib/bot/surface-state.js')
       const { createBotApi } = await import('../lib/bot/api.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -16,8 +17,15 @@ export default definePlugin({
             return Boolean(capabilities.bots_enabled && capabilities.capsules_enabled)
           } catch { return false }
         }
+        const createSurfaceStateCache = (options = {}) => surfaceState.createSurfaceStateCache({
+          repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
+          ...options
+        })
         return {
           enabled,
+          surfaceState,
+          createSurfaceStateCache,
+          mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
           validateSource: (source, tag, coralite) => host.validateCapsuleSource(source, tag, coralite ?? globalThis.window?.__coralite__),
           mount: (options) => {
             const result = host.mountCapsule({ ...options, coralite: options?.coralite ?? globalThis.window?.__coralite__ })
