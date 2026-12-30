@@ -34,3 +34,57 @@ export const sealCommandPayload = (payload, pubkey) => sealBotEnvelope(payload, 
 export const openBotCommandPayload = async (env, secret) => JSON.parse(await openBotEnvelope(env, secret, BOT_INFO.command))
 export const sealJson = (v, pubkey, info) => sealBotEnvelope(JSON.stringify(v), pubkey, info)
 export const openJson = async (env, secret, info) => JSON.parse(await openBotEnvelope(env, secret, info))
+
+export const BOT_INFO_EXTRA = Object.freeze({ assetContentKey: 'bot-asset-content-key-v1' })
+export const bytesToB64uJson = (value) => bytesToB64u(enc.encode(JSON.stringify(value)))
+export const b64uToJson = (value) => JSON.parse(dec.decode(b64uToBytes(value)))
+
+export function generateUserKeyPair () {
+  const secretKey = crypto.getRandomValues(new Uint8Array(32))
+  const publicKey = bytesToB64u(x25519.getPublicKey(secretKey))
+  return { secretKey, publicKey }
+}
+
+export function publicKeyForSecret (secretKey) {
+  const secret = typeof secretKey === 'string' ? b64uToBytes(secretKey) : secretKey
+  return bytesToB64u(x25519.getPublicKey(secret))
+}
+
+export const sealSettingForBot = async (value, botCommandPubkey) =>
+  JSON.stringify(await sealJson(value, botCommandPubkey, BOT_INFO.settings))
+
+export const openSettingForBot = async (envelopeJson, botCommandSecret) =>
+  openJson(typeof envelopeJson === 'string' ? JSON.parse(envelopeJson) : envelopeJson, botCommandSecret, BOT_INFO.settings)
+
+export const sealSettingForClient = async (value, clientPublicKey) =>
+  JSON.stringify(await sealJson(value, clientPublicKey, BOT_INFO.settings))
+
+export const openClientSetting = async (envelopeOrJson, clientSecret) => {
+  const env = typeof envelopeOrJson === 'string' ? JSON.parse(envelopeOrJson) : envelopeOrJson
+  return openJson(env, clientSecret, BOT_INFO.settings)
+}
+
+export async function prepareSettingWrite ({ declaration, value, botCommandPubkey, clientPublicKey } = {}) {
+  if (!declaration || typeof declaration !== 'object') throw new Error('setting declaration required')
+  if (!botCommandPubkey) throw new Error('bot command public key required')
+  const valueEncryptedBot = await sealSettingForBot(value, botCommandPubkey)
+  if (declaration.secret) {
+    return { value_encrypted_bot: valueEncryptedBot }
+  }
+  if (!clientPublicKey) throw new Error('client public key required for non-secret settings')
+  const valueEncryptedClient = await sealSettingForClient(value, clientPublicKey)
+  return {
+    value_encrypted_bot: valueEncryptedBot,
+    value_encrypted_client: valueEncryptedClient
+  }
+}
+
+export const openCommandResult = async (resultCiphertext, userSecret) => {
+  const envelope = b64uToJson(resultCiphertext)
+  return openJson(envelope, userSecret, BOT_INFO.userMessage)
+}
+
+export const openBotUserMessage = async (messageCiphertext, userSecret) => {
+  const envelope = b64uToJson(messageCiphertext)
+  return openJson(envelope, userSecret, BOT_INFO.userMessage)
+}
