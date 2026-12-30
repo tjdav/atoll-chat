@@ -184,6 +184,34 @@ test('core token pairs meet WCAG AA contrast in light and dark themes', () => {
   }
 })
 
+test('skeleton status labels are visually hidden while remaining available to assistive tech', () => {
+  const base = read(join(ROOT, 'packages/ui/styles/base.css'))
+  const srOnly = base.match(/\.c-sr-only\s*\{([^}]*)\}/)
+  assert.ok(srOnly, 'base.css must provide the shared .c-sr-only utility')
+  assert.match(srOnly[1], /position:\s*absolute;/)
+  assert.match(srOnly[1], /width:\s*1px;/)
+  assert.match(srOnly[1], /height:\s*1px;/)
+  assert.match(srOnly[1], /overflow:\s*hidden;/)
+  assert.match(srOnly[1], /clip-path:\s*inset\(50%\);/)
+  assert.match(srOnly[1], /white-space:\s*nowrap;/)
+
+  const chatList = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-room-list.html'))
+  assert.match(chatList, /class="chat-rooms__loading-label c-sr-only"[\s\S]*\{\{ loadingLabel \}\}/)
+  assert.doesNotMatch(chatList, /\.chat-rooms__loading-label\s*\{/)
+
+  const thread = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-thread-view.html'))
+  assert.match(thread, /status\.className = 'chat-thread__loading-status c-sr-only'/)
+  assert.match(thread, /status\.textContent = i18n\.t\('chat\.decryptingMessages'\)/)
+  assert.doesNotMatch(thread, /\.chat-thread__loading-status\s*\{/)
+
+  const devices = read(join(ROOT, 'packages/app/src/extensions/settings/components/settings-devices-modal.html'))
+  assert.match(devices, /class="c-meta \{\{ statusClass \}\}" role="status" aria-live="polite"/)
+  assert.match(devices, /statusClass: \(\{ state \}\) => \(state\.loading \? 'c-sr-only' : ''\)/)
+
+  const skeleton = read(join(ROOT, 'packages/ui/components/util-skeleton.html'))
+  assert.match(skeleton, /class="skeleton-list__label c-sr-only">Loading…<\/span>/)
+})
+
 test('[hidden] is always removed from layout and accessibility tree', () => {
   const base = read(join(ROOT, 'packages/ui/styles/base.css'))
   assert.match(base, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/)
@@ -273,7 +301,8 @@ test('list panes own collection states while detail panes stay blank or own sele
 
   const chatList = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-room-list.html'))
   assert.match(chatList, /state\.loaded && state\.isEmpty \? 'empty'/)
-  assert.match(chatList, /hideSearch:.*!state\.loaded \|\| \(state\.isEmpty && !state\.hasQuery\)/)
+  assert.match(chatList, /hideSearch:.*!state\.loaded \|\| \(!state\.hasQuery && state\.roomCount < 10\)/)
+  assert.match(chatList, /state\.roomCount = rooms\.length/)
 
   const mediaGrid = read(join(ROOT, 'packages/app/src/extensions/media/components/media-grid-view.html'))
   assert.match(mediaGrid, /state\.loaded && state\.itemCount === 0 \? 'empty'/)

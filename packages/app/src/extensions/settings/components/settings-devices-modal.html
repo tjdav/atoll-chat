@@ -1,7 +1,7 @@
 <template id="settings-devices-modal">
   <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ devicesSignedInToYourAccount }}</p>
-    <p class="c-meta">{{ statusText }}</p>
+    <p class="c-meta {{ statusClass }}" role="status" aria-live="polite">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
     <div class="devices-skeleton" aria-hidden="true" hidden="{{ hideLoading }}">
       <ui-skeleton variant="heading" width="short"></ui-skeleton>
@@ -80,6 +80,7 @@
     titleLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.title'),
     backLabel: ({ i18n }) => i18n.t('common.back'),
     statusText: ({ state }) => state.statusMsg,
+    statusClass: ({ state }) => (state.loading ? 'c-sr-only' : ''),
     hideLoading: ({ state }) => !state.loading,
     devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
     done: ({ i18n }) => i18n.t('settingsdevicesmodal.text.done'),

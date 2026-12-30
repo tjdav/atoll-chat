@@ -4,12 +4,11 @@
     <ui-skeleton></ui-skeleton>
     <ui-skeleton width="medium"></ui-skeleton>
     <ui-skeleton width="short"></ui-skeleton>
-    <span class="skeleton-list__label">Loading…</span>
+    <span class="skeleton-list__label c-sr-only">Loading…</span>
   </div>
 </template>
 
 <style>
   .skeleton-list { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); }
   .skeleton-list ui-skeleton { width: min(80%, 480px); }
-  .skeleton-list__label { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
 </style>

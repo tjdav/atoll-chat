@@ -43,7 +43,6 @@
   .chat-thread__empty { flex: 1; min-height: 160px; }
   .chat-thread__skeleton { display: block; flex: 1; min-height: 200px; }
   .chat-thread__loading { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
-  .chat-thread__loading-status { align-self: center; color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .chat-thread__skeleton-bubbles { display: flex; flex-direction: column; gap: var(--space-3); }
   .chat-thread__skeleton-row { display: flex; align-items: flex-end; gap: var(--space-2); }
   .chat-thread__skeleton-row--own { justify-content: flex-end; }
@@ -943,7 +942,7 @@
         wrap.setAttribute('aria-busy', 'true')
       }
       const status = document.createElement('span')
-      status.className = 'chat-thread__loading-status'
+      status.className = 'chat-thread__loading-status c-sr-only'
       status.textContent = i18n.t('chat.decryptingMessages')
       if (older) status.setAttribute('role', 'status')
       wrap.appendChild(status)

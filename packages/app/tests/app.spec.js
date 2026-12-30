@@ -2852,19 +2852,30 @@ test('read aloud controls explain when no speech backend is available @chat @res
   await expect(section.locator('ui-search-select .ui-search-select__trigger')).toBeDisabled()
 })
 
-test('the room list search explains when nothing matches @chat @responsive', async ({ page }) => {
+test('the room list hides search for small collections and explains when nothing matches @chat @responsive', async ({ page }) => {
+  const room = (id) => ({ id: `room-search-${id}`, name: `Search Room ${id}`, current_user_role: 'member' })
+  let rooms = [room('1')]
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ rooms })
+    })
+  })
+
   await openApp(page, '/app/')
   const list = page.locator('chat-room-list')
   const empty = list.locator('util-empty-state[slot="empty"]')
-  await expect(empty).toHaveAttribute('variant', 'empty')
-  await expect(empty).toHaveAttribute('heading', 'No chats yet')
-  await expect(list.locator('ui-search-bar')).toBeHidden()
+  const searchBar = list.locator('ui-search-bar')
+  await expect(list.locator('li.chat-rooms__item')).toHaveCount(1)
+  await expect(empty).toBeHidden()
+  await expect(searchBar).toBeHidden()
 
-  await createRoom(page, 'Searchable Room')
-  const back = page.locator('[data-action="mobile-back"]')
-  if (await back.isVisible().catch(() => false)) await back.click()
-  await expect(list).toBeVisible()
-  const search = list.locator('ui-search-bar input')
+  rooms = Array.from({ length: 10 }, (_, index) => room(String(index + 1)))
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(list.locator('li.chat-rooms__item')).toHaveCount(10)
+  const search = searchBar.locator('input')
   await expect(search).toBeVisible()
   await search.fill('zzz')
   await expect(empty).toHaveAttribute('variant', 'no-results')
@@ -2877,6 +2888,19 @@ test('the room list search explains when nothing matches @chat @responsive', asy
   await expect(search).toHaveValue('')
   await expect(empty).toBeHidden()
   await expect.poll(() => search.evaluate((el) => document.activeElement === el)).toBe(true)
+
+  // An active query keeps the search visible even when the collection shrinks.
+  await search.fill('zzz')
+  await expect(empty).toHaveAttribute('variant', 'no-results')
+  rooms = [room('1')]
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(list.locator('li.chat-rooms__item')).toHaveCount(0)
+  await expect(searchBar).toBeVisible()
+  await clear.click()
+  await expect(search).toHaveValue('')
+  await expect(empty).toBeHidden()
+  await expect(list.locator('li.chat-rooms__item')).toHaveCount(1)
+  await expect(searchBar).toBeHidden()
 })
 
 test('the emoji picker inserts into the composer and reacts to a message @chat @responsive', async ({ page }, testInfo) => {
@@ -8178,8 +8202,19 @@ test('approving a linked device mints a session and seals the key bundle @securi
   await expect(page.getByRole('dialog', { name: 'Linked devices' })).toHaveCount(0)
   // Device rows are replaced by a skeleton while the request is in flight.
   await expect(modal.locator('ui-skeleton').first()).toBeVisible()
+  const deviceStatus = modal.locator('p.c-meta[role="status"]')
+  await expect(deviceStatus).toHaveText('Loading devices…')
+  const hiddenLoadingStatus = await deviceStatus.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    return { position: getComputedStyle(el).position, width: rect.width, height: rect.height }
+  })
+  expect(hiddenLoadingStatus.position).toBe('absolute')
+  expect(hiddenLoadingStatus.width).toBeLessThanOrEqual(1)
+  expect(hiddenLoadingStatus.height).toBeLessThanOrEqual(1)
   releaseDevices()
   await expect(modal.locator('ui-skeleton').first()).toBeHidden()
+  await expect(deviceStatus).toHaveText('1 active device(s)')
+  await expect(deviceStatus).not.toHaveCSS('position', 'absolute')
   await modal.locator('input[name="linkId"]').fill(linkId)
   await modal.locator('input[name="linkSecret"]').fill(linkSecret)
   await modal.locator('[data-action="check-device-link"]').click()
