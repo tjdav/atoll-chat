@@ -17,6 +17,14 @@
   .bots-detail__inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .bots-detail__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-sm); }
   .bots-detail__row-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+  .bots-detail__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-detail__summary[data-error="true"] { color: var(--color-danger-text); }
+  .bots-detail__prefs { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bots-detail__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-detail__messages { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bots-detail__message { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .bots-detail__message-meta { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .bots-detail__message-body { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 
 <script type="module">
@@ -33,6 +41,7 @@
   export async function client({ state, refs, router, bot, i18n, signal }) {
     const content = refs('content')
     let seq = 0
+    let inboxAbort = null
 
     const row = (label, value) => {
       const dt = document.createElement('dt')
@@ -248,28 +257,186 @@
     }
 
     const renderInbox = async (botId) => {
-      const messages = await bot.listInboxMessages(botId)
       clear()
-      const heading = document.createElement('p')
-      heading.className = 'bots-detail__section-title'
-      heading.textContent = i18n.t('bots.messages')
-      content.appendChild(heading)
-      if (!Array.isArray(messages) || messages.length === 0) {
-        const empty = document.createElement('p')
-        empty.textContent = i18n.t('bots.noMessages')
-        content.appendChild(empty)
+      state.failed = false
+      const local = new AbortController()
+      inboxAbort = local
+      const abortFromParent = () => local.abort()
+      if (signal.aborted) return
+      signal.addEventListener('abort', abortFromParent, { once: true })
+
+      const addSectionTitle = (key) => {
+        const title = document.createElement('p')
+        title.className = 'bots-detail__section-title'
+        title.textContent = i18n.t(key)
+        content.appendChild(title)
+      }
+      const addSummary = (text) => {
+        const p = document.createElement('p')
+        p.className = 'bots-detail__summary'
+        p.textContent = text
+        content.appendChild(p)
+        return p
+      }
+      const statusEl = document.createElement('p')
+      statusEl.className = 'bots-detail__summary'
+      statusEl.setAttribute('role', 'status')
+      statusEl.setAttribute('aria-live', 'polite')
+      statusEl.hidden = true
+      const setStatus = (text, error = false) => {
+        statusEl.textContent = text
+        statusEl.hidden = !text
+        if (error) statusEl.dataset.error = 'true'
+        else delete statusEl.dataset.error
+      }
+
+      addSectionTitle('bots.messages')
+      content.appendChild(statusEl)
+
+      let prefs = null
+      let key = null
+      let keyError = null
+      try {
+        const [prefsRaw, keyResult] = await Promise.all([
+          bot.getBotPreferences(botId).catch(() => null),
+          bot.ensureUserEncryptionKey().catch((err) => ({ error: err }))
+        ])
+        if (local.signal.aborted || signal.aborted) return
+        prefs = prefsRaw
+        if (keyResult?.error) keyError = keyResult.error?.message ?? String(keyResult.error)
+        else key = keyResult
+      } catch (err) {
+        if (local.signal.aborted || signal.aborted) return
+        keyError = err?.message ?? String(err)
+      }
+
+      addSectionTitle('bots.preferences')
+      const prefsWrap = document.createElement('div')
+      prefsWrap.className = 'bots-detail__prefs'
+      const checkboxField = (keyName) => {
+        const label = document.createElement('label')
+        label.className = 'bots-detail__check'
+        const input = document.createElement('input')
+        input.type = 'checkbox'
+        const text = document.createElement('span')
+        text.textContent = i18n.t(keyName)
+        label.append(input, text)
+        return { label, input }
+      }
+      const allowField = checkboxField('bots.allowDirectMessages')
+      const blockedField = checkboxField('bots.blockBot')
+      const mutedField = checkboxField('bots.muteBot')
+      allowField.input.checked = Boolean(prefs?.allowDirectMessages ?? prefs?.allow_direct_messages)
+      blockedField.input.checked = Boolean(prefs?.blocked)
+      mutedField.input.checked = Boolean(prefs?.muted)
+      prefsWrap.append(allowField.label, blockedField.label, mutedField.label)
+      content.appendChild(prefsWrap)
+      const saveBtn = document.createElement('button')
+      saveBtn.type = 'button'
+      saveBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      saveBtn.dataset.action = 'save-bot-preferences'
+      saveBtn.textContent = i18n.t('bots.savePreferences')
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true
+        setStatus(i18n.t('bots.savingPreferences'))
+        try {
+          const saved = await bot.updateBotPreferences(botId, {
+            allow_direct_messages: allowField.input.checked,
+            blocked: blockedField.input.checked,
+            muted: mutedField.input.checked
+          })
+          if (saved) {
+            allowField.input.checked = Boolean(saved.allowDirectMessages ?? saved.allow_direct_messages)
+            blockedField.input.checked = Boolean(saved.blocked)
+            mutedField.input.checked = Boolean(saved.muted)
+          }
+          setStatus(i18n.t('bots.preferencesSaved'))
+        } catch (err) {
+          setStatus(err?.message ?? String(err), true)
+        } finally {
+          saveBtn.disabled = false
+        }
+      }, { signal: local.signal })
+      content.appendChild(saveBtn)
+
+      addSectionTitle('bots.messageList')
+      if (keyError) {
+        addSummary(`${i18n.t('bots.keyUnavailable')}: ${keyError}`)
         return
       }
-      const dl = document.createElement('dl')
-      dl.className = 'bots-detail__rows'
-      dl.append(...row(i18n.t('bots.messageCount'), messages.length))
-      const unread = messages.filter((m) => !m.acked_at).length
-      dl.append(...row(i18n.t('bots.unread'), unread))
-      content.appendChild(dl)
+      if (!key) {
+        addSummary(i18n.t('bots.keyUnavailable'))
+        return
+      }
+
+      let entries = []
+      try {
+        entries = await bot.loadDecryptedInbox({ botId, userSecret: key.secretKey ?? key })
+      } catch (err) {
+        if (local.signal.aborted || signal.aborted) return
+        addSummary(err?.message ?? String(err))
+        return
+      }
+      if (local.signal.aborted || signal.aborted) return
+      const unread = entries.filter((entry) => entry?.message && !entry.message.acked_at).length
+      if (unread > 0) {
+        try {
+          await bot.acknowledgeDecryptedInbox({ botId, messages: entries })
+        } catch {}
+      }
+      if (local.signal.aborted || signal.aborted) return
+      addSummary(i18n.t('bots.inboxSummary', { count: entries.length, unread }))
+      if (entries.length === 0) {
+        addSummary(i18n.t('bots.noMessages'))
+      } else {
+        const list = document.createElement('div')
+        list.className = 'bots-detail__messages'
+        for (const entry of entries) {
+          const message = entry?.message ?? {}
+          const item = document.createElement('div')
+          item.className = 'bots-detail__message'
+          const meta = document.createElement('p')
+          meta.className = 'bots-detail__message-meta'
+          meta.textContent = [message.kind, message.result_type ?? message.resultType, message.created_at ?? message.createdAt]
+            .filter(Boolean)
+            .join(' · ')
+          const body = document.createElement('p')
+          body.className = 'bots-detail__message-body'
+          if (entry?.decryptionError) {
+            body.textContent = `${i18n.t('bots.decryptFailed')}: ${entry.decryptionError}`
+          } else {
+            const payload = entry?.payload
+            if (typeof payload === 'string') body.textContent = payload
+            else if (payload && typeof payload === 'object') {
+              const candidate = payload.body ?? payload.text ?? payload.message ?? payload.result
+              body.textContent = candidate === undefined ? JSON.stringify(payload, null, 2)
+                : (typeof candidate === 'string' ? candidate : JSON.stringify(candidate, null, 2))
+            } else body.textContent = payload == null ? '' : String(payload)
+          }
+          item.append(meta, body)
+          list.appendChild(item)
+        }
+        content.appendChild(list)
+      }
+
+      const refresh = async () => {
+        if (local.signal.aborted || signal.aborted) return
+        try {
+          await sync()
+        } catch {}
+      }
+      bot.subscribeInboxHints?.(refresh, local.signal)
+      bot.onReconnect?.(refresh, local.signal)
+      const timer = setInterval(refresh, 15_000)
+      local.signal.addEventListener('abort', () => clearInterval(timer), { once: true })
     }
 
     const sync = async () => {
       const current = ++seq
+      if (inboxAbort) {
+        inboxAbort.abort()
+        inboxAbort = null
+      }
       state.failed = false
       const id = router.getRoute().id
       if (!id) {

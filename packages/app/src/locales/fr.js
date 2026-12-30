@@ -1386,5 +1386,16 @@ export default Object.freeze({
   'operatorConsole.send': 'Envoyer la réponse',
   'operatorConsole.sending': 'Chiffrement et envoi…',
   'operatorConsole.answered': 'Réponse envoyée.',
-  'operatorConsole.conflict': 'Cette demande a déjà été traitée ou clôturée.'
+  'operatorConsole.conflict': 'Cette demande a déjà été traitée ou clôturée.',
+  'bots.preferences': 'Préférences de messages',
+  'bots.allowDirectMessages': 'Autoriser les messages directs de ce robot',
+  'bots.blockBot': 'Bloquer ce robot',
+  'bots.muteBot': 'Masquer les notifications de ce robot',
+  'bots.savePreferences': 'Enregistrer les préférences',
+  'bots.savingPreferences': 'Enregistrement des préférences…',
+  'bots.preferencesSaved': 'Préférences enregistrées.',
+  'bots.messageList': 'Messages',
+  'bots.keyUnavailable': 'Votre clé de chiffrement est indisponible sur cet appareil',
+  'bots.decryptFailed': 'Impossible de déchiffrer le message',
+  'bots.inboxSummary': '{count} messages · {unread} marqués comme lus',
 })

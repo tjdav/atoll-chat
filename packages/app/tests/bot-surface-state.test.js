@@ -104,6 +104,7 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     await plugin.revokeGrant('room_1', 'bot_1')
     await plugin.listVersions('cap_1')
     await plugin.putRoomSetting('room_1', 'bot_1', 'theme', { value: 'x' })
+    await plugin.getBotPreferences('bot_1')
     await plugin.listBotTokens('bot_1')
     await plugin.getBotHealth('bot_1')
     await plugin.resumeBot('bot_1')
@@ -116,6 +117,7 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
       '/api/v1/rooms/room_1/bots/bot_1',
       '/api/v1/capsules/cap_1/versions',
       '/api/v1/rooms/room_1/bots/bot_1/settings/theme',
+      '/api/v1/users/me/bots/bot_1/preferences',
       '/api/v1/bots/bot_1/tokens',
       '/api/v1/bots/bot_1/health',
       '/api/v1/bots/bot_1/resume',
@@ -126,7 +128,7 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     assert.equal(calls[2].options.method, 'DELETE')
     assert.equal(calls[3].options.method, 'GET')
     assert.equal(calls[4].options.method, 'PUT')
-    assert.equal(calls[7].options.method, 'POST')
+    assert.equal(calls[8].options.method, 'POST')
     assert.equal(typeof plugin.createSurfaceStateCache, 'function')
     assert.equal(typeof plugin.mergeSurfaceSnapshot, 'function')
 

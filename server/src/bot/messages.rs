@@ -888,6 +888,35 @@ pub struct UpdateBotPreferenceRequest {
     pub muted: Option<bool>,
 }
 
+pub async fn get_user_bot_preference(
+    pool: &SqlitePool,
+    user_id: &str,
+    bot_id: &str,
+) -> Result<Value, ApiError> {
+    let bot_exists: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM bot_identities WHERE id = ?")
+            .bind(bot_id)
+            .fetch_optional(pool)
+            .await?;
+    if bot_exists.is_none() {
+        return Err(ApiError::NotFound("bot_not_found".to_string()));
+    }
+    let existing: Option<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT allow_direct_messages, blocked, muted FROM bot_user_preferences WHERE user_id = ? AND bot_id = ?",
+    )
+    .bind(user_id)
+    .bind(bot_id)
+    .fetch_optional(pool)
+    .await?;
+    let (allow, blocked, muted) = existing.unwrap_or((0, 0, 0));
+    Ok(json!({
+        "botId": bot_id,
+        "allowDirectMessages": allow == 1,
+        "blocked": blocked == 1,
+        "muted": muted == 1
+    }))
+}
+
 pub async fn update_user_bot_preference(
     pool: &SqlitePool,
     user_id: &str,

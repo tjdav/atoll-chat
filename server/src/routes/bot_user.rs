@@ -339,6 +339,27 @@ pub async fn ack_inbox_messages(
 }
 
 #[utoipa::path(
+    get,
+    path = "/api/v1/users/me/bots/{bot_id}/preferences",
+    tag = "Bot User",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Current bot preferences for this user"),
+        (status = 404, description = "Bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_bot_preferences(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        messages::get_user_bot_preference(&state.pool, &auth.user_id, &bot_id).await?,
+    ))
+}
+
+#[utoipa::path(
     put,
     path = "/api/v1/users/me/bots/{bot_id}/preferences",
     tag = "Bot User",

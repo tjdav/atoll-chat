@@ -1387,5 +1387,16 @@ export default Object.freeze({
   'operatorConsole.send': 'Send response',
   'operatorConsole.sending': 'Encrypting and sending…',
   'operatorConsole.answered': 'Response sent.',
-  'operatorConsole.conflict': 'This request was already answered or closed.'
+  'operatorConsole.conflict': 'This request was already answered or closed.',
+  'bots.preferences': 'Message preferences',
+  'bots.allowDirectMessages': 'Allow direct messages from this bot',
+  'bots.blockBot': 'Block this bot',
+  'bots.muteBot': 'Mute notifications from this bot',
+  'bots.savePreferences': 'Save preferences',
+  'bots.savingPreferences': 'Saving preferences…',
+  'bots.preferencesSaved': 'Preferences saved.',
+  'bots.messageList': 'Messages',
+  'bots.keyUnavailable': 'Your encryption key is unavailable on this device',
+  'bots.decryptFailed': 'Could not decrypt message',
+  'bots.inboxSummary': '{count} messages · {unread} marked read',
 })

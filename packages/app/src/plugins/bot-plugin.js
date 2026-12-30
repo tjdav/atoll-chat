@@ -90,6 +90,7 @@ export default definePlugin({
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),
           putRoomSetting: guarded('putRoomSetting'),
+          getBotPreferences: guarded('getBotPreferences'),
           updateBotPreferences: guarded('updateBotPreferences'),
           listInboxThreads: guarded('listInboxThreads'),
           listInboxMessages: guarded('listInboxMessages'),
@@ -138,6 +139,10 @@ export default definePlugin({
               if (typeof off === 'function') offs.push(off)
             }
             return () => { for (const off of offs) off() }
+          },
+          subscribeInboxHints: (callback, abortSignal) => {
+            const off = instanceContext?.socket?.on?.('bot.inbox.updated', callback, abortSignal)
+            return typeof off === 'function' ? off : () => {}
           },
           listBotTokens: guarded('listBotTokens'),
           revokeBotToken: guarded('revokeBotToken'),
