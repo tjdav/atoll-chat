@@ -9,7 +9,9 @@
       has-preview="{{ hasPreviewAttr }}"
       has-prev="{{ hasPrevAttr }}"
       has-next="{{ hasNextAttr }}"
+      can-zoom="{{ canZoomAttr }}"
       zoom-label="{{ zoomLabel }}"
+      zoom-reset-label="{{ zoomResetLabel }}"
       has-room="{{ hasRoomAttr }}"
       counter-label="{{ counterLabel }}"
       close-label="{{ closeLabel }}"
@@ -29,14 +31,17 @@
       delete-label="{{ delete }}"
     >
       <div slot="media" class="media-viewer__media-slot" ref="stageEl" data-zoomed="{{ zoomedAttr }}">
-        <div class="media-viewer__placeholder" ref="placeholderEl" aria-hidden="true" hidden></div>
-        <ui-spinner class="media-viewer__loading" ref="loadingEl" size="md" aria-hidden="true" hidden></ui-spinner>
-        <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
-        <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
-        <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
+        <div class="media-viewer__preview-kit" ref="previewKit" hidden>
+          <div class="media-viewer__placeholder" ref="placeholderEl" aria-hidden="true" hidden></div>
+          <ui-spinner class="media-viewer__loading" ref="loadingEl" size="md" aria-hidden="true" hidden></ui-spinner>
+          <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
+          <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
+          <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
+        </div>
       </div>
       <div slot="strip" class="media-viewer__strip-list" ref="stripEl"></div>
     </curation-media-viewer>
+    <p class="media-viewer__live media-viewer__sr" ref="liveRegion" role="status" aria-live="polite" aria-atomic="true"></p>
   </div>
   <div class="media-viewer-panel__document" hidden="{{ hideDocumentPane }}">
     <curation-document-detail
@@ -73,18 +78,30 @@
   .doc-detail__preview audio { width: 100%; }
   .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
-  .media-viewer__media-slot { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
-  .media-viewer__media-slot[data-zoomed="true"] { touch-action: none; cursor: grab; }
-  .media-viewer__media-slot[data-dragging="true"] { cursor: grabbing; }
+  .media-viewer__media-slot { position: relative; display: flex; align-items: stretch; justify-content: flex-start; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
+  .media-viewer__media-slot::-webkit-scrollbar { display: none; }
+  .media-viewer__preview-kit { display: none !important; }
+  .media-viewer__media-slot[data-zoomed="true"] { overflow: hidden; scroll-snap-type: none; touch-action: none; cursor: grab; }
+  .media-viewer__media-slot[data-dragging="true"] { cursor: grabbing; scroll-snap-type: none; }
   .media-viewer__media-slot[data-zoomed="true"] .media-viewer__preview:not(.media-viewer__preview--audio) { pointer-events: none; }
   .media-viewer__media-slot[data-dragging="true"] .media-viewer__preview { transition: none; }
+  .media-viewer__slide { position: relative; flex: 0 0 100%; width: 100%; height: 100%; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; }
+  .media-viewer__slide-fallback { position: absolute; inset: 0; z-index: 0; display: grid; place-items: center; color: var(--color-call-muted); font-size: clamp(56px, 12vw, 160px); font-weight: var(--font-weight-bold); letter-spacing: 0.08em; pointer-events: none; user-select: none; }
+  .media-viewer__slide-thumb { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: blur(24px); transform: scale(1.08); opacity: 0.72; pointer-events: none; }
+  .media-viewer__slide-thumb[hidden] { display: none !important; }
+  .media-viewer__slide[data-thumb="true"] .media-viewer__slide-fallback { display: none; }
+  .media-viewer__slide[data-active="true"] .media-viewer__slide-fallback,
+  .media-viewer__slide[data-active="true"] .media-viewer__slide-thumb { display: none; }
+  .media-viewer__live,
+  .media-viewer__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .media-viewer__delete-body { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); color: var(--color-text-muted); }
   .media-viewer__placeholder { position: absolute; inset: -24px; z-index: 0; background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(24px); transform: scale(1.08); opacity: 0.72; transition: opacity 160ms ease; pointer-events: none; }
   .media-viewer__placeholder[hidden] { display: none !important; }
   .media-viewer__loading { position: absolute; z-index: 2; color: var(--color-call-text); pointer-events: none; }
   .media-viewer__loading[hidden] { display: none !important; }
   .media-viewer__preview { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease, opacity 160ms ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
   .media-viewer__preview[hidden] { display: none !important; }
-  .media-viewer__preview--audio { width: min(420px, 100%); background: transparent; }
+  .media-viewer__preview--audio { width: min(420px, 100%); height: 54px; max-height: none; background: transparent; }
   .media-viewer__strip-list { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline: auto; height: 60px; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
   .media-viewer__strip-list::-webkit-scrollbar { display: none; }
   .media-viewer__thumb { width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
@@ -108,6 +125,7 @@
       hasRoom: false,
       scopeMismatch: false,
       zoom: 1,
+      zoomable: true,
       hasPrev: false,
       hasNext: false,
       counterIndex: 0,
@@ -152,7 +170,9 @@
     hasPrevAttr: ({ state }) => String(state.hasPrev),
     hasNextAttr: ({ state }) => String(state.hasNext),
     hasRoomAttr: ({ state }) => String(state.hasRoom),
+    canZoomAttr: ({ state }) => String(state.zoomable),
     zoomLabel: ({ state }) => `${state.zoom}×`,
+    zoomResetLabel: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.resetZoom'),
     zoomedAttr: ({ state }) => String(state.zoom > 1),
     counterLabel: ({ state, i18n }) => i18n.t('media.counter', {
       index: state.counterIndex,
@@ -197,24 +217,138 @@
     const docPreviewEl = refs('docPreviewEl')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
+    const previewKit = refs('previewKit')
+    const liveRegion = refs('liveRegion')
+    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio]
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
+    let currentRoomId = null
+    let currentIsImage = false
     let activeBlobUrl = null
     let renderSeq = 0
     let siblings = []
+    let slideEls = new Map()
+    let slideKey = ''
     const thumbUrls = new Map()
     const thumbPending = new Set()
     const stripThumbSize = 60
     const stripGap = 6
     const maxThumbUrls = 96
+    const maxPrefetchBytes = 16 * 1024 * 1024
+    const prefetchAttempted = new Set()
     let stripHandle = null
     let stripKey = ''
     let stripScrollToken = 0
+    let stripFocusActive = false
     let panX = 0
     let panY = 0
     let pointerDrag = null
     let placeholderTimer = null
+    let scrollSettleTimer = null
+    let settleGuardLeft = null
+    let settleGuardTimer = null
+    let pendingSettleId = null
+    let pendingRevealId = null
+    let pendingRevealSmooth = false
+    let dragSnapTimer = null
+    let viewerActive = false
+    let viewerReady = false
+    let viewerEntryFocus = null
+    let lastActiveItemId = null
+    let announceTimer = null
+    let zoomAnnounceTimer = null
+    let dismissCandidate = null
+    let dismissOffset = 0
+    let dismissTimer = null
+    let dismissing = false
+    let pinchState = null
+    const activePointers = new Map()
+    let suppressPointerUntilClear = false
+    let lastTap = null
+    let wheelGestureActive = false
+    let wheelIdleTimer = null
+    let lastWheelNav = 0
+    let deleteDialog = null
+    let deleteBusy = false
+
+    const mimeOf = (item) => String(item?.mimeType || item?.type || '')
+    const isImageItem = (item) => mimeOf(item).startsWith('image/')
+    const prefersReducedMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+    const clampZoom = (value) => Math.min(5, Math.max(1, Math.round(Number(value) * 100) / 100))
+    const slideCounterLabel = () => i18n.t('media.counter', {
+      index: state.counterIndex,
+      total: state.counterTotal || state.counterIndex
+    })
+    const announce = (text) => {
+      if (!text || !liveRegion) return
+      if (announceTimer) clearTimeout(announceTimer)
+      liveRegion.textContent = ''
+      announceTimer = setTimeout(() => {
+        announceTimer = null
+        if (signal.aborted) return
+        liveRegion.textContent = text
+      }, 20)
+    }
+    const announceSlideChange = () => {
+      if (!currentItem) return
+      announce(i18n.t('mediaviewerpanel.aria.liveSlide', {
+        title: state.title || currentItem.name || currentItem.id,
+        counter: slideCounterLabel()
+      }))
+    }
+    const announceZoom = () => {
+      const label = `${clampZoom(state.zoom)}×`
+      announce(i18n.t('mediaviewerpanel.aria.zoomLevel', { zoom: label }))
+    }
+    const scheduleZoomAnnounce = () => {
+      if (zoomAnnounceTimer) clearTimeout(zoomAnnounceTimer)
+      zoomAnnounceTimer = setTimeout(() => {
+        zoomAnnounceTimer = null
+        if (!signal.aborted) announceZoom()
+      }, 180)
+    }
+    const setDismissVisual = (y, progress, animate) => {
+      if (typeof surface.setDismissDrag === 'function') {
+        surface.setDismissDrag({ y, progress, animate })
+      }
+    }
+    const clearDismissVisual = () => {
+      if (typeof surface.clearDismissDrag === 'function') surface.clearDismissDrag()
+    }
+    const resetDismissGesture = (animate = false) => {
+      dismissCandidate = null
+      if (dismissTimer) {
+        clearTimeout(dismissTimer)
+        dismissTimer = null
+      }
+      dismissOffset = 0
+      dismissing = false
+      if (animate && !prefersReducedMotion()) {
+        setDismissVisual(0, 0, true)
+        dismissTimer = setTimeout(() => {
+          dismissTimer = null
+          if (!signal.aborted) clearDismissVisual()
+        }, 240)
+      } else {
+        clearDismissVisual()
+      }
+    }
+    const clearSettleGuard = () => {
+      if (settleGuardTimer) {
+        clearTimeout(settleGuardTimer)
+        settleGuardTimer = null
+      }
+      settleGuardLeft = null
+    }
+    const clearLongPressTimers = () => {
+      if (scrollSettleTimer) { clearTimeout(scrollSettleTimer); scrollSettleTimer = null }
+      clearSettleGuard()
+      if (dragSnapTimer) { clearTimeout(dragSnapTimer); dragSnapTimer = null }
+      if (wheelIdleTimer) { clearTimeout(wheelIdleTimer); wheelIdleTimer = null }
+      if (announceTimer) { clearTimeout(announceTimer); announceTimer = null }
+      if (zoomAnnounceTimer) { clearTimeout(zoomAnnounceTimer); zoomAnnounceTimer = null }
+    }
 
     const activePreview = () => {
       if (!previewImg.hidden) return previewImg
@@ -276,6 +410,25 @@
     }
 
     const revokeBlob = () => {
+      clearLongPressTimers()
+      if (dismissTimer) {
+        clearTimeout(dismissTimer)
+        dismissTimer = null
+      }
+      dismissCandidate = null
+      dismissing = false
+      dismissOffset = 0
+      clearDismissVisual()
+      pinchState = null
+      for (const id of activePointers.keys()) {
+        try {
+          if (stageEl.hasPointerCapture(id)) stageEl.releasePointerCapture(id)
+        } catch {}
+      }
+      activePointers.clear()
+      suppressPointerUntilClear = false
+      lastTap = null
+      wheelGestureActive = false
       if (activeBlobUrl) {
         URL.revokeObjectURL(activeBlobUrl)
         activeBlobUrl = null
@@ -304,6 +457,16 @@
     }
     signal.addEventListener('abort', () => {
       revokeBlob()
+      closeDeleteDialog({ restoreFocus: false })
+      const entryFocus = viewerEntryFocus
+      if (viewerActive) {
+        viewerActive = false
+        lastActiveItemId = null
+        surface.deactivateViewer?.(false)
+      }
+      if (entryFocus instanceof HTMLElement && entryFocus.isConnected) entryFocus.focus({ preventScroll: true })
+      viewerReady = false
+      viewerEntryFocus = null
       for (const url of thumbUrls.values()) URL.revokeObjectURL(url)
       thumbUrls.clear()
       thumbPending.clear()
@@ -324,8 +487,14 @@
       })
     }
 
-    const goTo = (id) => {
+    const goTo = (id, options = {}) => {
       if (!id) return
+      const at = index()
+      const targetAt = siblings.findIndex((item) => item.id === id)
+      const adjacent = at >= 0 && targetAt >= 0 && Math.abs(targetAt - at) === 1
+      const smooth = options.smooth !== undefined ? Boolean(options.smooth) : adjacent
+      pendingRevealId = id
+      pendingRevealSmooth = smooth && !options.fromScroll
       const route = router.getRoute()
       const params = route.params ?? {}
       if (route.overlay === 'media-viewer') {
@@ -343,6 +512,134 @@
       state.hasNext = at >= 0 && at < siblings.length - 1
       state.counterIndex = currentItem ? (at >= 0 ? at + 1 : 1) : 0
       state.counterTotal = currentItem ? Math.max(siblings.length, at >= 0 ? at + 1 : 1) : 0
+    }
+
+    const slideFallbackText = (item) => (item?.name || item?.id || '?').slice(0, 2).toUpperCase()
+    const createSlideEl = (item) => {
+      const slide = document.createElement('div')
+      slide.className = 'media-viewer__slide'
+      slide.dataset.mediaId = item.id
+      slide.dataset.active = 'false'
+      slide.setAttribute('aria-hidden', 'true')
+      const fallback = document.createElement('span')
+      fallback.className = 'media-viewer__slide-fallback'
+      fallback.setAttribute('aria-hidden', 'true')
+      fallback.textContent = slideFallbackText(item)
+      const thumb = document.createElement('img')
+      thumb.className = 'media-viewer__slide-thumb'
+      thumb.alt = ''
+      thumb.decoding = 'async'
+      thumb.hidden = true
+      thumb.addEventListener('error', () => {
+        delete slide.dataset.thumb
+        delete slide.dataset.thumbUrl
+        thumb.hidden = true
+        thumb.removeAttribute('src')
+      }, { signal })
+      slide.append(fallback, thumb)
+      return slide
+    }
+    const detachPreview = () => {
+      for (const node of previewNodes) {
+        if (node && node.parentElement !== previewKit) previewKit.appendChild(node)
+      }
+    }
+    const syncSlides = () => {
+      const nextKey = siblings.map((item) => `${item.id}\u0000${item.name || ''}`).join('\u0001')
+      if (nextKey !== slideKey) {
+        slideKey = nextKey
+        prefetchAttempted.clear()
+        detachPreview()
+        slideEls = new Map()
+        stageEl.replaceChildren(previewKit)
+        for (const item of siblings) {
+          const slide = createSlideEl(item)
+          slideEls.set(item.id, slide)
+          stageEl.appendChild(slide)
+        }
+      }
+      const activeId = currentItem?.id
+      for (const [id, slide] of slideEls) {
+        const active = id === activeId
+        slide.dataset.active = String(active)
+        if (active) slide.removeAttribute('aria-hidden')
+        else slide.setAttribute('aria-hidden', 'true')
+      }
+      const activeSlide = activeId ? slideEls.get(activeId) : null
+      if (activeSlide) {
+        if (previewNodes.some((node) => node && node.parentElement !== activeSlide)) {
+          for (const node of previewNodes) {
+            if (node) activeSlide.appendChild(node)
+          }
+        }
+      } else {
+        detachPreview()
+      }
+    }
+    const scrollTrackTo = (left, smooth) => {
+      if (smooth && !prefersReducedMotion() && typeof stageEl.scrollTo === 'function') {
+        clearSettleGuard()
+        settleGuardLeft = left
+        settleGuardTimer = setTimeout(() => {
+          settleGuardTimer = null
+          settleGuardLeft = null
+        }, 700)
+        stageEl.scrollTo({ left, behavior: 'smooth' })
+      } else {
+        clearSettleGuard()
+        stageEl.scrollLeft = left
+      }
+    }
+    const alignSlideIndex = (idx, smooth = false) => {
+      const item = siblings[idx]
+      const slide = item ? slideEls.get(item.id) : null
+      if (!slide) return
+      scrollTrackTo(slide.offsetLeft, smooth)
+    }
+    const alignActiveSlide = (smooth = false) => {
+      const targetId = currentItem?.id
+      if (!targetId) return
+      let attempts = 0
+      const apply = () => {
+        if (signal.aborted || currentItem?.id !== targetId) return
+        const slide = slideEls.get(targetId)
+        if (!slide) return
+        if (stageEl.clientWidth <= 0 && attempts++ < 12) {
+          requestAnimationFrame(apply)
+          return
+        }
+        scrollTrackTo(slide.offsetLeft, smooth)
+      }
+      apply()
+    }
+    const snappedIndex = () => {
+      if (siblings.length === 0) return -1
+      const first = slideEls.get(siblings[0].id)
+      const width = first?.offsetWidth || stageEl.clientWidth || 1
+      const base = first?.offsetLeft ?? 0
+      const at = Math.round((stageEl.scrollLeft - base) / width)
+      return Math.max(0, Math.min(siblings.length - 1, at))
+    }
+    const prefetchAllowed = () => {
+      const connection = globalThis.navigator?.connection
+      if (!connection) return true
+      if (connection.saveData) return false
+      return !['slow-2g', '2g'].includes(String(connection.effectiveType || ''))
+    }
+    const prefetchNeighbours = () => {
+      const at = index()
+      if (at < 0 || !prefetchAllowed()) return
+      for (const offset of [-1, 1]) {
+        const item = siblings[at + offset]
+        if (!item || !isImageItem(item)) continue
+        if (prefetchAttempted.has(item.id)) continue
+        if (blobCache.get(item.id) || chat?.attachmentPreviewUrl?.(item)) continue
+        if (!item.serverAttachmentId || !item.inputKey) continue
+        const size = Number(item.size)
+        if (Number.isFinite(size) && size > maxPrefetchBytes) continue
+        prefetchAttempted.add(item.id)
+        void Promise.resolve(chat?.loadAttachmentPreview?.(item)).catch?.(() => {})
+      }
     }
 
     const findStripTile = (id) => {
@@ -373,17 +670,59 @@
       tile.replaceChildren(img)
     }
 
-    const trimThumbUrls = () => {
-      if (thumbUrls.size <= maxThumbUrls) return
+    const paintSlideThumb = (slide, url) => {
+      if (!slide || !url) return
+      const thumb = slide.querySelector('.media-viewer__slide-thumb')
+      if (!thumb) return
+      if (slide.dataset.thumbUrl === url && !thumb.hidden) return
+      slide.dataset.thumbUrl = url
+      slide.dataset.thumb = 'true'
+      thumb.src = url
+      thumb.hidden = false
+    }
+
+    const clearSlideThumb = (id) => {
+      const slide = slideEls.get(id)
+      if (!slide) return
+      delete slide.dataset.thumb
+      delete slide.dataset.thumbUrl
+      const thumb = slide.querySelector('.media-viewer__slide-thumb')
+      if (!thumb) return
+      thumb.hidden = true
+      thumb.removeAttribute('src')
+    }
+
+    const applyThumbToTargets = (id, url) => {
+      const tile = findStripTile(id)
+      if (tile) paintStripThumb(tile, url)
+      const slide = slideEls.get(id)
+      if (slide) paintSlideThumb(slide, url)
+    }
+
+    const protectedThumbIds = (extraId = null) => {
       const active = new Set()
       for (const child of stripEl.children) {
         if (child.dataset?.mediaId) active.add(child.dataset.mediaId)
       }
+      const at = index()
+      for (let offset = -2; offset <= 2; offset += 1) {
+        const item = siblings[at + offset]
+        if (item) active.add(item.id)
+      }
+      if (currentItem?.id) active.add(currentItem.id)
+      if (extraId) active.add(extraId)
+      return active
+    }
+
+    const trimThumbUrls = (extraId = null) => {
+      if (thumbUrls.size <= maxThumbUrls) return
+      const active = protectedThumbIds(extraId)
       for (const [id, url] of thumbUrls) {
         if (thumbUrls.size <= maxThumbUrls) break
         if (active.has(id)) continue
         URL.revokeObjectURL(url)
         thumbUrls.delete(id)
+        clearSlideThumb(id)
       }
     }
 
@@ -392,24 +731,24 @@
       if (previous && previous !== url) URL.revokeObjectURL(previous)
       thumbUrls.delete(id)
       thumbUrls.set(id, url)
-      trimThumbUrls()
+      trimThumbUrls(id)
     }
 
-    const loadStripThumb = (item, tile) => {
-      if (!item || !tile) return
+    const requestThumb = (item) => {
+      if (!item) return
       const known = thumbUrls.get(item.id)
       if (known) {
         thumbUrls.delete(item.id)
         thumbUrls.set(item.id, known)
-        paintStripThumb(tile, known)
+        applyThumbToTargets(item.id, known)
         return
       }
-      const mime = String(item.mimeType || '')
+      const mime = mimeOf(item)
       const cached = blobCache.get(item.id)
       if (cached && mime.startsWith('image/')) {
         const url = URL.createObjectURL(new Blob([cached], { type: mime }))
         rememberThumbUrl(item.id, url)
-        paintStripThumb(tile, url)
+        applyThumbToTargets(item.id, url)
         return
       }
       if (!item.thumbnailData && (!item.thumbnailFileId || !item.thumbnailKey)) return
@@ -422,18 +761,42 @@
           if (!siblings.some((entry) => entry.id === item.id)) return
           const url = URL.createObjectURL(thumbnail)
           rememberThumbUrl(item.id, url)
-          const currentTile = findStripTile(item.id)
-          if (currentTile) paintStripThumb(currentTile, url)
+          applyThumbToTargets(item.id, url)
         } catch {} finally {
           thumbPending.delete(item.id)
         }
       })()
     }
 
+    const loadStripThumb = (item, tile) => {
+      if (!item || !tile) return
+      requestThumb(item)
+      const known = thumbUrls.get(item.id)
+      if (known) paintStripThumb(tile, known)
+    }
+
+    const loadSlideThumb = (item, slide) => {
+      if (!item || !slide) return
+      requestThumb(item)
+    }
+
+    const syncThumbWindow = () => {
+      const at = index()
+      if (at < 0) return
+      for (let offset = -2; offset <= 2; offset += 1) {
+        const item = siblings[at + offset]
+        if (!item) continue
+        const slide = slideEls.get(item.id)
+        if (slide) loadSlideThumb(item, slide)
+      }
+      trimThumbUrls()
+    }
+
     const patchStripTile = (tile, item) => {
       tile.setAttribute('aria-label', item.name)
       tile.title = item.name
       tile.setAttribute('aria-current', String(Boolean(item.isCurrent)))
+      tile.tabIndex = item.isCurrent ? 0 : -1
       tile.dataset.fallback = (item.name || item.id).slice(0, 2).toUpperCase()
     }
 
@@ -448,6 +811,32 @@
       loadStripThumb(item.raw, tile)
       return tile
     }
+
+    const focusStripThumb = (id, token) => {
+      let attempts = 0
+      const attempt = () => {
+        if (signal.aborted || token !== stripScrollToken) return
+        const tile = findStripTile(id)
+        if (tile) {
+          if (document.activeElement !== tile) tile.focus({ preventScroll: true })
+          return
+        }
+        if (attempts++ < 10) requestAnimationFrame(attempt)
+      }
+      requestAnimationFrame(attempt)
+    }
+
+    document.addEventListener('focusin', (event) => {
+      const target = event.target
+      const thumb = target?.closest?.('.media-viewer__thumb')
+      if (thumb && stripEl.contains(thumb)) {
+        stripFocusActive = true
+        return
+      }
+      if (target && target !== document.body && target.matches?.('button, a[href], input, select, textarea, [tabindex]')) {
+        stripFocusActive = false
+      }
+    }, { signal })
 
     const syncStrip = () => {
       const nextIds = new Set(siblings.map((item) => item.id))
@@ -483,10 +872,13 @@
       stripEl.style.width = `${totalWidth}px`
       const currentId = currentItem?.id
       if (!currentId) return
+      syncThumbWindow()
+      const shouldMoveFocus = Boolean(stripFocusActive)
       const token = ++stripScrollToken
       requestAnimationFrame(() => {
         if (token !== stripScrollToken || signal.aborted) return
         stripHandle?.scrollToKey(currentId, { align: 'center' })
+        if (shouldMoveFocus) focusStripThumb(currentId, token)
       })
     }
 
@@ -514,20 +906,294 @@
       applyTransform()
     }
 
-    const setZoom = (next) => {
-      state.zoom = Math.min(5, Math.max(1, next))
-      applyZoom()
+    const setZoom = (next, options = {}) => {
+      const z = clampZoom(next)
+      const previous = state.zoom
+      if (z > 1 && previous <= 1) {
+        dismissCandidate = null
+        endPointerDrag()
+        alignSlideIndex(index(), false)
+      }
+      state.zoom = z
+      if (z <= 1) {
+        panX = 0
+        panY = 0
+      }
+      applyTransform()
+      if (options.announce) announceZoom()
+      else if (options.scheduleAnnounce) scheduleZoomAnnounce()
+    }
+
+    const zoomAtPoint = (nextZoom, clientX, clientY, options = {}) => {
+      const zNew = clampZoom(nextZoom)
+      const zOld = state.zoom
+      if (zNew === zOld) return
+      const rect = stageEl.getBoundingClientRect()
+      const cx = rect.left + rect.width / 2
+      const cy = rect.top + rect.height / 2
+      const px = clientX - cx
+      const py = clientY - cy
+      let nextPanX = 0
+      let nextPanY = 0
+      if (zNew > 1) {
+        nextPanX = px - (zNew / zOld) * (px - panX)
+        nextPanY = py - (zNew / zOld) * (py - panY)
+      }
+      if (zNew > 1 && zOld <= 1) {
+        dismissCandidate = null
+        endPointerDrag()
+        alignSlideIndex(index(), false)
+      }
+      state.zoom = zNew
+      const clamped = clampPan(nextPanX, nextPanY, zNew)
+      panX = zNew <= 1 ? 0 : clamped.x
+      panY = zNew <= 1 ? 0 : clamped.y
+      applyTransform()
+      if (options.announce) announceZoom()
+      else if (options.scheduleAnnounce) scheduleZoomAnnounce()
+    }
+
+    const toggleZoomAtPoint = (clientX, clientY) => {
+      if (!isImageItem(currentItem)) return
+      if (state.zoom > 1) setZoom(1, { announce: true })
+      else zoomAtPoint(2.5, clientX, clientY, { announce: true })
     }
 
     // The shared surface renders the dark full-screen chrome; the app keeps
     // the decrypted preview blob, neighbours, gestures and local storage.
     surface.addEventListener('media-close', closeViewer, { signal })
-    surface.addEventListener('media-prev', () => goTo(siblings[index() - 1]?.id), { signal })
-    surface.addEventListener('media-next', () => goTo(siblings[index() + 1]?.id), { signal })
-    surface.addEventListener('media-zoom-in', () => setZoom(state.zoom + 0.5), { signal })
-    surface.addEventListener('media-zoom-out', () => setZoom(state.zoom - 0.5), { signal })
+    surface.addEventListener('media-prev', () => goTo(siblings[index() - 1]?.id, { smooth: true }), { signal })
+    surface.addEventListener('media-next', () => goTo(siblings[index() + 1]?.id, { smooth: true }), { signal })
+    surface.addEventListener('media-zoom-in', () => setZoom(state.zoom + 0.5, { announce: true }), { signal })
+    surface.addEventListener('media-zoom-out', () => setZoom(state.zoom - 0.5, { announce: true }), { signal })
+    surface.addEventListener('media-zoom-reset', () => setZoom(1, { announce: true }), { signal })
+
+    const settleScroll = () => {
+      if (scrollSettleTimer) {
+        clearTimeout(scrollSettleTimer)
+        scrollSettleTimer = null
+      }
+      if (deleteDialog || dismissing || stageEl.dataset.dragging === 'true') return
+      if (state.status !== 'ready' || state.isDocument || state.zoom > 1) return
+      if (stageEl.scrollWidth <= stageEl.clientWidth) return
+      if (settleGuardLeft !== null) {
+        if (Math.abs(stageEl.scrollLeft - settleGuardLeft) <= 2) clearSettleGuard()
+        return
+      }
+      const at = snappedIndex()
+      const target = siblings[at]
+      if (!target) return
+      if (target.id === currentItem?.id) {
+        pendingSettleId = null
+        return
+      }
+      if (target.id === pendingSettleId) return
+      pendingSettleId = target.id
+      goTo(target.id, { fromScroll: true })
+    }
+    stageEl.addEventListener('scrollend', settleScroll, { signal })
+    stageEl.addEventListener('scroll', () => {
+      if (scrollSettleTimer) clearTimeout(scrollSettleTimer)
+      scrollSettleTimer = setTimeout(() => {
+        scrollSettleTimer = null
+        settleScroll()
+      }, 140)
+    }, { signal })
+
+    const isMediaControlTarget = (target) => Boolean(target?.closest?.('video, audio'))
+    let lastTouchTapAt = 0
+    const handleTap = (event) => {
+      if (!isImageItem(currentItem) || event.pointerType === 'mouse') return
+      lastTouchTapAt = Date.now()
+      const now = Date.now()
+      const x = event.clientX
+      const y = event.clientY
+      if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 24) {
+        lastTap = null
+        toggleZoomAtPoint(x, y)
+      } else {
+        lastTap = { x, y, t: now }
+      }
+    }
+
+    const beginPinch = () => {
+      const ids = [...activePointers.keys()].slice(0, 2)
+      if (ids.length < 2) return
+      const a = activePointers.get(ids[0])
+      const b = activePointers.get(ids[1])
+      if (!a || !b) return
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      const centerX = (a.x + b.x) / 2
+      const centerY = (a.y + b.y) / 2
+      const rect = stageEl.getBoundingClientRect()
+      endPointerDrag()
+      pinchState = {
+        pointerIds: ids,
+        startDist: dist,
+        startZoom: state.zoom,
+        startPanX: panX,
+        startPanY: panY,
+        startCenterX: centerX - (rect.left + rect.width / 2),
+        startCenterY: centerY - (rect.top + rect.height / 2),
+        changed: false
+      }
+      for (const id of ids) {
+        try { stageEl.setPointerCapture(id) } catch {}
+      }
+    }
+    const updatePinch = () => {
+      if (!pinchState) return
+      const [idA, idB] = pinchState.pointerIds
+      const a = activePointers.get(idA)
+      const b = activePointers.get(idB)
+      if (!a || !b) return
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      const centerX = (a.x + b.x) / 2
+      const centerY = (a.y + b.y) / 2
+      const rect = stageEl.getBoundingClientRect()
+      const centerRelX = centerX - (rect.left + rect.width / 2)
+      const centerRelY = centerY - (rect.top + rect.height / 2)
+      const z0 = pinchState.startZoom
+      const nextZoom = clampZoom(z0 * (dist / pinchState.startDist))
+      let nextPanX = centerRelX - (nextZoom / z0) * (pinchState.startCenterX - pinchState.startPanX)
+      let nextPanY = centerRelY - (nextZoom / z0) * (pinchState.startCenterY - pinchState.startPanY)
+      if (nextZoom <= 1) {
+        nextPanX = 0
+        nextPanY = 0
+      }
+      if (nextZoom > 1 && z0 <= 1 && state.zoom <= 1) {
+        dismissCandidate = null
+        alignSlideIndex(index(), false)
+      }
+      state.zoom = nextZoom
+      const clamped = clampPan(nextPanX, nextPanY, nextZoom)
+      panX = nextZoom <= 1 ? 0 : clamped.x
+      panY = nextZoom <= 1 ? 0 : clamped.y
+      pinchState.changed = true
+      applyTransform()
+    }
+    const endPinch = (announceChange = true) => {
+      if (!pinchState) return
+      const changed = pinchState.changed || state.zoom !== pinchState.startZoom
+      const ids = pinchState.pointerIds
+      pinchState = null
+      for (const id of ids) {
+        try {
+          if (stageEl.hasPointerCapture(id)) stageEl.releasePointerCapture(id)
+        } catch {}
+      }
+      if (state.zoom < 1.05) setZoom(1)
+      if (changed && announceChange) announceZoom()
+    }
+
+    const finishDismissDrag = (candidate) => {
+      const dy = dismissOffset
+      const stale = Date.now() - candidate.lastT > 120
+      const velocity = stale ? 0 : candidate.velocity
+      const viewportHeight = globalThis.innerHeight || 1
+      const shouldClose = dy >= viewportHeight * 0.25 || (velocity > 0.45 && dy > 24)
+      dismissCandidate = null
+      if (!shouldClose) {
+        resetDismissGesture(true)
+        return
+      }
+      if (prefersReducedMotion()) {
+        resetDismissGesture(false)
+        closeViewer()
+        return
+      }
+      dismissing = true
+      dismissOffset = 0
+      setDismissVisual(viewportHeight, 1, true)
+      dismissTimer = setTimeout(() => {
+        dismissTimer = null
+        clearDismissVisual()
+        dismissing = false
+        closeViewer()
+      }, 220)
+    }
+
+    const finishMouseScrollDrag = (drag, event) => {
+      const dx = event.clientX - drag.startX
+      const dy = event.clientY - drag.startY
+      if (!drag.moved) {
+        stageEl.removeAttribute('data-dragging')
+        return
+      }
+      const at = index()
+      let targetAt = at
+      if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) {
+        const dir = dx < 0 ? 1 : -1
+        const next = Math.max(0, Math.min(siblings.length - 1, at + dir))
+        if (next !== at) targetAt = next
+      }
+      const releaseSnap = () => {
+        if (dragSnapTimer) {
+          clearTimeout(dragSnapTimer)
+          dragSnapTimer = null
+        }
+        stageEl.removeAttribute('data-dragging')
+      }
+      if (prefersReducedMotion()) {
+        releaseSnap()
+        if (targetAt !== at) goTo(siblings[targetAt].id, { smooth: false })
+        else if (at >= 0) alignSlideIndex(at, false)
+        return
+      }
+      if (targetAt !== at) goTo(siblings[targetAt].id, { smooth: true })
+      else if (at >= 0) alignSlideIndex(at, true)
+      dragSnapTimer = setTimeout(releaseSnap, 280)
+    }
+
+    const startPanDrag = (event) => {
+      if (pointerDrag) return
+      pointerDrag = {
+        pointerId: event.pointerId,
+        mode: 'pan',
+        startX: event.clientX,
+        startY: event.clientY,
+        startPanX: panX,
+        startPanY: panY,
+        moved: false
+      }
+      try { stageEl.setPointerCapture(event.pointerId) } catch {}
+      stageEl.dataset.dragging = 'true'
+      event.preventDefault()
+    }
+
+    stageEl.addEventListener('wheel', (event) => {
+      if (deleteDialog || dismissing) return
+      if (isMediaControlTarget(event.target)) return
+      clearSettleGuard()
+      if (event.ctrlKey || event.metaKey) {
+        if (!isImageItem(currentItem) || state.status !== 'ready') return
+        event.preventDefault()
+        const factor = Math.exp(-event.deltaY * 0.002)
+        zoomAtPoint(state.zoom * factor, event.clientX, event.clientY, { scheduleAnnounce: true })
+        return
+      }
+      if (state.zoom > 1) return
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+      if (Math.abs(event.deltaY) < 4) return
+      event.preventDefault()
+      if (wheelIdleTimer) clearTimeout(wheelIdleTimer)
+      wheelIdleTimer = setTimeout(() => {
+        wheelIdleTimer = null
+        wheelGestureActive = false
+      }, 140)
+      if (wheelGestureActive) return
+      const now = Date.now()
+      if (now - lastWheelNav < 300) return
+      const at = index()
+      const target = siblings[at + (event.deltaY > 0 ? 1 : -1)]
+      if (!target) return
+      wheelGestureActive = true
+      lastWheelNav = now
+      goTo(target.id, { smooth: true })
+    }, { signal, passive: false })
 
     document.addEventListener('keydown', (event) => {
+      if (deleteDialog) return
       if (state.status !== 'ready') return
       if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       if (event.key === 'Escape') {
@@ -538,68 +1204,281 @@
       if (state.zoom > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
         event.preventDefault()
         const step = 64
-        if (event.key === 'ArrowLeft') panX += step
-        else if (event.key === 'ArrowRight') panX -= step
-        else if (event.key === 'ArrowUp') panY += step
-        else panY -= step
+        let dx = 0
+        let dy = 0
+        if (event.key === 'ArrowLeft') dx = step
+        else if (event.key === 'ArrowRight') dx = -step
+        else if (event.key === 'ArrowUp') dy = step
+        else if (event.key === 'ArrowDown') dy = -step
+        const nextX = panX + dx
+        const nextY = panY + dy
+        const clamped = clampPan(nextX, nextY, state.zoom)
+        panX = clamped.x
+        panY = clamped.y
         applyTransform()
         return
       }
       if (event.key === 'ArrowLeft' && state.hasPrev) {
-        goTo(siblings[index() - 1]?.id)
-      } else if (event.key === 'ArrowRight' && state.hasNext) {
-        goTo(siblings[index() + 1]?.id)
+        event.preventDefault()
+        goTo(siblings[index() - 1]?.id, { smooth: true })
+        return
+      }
+      if (event.key === 'ArrowRight' && state.hasNext) {
+        event.preventDefault()
+        goTo(siblings[index() + 1]?.id, { smooth: true })
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || !state.zoomable || state.isDocument) return
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault()
+        setZoom(state.zoom + 0.5, { announce: true })
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault()
+        setZoom(state.zoom - 0.5, { announce: true })
+      } else if (event.key === '0') {
+        event.preventDefault()
+        setZoom(1, { announce: true })
       }
     }, { signal })
 
-    // Horizontal swipe moves between items at 1×; dragging pans when zoomed.
+    stageEl.addEventListener('dblclick', (event) => {
+      if (deleteDialog || dismissing || state.status !== 'ready') return
+      if (isMediaControlTarget(event.target)) return
+      if (Date.now() - lastTouchTapAt < 500) return
+      if (!isImageItem(currentItem)) return
+      event.preventDefault()
+      toggleZoomAtPoint(event.clientX, event.clientY)
+    }, { signal })
+
     stageEl.addEventListener('pointerdown', (event) => {
-      if (pointerDrag) return
-      if (event.target === previewVideo || event.target === previewAudio) return
+      if (deleteDialog || dismissing) return
+      if (state.status !== 'ready' || state.isDocument) return
       if (event.pointerType === 'mouse' && event.button !== 0) return
-      const mode = state.zoom > 1 ? 'pan' : 'swipe'
+      if (isMediaControlTarget(event.target)) return
+      clearSettleGuard()
+      if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+        if (activePointers.has(event.pointerId)) return
+        activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+        if (isImageItem(currentItem) && activePointers.size === 2) {
+          if (dismissCandidate) {
+            if (dismissCandidate.captured) {
+              try {
+                if (stageEl.hasPointerCapture(dismissCandidate.pointerId)) {
+                  stageEl.releasePointerCapture(dismissCandidate.pointerId)
+                }
+              } catch {}
+            }
+            dismissCandidate = null
+          }
+          resetDismissGesture(false)
+          beginPinch()
+          event.preventDefault()
+          return
+        }
+        if (activePointers.size !== 1) return
+        if (state.zoom > 1) {
+          startPanDrag(event)
+          return
+        }
+        if (suppressPointerUntilClear) return
+        dismissCandidate = {
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          startX: event.clientX,
+          startY: event.clientY,
+          lastY: event.clientY,
+          lastT: Date.now(),
+          velocity: 0,
+          mode: null,
+          captured: false
+        }
+        return
+      }
+      if (dragSnapTimer) {
+        clearTimeout(dragSnapTimer)
+        dragSnapTimer = null
+      }
+      if (state.zoom > 1) {
+        startPanDrag(event)
+        return
+      }
+      if (pointerDrag) return
       pointerDrag = {
         pointerId: event.pointerId,
-        mode,
+        mode: 'scroll',
         startX: event.clientX,
         startY: event.clientY,
-        startPanX: panX,
-        startPanY: panY
+        startScrollLeft: stageEl.scrollLeft,
+        moved: false
       }
-      stageEl.setPointerCapture(event.pointerId)
-      if (mode === 'pan') {
-        stageEl.dataset.dragging = 'true'
+      try { stageEl.setPointerCapture(event.pointerId) } catch {}
+      stageEl.dataset.dragging = 'true'
+      event.preventDefault()
+    }, { signal })
+
+    stageEl.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+        if (activePointers.has(event.pointerId)) {
+          activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+        }
+      }
+      if (pinchState) {
+        if (pinchState.pointerIds.includes(event.pointerId)) {
+          updatePinch()
+          event.preventDefault()
+        }
+        return
+      }
+      if (suppressPointerUntilClear) return
+      if (dismissCandidate && dismissCandidate.pointerId === event.pointerId) {
+        const candidate = dismissCandidate
+        const dx = event.clientX - candidate.startX
+        const dy = event.clientY - candidate.startY
+        if (!candidate.mode) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
+          if (dy > 0 && Math.abs(dy) >= Math.abs(dx)) {
+            candidate.mode = 'dismiss'
+            candidate.captured = true
+            try { stageEl.setPointerCapture(event.pointerId) } catch {}
+          } else if (Math.abs(dx) > Math.abs(dy)) {
+            candidate.mode = 'horizontal'
+          } else {
+            candidate.mode = 'ignore'
+          }
+        }
+        if (candidate.mode === 'dismiss') {
+          const now = Date.now()
+          const dt = Math.max(1, now - candidate.lastT)
+          candidate.velocity = Math.max(0, event.clientY - candidate.lastY) / dt
+          candidate.lastY = event.clientY
+          candidate.lastT = now
+          const y = Math.max(0, event.clientY - candidate.startY)
+          dismissOffset = y
+          setDismissVisual(y, Math.min(1, y / Math.max(1, globalThis.innerHeight || 1)), false)
+          event.preventDefault()
+        }
+        return
+      }
+      if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
+      if (pointerDrag.mode === 'pan') {
+        const dx = event.clientX - pointerDrag.startX
+        const dy = event.clientY - pointerDrag.startY
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) pointerDrag.moved = true
+        panX = pointerDrag.startPanX + dx
+        panY = pointerDrag.startPanY + dy
+        applyTransform()
+        event.preventDefault()
+      } else if (pointerDrag.mode === 'scroll') {
+        const dx = event.clientX - pointerDrag.startX
+        if (Math.abs(dx) > 3) pointerDrag.moved = true
+        stageEl.scrollLeft = pointerDrag.startScrollLeft - dx
         event.preventDefault()
       }
     }, { signal })
-    stageEl.addEventListener('pointermove', (event) => {
-      if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
-      if (pointerDrag.mode !== 'pan') return
-      panX = pointerDrag.startPanX + (event.clientX - pointerDrag.startX)
-      panY = pointerDrag.startPanY + (event.clientY - pointerDrag.startY)
-      applyTransform()
-      event.preventDefault()
-    }, { signal })
+
     stageEl.addEventListener('pointerup', (event) => {
+      const isTouchLike = event.pointerType === 'touch' || event.pointerType === 'pen'
+      if (isTouchLike) activePointers.delete(event.pointerId)
+      if (pinchState && pinchState.pointerIds.includes(event.pointerId)) {
+        endPinch(true)
+        suppressPointerUntilClear = activePointers.size > 0
+        return
+      }
+      if (dismissCandidate && dismissCandidate.pointerId === event.pointerId) {
+        const candidate = dismissCandidate
+        dismissCandidate = null
+        if (candidate.captured) {
+          try {
+            if (stageEl.hasPointerCapture(event.pointerId)) stageEl.releasePointerCapture(event.pointerId)
+          } catch {}
+        }
+        if (candidate.mode === 'dismiss') {
+          finishDismissDrag(candidate)
+        } else if (candidate.mode === null) {
+          const dx = event.clientX - candidate.startX
+          const dy = event.clientY - candidate.startY
+          if (Math.hypot(dx, dy) < 12) handleTap(event)
+        }
+        if (activePointers.size === 0) suppressPointerUntilClear = false
+        return
+      }
+      if (isTouchLike && activePointers.size === 0) suppressPointerUntilClear = false
       if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
-      const drag = endPointerDrag()
-      if (drag.mode !== 'swipe') return
-      const dx = event.clientX - drag.startX
-      const dy = event.clientY - drag.startY
-      if (Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy)) return
-      if (dx > 0 && state.hasPrev) goTo(siblings[index() - 1]?.id)
-      else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
+      const drag = pointerDrag
+      pointerDrag = null
+      try {
+        if (stageEl.hasPointerCapture(event.pointerId)) stageEl.releasePointerCapture(event.pointerId)
+      } catch {}
+      if (drag.mode === 'pan') {
+        stageEl.removeAttribute('data-dragging')
+        if (!drag.moved && event.pointerType !== 'mouse' && isImageItem(currentItem)) handleTap(event)
+      } else if (drag.mode === 'scroll') {
+        finishMouseScrollDrag(drag, event)
+      }
     }, { signal })
+
     stageEl.addEventListener('pointercancel', (event) => {
-      if (pointerDrag?.pointerId === event.pointerId) endPointerDrag(false)
+      const isTouchLike = event.pointerType === 'touch' || event.pointerType === 'pen'
+      if (isTouchLike) activePointers.delete(event.pointerId)
+      if (pinchState && pinchState.pointerIds.includes(event.pointerId)) {
+        endPinch(true)
+        suppressPointerUntilClear = activePointers.size > 0
+        return
+      }
+      if (dismissCandidate && dismissCandidate.pointerId === event.pointerId) {
+        if (dismissCandidate.mode === 'dismiss') resetDismissGesture(true)
+        else dismissCandidate = null
+        if (activePointers.size === 0) suppressPointerUntilClear = false
+        return
+      }
+      if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
+      const drag = pointerDrag
+      pointerDrag = null
+      try {
+        if (stageEl.hasPointerCapture(event.pointerId)) stageEl.releasePointerCapture(event.pointerId)
+      } catch {}
+      if (drag.mode === 'pan') {
+        stageEl.removeAttribute('data-dragging')
+      } else if (drag.mode === 'scroll') {
+        if (drag.moved) {
+          alignSlideIndex(index(), true)
+          dragSnapTimer = setTimeout(() => {
+            dragSnapTimer = null
+            stageEl.removeAttribute('data-dragging')
+          }, 280)
+        } else {
+          stageEl.removeAttribute('data-dragging')
+        }
+      }
     }, { signal })
+
     stageEl.addEventListener('lostpointercapture', (event) => {
       if (pointerDrag?.pointerId === event.pointerId) {
         pointerDrag = null
         stageEl.removeAttribute('data-dragging')
       }
+      if (dismissCandidate?.pointerId === event.pointerId && dismissCandidate.captured) {
+        resetDismissGesture(true)
+      }
     }, { signal })
-    window.addEventListener('resize', () => { applyTransform() }, { signal })
+
+    const syncViewport = () => {
+      applyTransform()
+      if (state.zoom === 1 && currentItem) alignActiveSlide(false)
+    }
+    window.addEventListener('resize', syncViewport, { signal })
+    if (typeof ResizeObserver === 'function') {
+      let lastWidth = 0
+      const observer = new ResizeObserver(() => {
+        const width = stageEl.clientWidth
+        if (width > 0 && width !== lastWidth) {
+          lastWidth = width
+          syncViewport()
+        }
+      })
+      observer.observe(stageEl)
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
 
     const downloadCurrent = async () => {
       let bytes = currentItem ? blobCache.get(currentItem.id) : null
@@ -622,23 +1501,130 @@
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId, params })
     }
 
-    const deleteCurrent = async () => {
-      if (!currentItem) return
+    const setModalState = (modal, props) => {
+      const apply = () => {
+        if (!modal.isConnected || typeof modal.setModalProps !== 'function') return false
+        modal.setModalProps(props)
+        return true
+      }
+      if (apply()) return
+      let attempts = 0
+      const tick = () => {
+        if (!modal.isConnected) return
+        if (apply()) return
+        if (attempts++ < 60) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }
+
+    const closeDeleteDialog = () => {
+      if (!deleteDialog) return
+      const modal = deleteDialog
+      deleteDialog = null
+      deleteBusy = false
+      modal.remove()
+    }
+
+    const focusMediaGrid = () => {
+      let attempts = 0
+      const attempt = () => {
+        if (signal.aborted) return
+        const grid = document.querySelector('media-grid-view')
+        if (!grid) {
+          if (attempts++ < 10) requestAnimationFrame(attempt)
+          return
+        }
+        const action = [...grid.querySelectorAll('button.util-empty__action')]
+          .find((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
+        if (action) {
+          action.focus({ preventScroll: true })
+          return
+        }
+        const heading = grid.querySelector('.ui-panel__heading')
+        if (heading) {
+          if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+          heading.focus({ preventScroll: true })
+          return
+        }
+        if (attempts++ < 10) requestAnimationFrame(attempt)
+      }
+      requestAnimationFrame(attempt)
+    }
+
+    const confirmDelete = async () => {
+      if (deleteBusy || !deleteDialog || !currentItem) return
+      const modal = deleteDialog
       const item = currentItem
-      const db = await getDb()
-      await db.delete('attachments', item.id)
+      const wasDocument = state.isDocument
+      deleteBusy = true
+      setModalState(modal, { busy: true, error: '' })
+      try {
+        const db = await getDb()
+        await db.delete('attachments', item.id)
+      } catch {
+        deleteBusy = false
+        setModalState(modal, { busy: false, error: i18n.t('mediaviewerpanel.delete.failed') })
+        return
+      }
+      deleteBusy = false
       blobCache.remove(item.id)
-      currentItem = null
-      revokeBlob()
-      state.status = 'collection-empty'
+      prefetchAttempted.delete(item.id)
+      const at = index()
+      const nextItem = wasDocument ? null : (siblings[at + 1] ?? siblings[at - 1] ?? null)
+      const cached = getCachedAttachmentIndex(currentRoomId)
+      if (cached) {
+        setCachedAttachmentIndex(currentRoomId, {
+          ...cached,
+          media: cached.media.filter((entry) => entry.id !== item.id),
+          documents: cached.documents.filter((entry) => entry.id !== item.id)
+        })
+      }
+      closeDeleteDialog()
+      if (nextItem) {
+        goTo(nextItem.id, { smooth: false })
+        requestAnimationFrame(() => {
+          if (!signal.aborted) surface.focusClose?.()
+        })
+        return
+      }
       const route = router.getRoute()
-      router.navigate({
-        rail: 'core.media',
-        list: 'media',
-        detail: 'media-viewer',
-        id: null,
-        params: route.params ?? {}
-      })
+      const wasOverlay = route.overlay === 'media-viewer'
+      const entryFocus = viewerEntryFocus
+      closeViewer()
+      if (wasOverlay) {
+        requestAnimationFrame(() => {
+          if (!signal.aborted && entryFocus instanceof HTMLElement && entryFocus.isConnected) {
+            entryFocus.focus({ preventScroll: true })
+          }
+        })
+      } else {
+        focusMediaGrid()
+      }
+    }
+
+    const requestDelete = () => {
+      if (deleteDialog || deleteBusy || !currentItem) return
+      const kind = state.isDocument ? 'document' : 'media'
+      const modal = document.createElement('ui-modal')
+      modal.setAttribute('variant', 'confirm')
+      modal.setAttribute('presentation', 'modal')
+      modal.setAttribute('title', i18n.t(kind === 'document'
+        ? 'mediaviewerpanel.delete.titleDocument'
+        : 'mediaviewerpanel.delete.titleMedia'))
+      modal.setAttribute('confirm-label', i18n.t('mediaviewerpanel.text.delete'))
+      modal.setAttribute('cancel-label', i18n.t('mediaviewerpanel.delete.cancel'))
+      modal.setAttribute('initial-focus', 'cancel')
+      const body = document.createElement('p')
+      body.className = 'media-viewer__delete-body'
+      body.textContent = i18n.t(kind === 'document'
+        ? 'mediaviewerpanel.delete.bodyDocument'
+        : 'mediaviewerpanel.delete.bodyMedia')
+      modal.appendChild(body)
+      modal.addEventListener('modal-confirm', () => { void confirmDelete() }, { signal })
+      modal.addEventListener('modal-cancel', () => { closeDeleteDialog() }, { signal })
+      deleteDialog = modal
+      deleteBusy = false
+      document.body.appendChild(modal)
     }
 
     const shareCurrent = async () => {
@@ -653,11 +1639,11 @@
     surface.addEventListener('media-share', shareCurrent, { signal })
     surface.addEventListener('media-download', downloadCurrent, { signal })
     surface.addEventListener('media-open-chat', openCurrentInChat, { signal })
-    surface.addEventListener('media-delete', deleteCurrent, { signal })
+    surface.addEventListener('media-delete', requestDelete, { signal })
     docSurface.addEventListener('document-share', shareCurrent, { signal })
     docSurface.addEventListener('document-download', downloadCurrent, { signal })
     docSurface.addEventListener('document-view-in-chat', openCurrentInChat, { signal })
-    docSurface.addEventListener('document-delete', deleteCurrent, { signal })
+    docSurface.addEventListener('document-delete', requestDelete, { signal })
     const backToList = () => {
       const route = router.getRoute()
       router.navigate({
@@ -835,16 +1821,60 @@
       renderDocumentPreview(item, bytes)
     }
 
+    const leaveViewer = (restore = true) => {
+      const entryFocus = viewerEntryFocus
+      viewerReady = false
+      if (viewerActive) {
+        viewerActive = false
+        lastActiveItemId = null
+        surface.deactivateViewer?.(restore)
+      } else if (restore && entryFocus instanceof HTMLElement && entryFocus.isConnected) {
+        entryFocus.focus({ preventScroll: true })
+      }
+      if (restore) viewerEntryFocus = null
+    }
+
+    const syncViewerForItem = ({ itemChanged = false, documentMode = false } = {}) => {
+      if (state.status !== 'ready' || !currentItem) {
+        leaveViewer(true)
+        return
+      }
+      if (!viewerReady) {
+        viewerReady = true
+        viewerEntryFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      }
+      if (documentMode) {
+        if (viewerActive) {
+          viewerActive = false
+          lastActiveItemId = null
+          surface.deactivateViewer?.(false)
+        }
+        return
+      }
+      if (!viewerActive) {
+        viewerActive = true
+        lastActiveItemId = currentItem.id
+        surface.activateViewer?.()
+        return
+      }
+      if (itemChanged && lastActiveItemId && lastActiveItemId !== currentItem.id) announceSlideChange()
+      lastActiveItemId = currentItem.id
+    }
+
     const setMissingState = (scopeMismatch = false) => {
       revokeBlob()
       currentItem = null
+      currentIsImage = false
       state.title = ''
       state.meta = ''
       state.status = 'missing'
       state.scopeMismatch = scopeMismatch
       siblings = []
+      pendingSettleId = null
       updateNeighbours()
+      syncSlides()
       syncStrip()
+      leaveViewer(true)
       resolveOverlayReady()
     }
 
@@ -861,20 +1891,31 @@
       }
       siblings = collection.media
       updateNeighbours()
+      syncSlides()
       syncStrip()
+      if (!state.isDocument && state.zoom === 1) alignActiveSlide(false)
+      prefetchNeighbours()
     }
 
     const render = async () => {
       const seq = ++renderSeq
+      const previousItemId = currentItem?.id ?? null
+      if (deleteDialog) closeDeleteDialog()
       revokeBlob()
       state.zoom = 1
       state.isDocument = false
+      state.zoomable = true
+      currentIsImage = false
+      pendingSettleId = null
 
       const route = router.getRoute()
       const id = route.overlay === 'media-viewer'
         ? (route.params?.mediaId ?? route.id)
         : route.id
       const roomId = route.params?.roomId ?? null
+      const smoothReveal = pendingRevealId === id ? pendingRevealSmooth : false
+      pendingRevealId = null
+      pendingRevealSmooth = false
       if (!id) {
         const db = await getDb()
         const collection = await indexRoomAttachments(db, roomId)
@@ -882,6 +1923,7 @@
         if (seq !== renderSeq) return
         const hasItems = collection.media.length + collection.documents.length > 0
         currentItem = null
+        currentIsImage = false
         state.title = ''
         state.meta = ''
         state.status = hasItems ? 'selection' : 'collection-empty'
@@ -889,7 +1931,9 @@
         state.hasRoom = false
         siblings = []
         updateNeighbours()
+        syncSlides()
         syncStrip()
+        leaveViewer(true)
         return
       }
 
@@ -914,14 +1958,18 @@
       // Deep links must not expose another room's media or hidden voice recordings.
       const outOfScope = Boolean(item && roomId && item.roomId && item.roomId !== roomId)
       if (!item || outOfScope || hiddenVoice) {
+        currentRoomId = roomId
         setMissingState(outOfScope)
         return
       }
       state.scopeMismatch = false
 
+      currentRoomId = roomId
       currentItem = item
+      currentIsImage = isImageItem(item)
       const isDocument = classifyAttachment(item) === 'document'
       state.isDocument = isDocument
+      state.zoomable = !mimeOf(item).startsWith('audio/')
       state.title = item.name || item.id
       const duration = Number(item.duration) || 0
       state.meta = [
@@ -936,12 +1984,16 @@
 
       siblings = collection ? collection.media : []
       updateNeighbours()
+      syncSlides()
       syncStrip()
+      if (!isDocument) alignActiveSlide(smoothReveal)
       let needsFullPreview = false
       if (!isDocument) {
         needsFullPreview = !showCachedPreview(item)
         if (needsFullPreview) showPendingPreview(item)
       }
+      syncViewerForItem({ itemChanged: previousItemId !== null && previousItemId !== item.id, documentMode: isDocument })
+      prefetchNeighbours()
       resolveOverlayReady()
       if (isDocument) {
         void loadDocumentPreview(item, seq)
