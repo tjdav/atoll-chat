@@ -1306,6 +1306,11 @@
         activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
         if (isImageItem(currentItem) && activePointers.size === 2) {
           if (dismissCandidate) {
+            if (dismissCandidate.mode === 'scroll') {
+              stageEl.removeAttribute('data-dragging')
+              const at = index()
+              if (at >= 0) alignSlideIndex(at, false)
+            }
             if (dismissCandidate.captured) {
               try {
                 if (stageEl.hasPointerCapture(dismissCandidate.pointerId)) {
@@ -1331,9 +1336,11 @@
           pointerType: event.pointerType,
           startX: event.clientX,
           startY: event.clientY,
+          startScrollLeft: stageEl.scrollLeft,
           lastY: event.clientY,
           lastT: Date.now(),
           velocity: 0,
+          moved: false,
           mode: null,
           captured: false
         }
@@ -1361,6 +1368,16 @@
       event.preventDefault()
     }, { signal })
 
+    stageEl.addEventListener('touchmove', (event) => {
+      if (deleteDialog || dismissing) return
+      if (isMediaControlTarget(event.target)) return
+      if (activePointers.size === 0) return
+      // Pager/dismiss/pinch gestures are driven from pointer events so a
+      // fling can never pass more than one slide; keep native touch-action
+      // available only for media controls.
+      event.preventDefault()
+    }, { signal, passive: false })
+
     stageEl.addEventListener('pointermove', (event) => {
       if (event.pointerType === 'touch' || event.pointerType === 'pen') {
         if (activePointers.has(event.pointerId)) {
@@ -1386,7 +1403,10 @@
             candidate.captured = true
             try { stageEl.setPointerCapture(event.pointerId) } catch {}
           } else if (Math.abs(dx) > Math.abs(dy)) {
-            candidate.mode = 'horizontal'
+            candidate.mode = 'scroll'
+            candidate.captured = true
+            try { stageEl.setPointerCapture(event.pointerId) } catch {}
+            stageEl.dataset.dragging = 'true'
           } else {
             candidate.mode = 'ignore'
           }
@@ -1400,6 +1420,10 @@
           const y = Math.max(0, event.clientY - candidate.startY)
           dismissOffset = y
           setDismissVisual(y, Math.min(1, y / Math.max(1, globalThis.innerHeight || 1)), false)
+          event.preventDefault()
+        } else if (candidate.mode === 'scroll') {
+          if (Math.abs(dx) > 3) candidate.moved = true
+          stageEl.scrollLeft = candidate.startScrollLeft - dx
           event.preventDefault()
         }
         return
@@ -1439,6 +1463,8 @@
         }
         if (candidate.mode === 'dismiss') {
           finishDismissDrag(candidate)
+        } else if (candidate.mode === 'scroll') {
+          finishMouseScrollDrag(candidate, event)
         } else if (candidate.mode === null) {
           const dx = event.clientX - candidate.startX
           const dy = event.clientY - candidate.startY
@@ -1471,8 +1497,28 @@
         return
       }
       if (dismissCandidate && dismissCandidate.pointerId === event.pointerId) {
-        if (dismissCandidate.mode === 'dismiss') resetDismissGesture(true)
-        else dismissCandidate = null
+        if (dismissCandidate.mode === 'dismiss') {
+          resetDismissGesture(true)
+        } else if (dismissCandidate.mode === 'scroll') {
+          if (dismissCandidate.moved) {
+            const at = index()
+            if (at >= 0) alignSlideIndex(at, true)
+            if (prefersReducedMotion()) {
+              stageEl.removeAttribute('data-dragging')
+            } else {
+              if (dragSnapTimer) clearTimeout(dragSnapTimer)
+              dragSnapTimer = setTimeout(() => {
+                dragSnapTimer = null
+                stageEl.removeAttribute('data-dragging')
+              }, 280)
+            }
+          } else {
+            stageEl.removeAttribute('data-dragging')
+          }
+          dismissCandidate = null
+        } else {
+          dismissCandidate = null
+        }
         if (activePointers.size === 0) suppressPointerUntilClear = false
         return
       }

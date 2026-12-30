@@ -6383,6 +6383,44 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   await page.mouse.up()
   await expect(counter).toHaveText('1 of 3')
 
+  // A touch drag/fling moves exactly one slide regardless of travel distance.
+  const flingTouch = async (fromX, toX, steps = 4) => {
+    const box = await stage.boundingBox()
+    const y = box.y + box.height / 2
+    const fire = (type, x) => stage.evaluate((el, args) => {
+      el.dispatchEvent(new PointerEvent(args.type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 88,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: args.type === 'pointerup' ? 0 : 1,
+        clientX: args.x,
+        clientY: args.y
+      }))
+    }, { type, x, y })
+    await fire('pointerdown', fromX)
+    for (let step = 1; step <= steps; step += 1) {
+      await page.waitForTimeout(15)
+      await fire('pointermove', fromX + ((toX - fromX) * step) / steps)
+    }
+    await page.waitForTimeout(15)
+    await fire('pointerup', toX)
+  }
+  await flingTouch(stageBox.x + stageBox.width - 30, stageBox.x + 30)
+  await expect(counter).toHaveText('2 of 3')
+  await expect.poll(() => stage.evaluate((el) => {
+    const active = el.querySelector('.media-viewer__slide[data-active="true"]')
+    return active ? Math.abs(el.scrollLeft - active.offsetLeft) : 999
+  })).toBeLessThanOrEqual(1)
+  await flingTouch(stageBox.x + 30, stageBox.x + stageBox.width - 30)
+  await expect(counter).toHaveText('1 of 3')
+  await expect.poll(() => stage.evaluate((el) => {
+    const active = el.querySelector('.media-viewer__slide[data-active="true"]')
+    return active ? Math.abs(el.scrollLeft - active.offsetLeft) : 999
+  })).toBeLessThanOrEqual(1)
+
   // Double-click zoom toggles around the image, disables snapping, and announces.
   const preview = page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')
   await preview.dblclick({ position: { x: 30, y: 30 } })
