@@ -662,6 +662,7 @@
     let realtimeStarted = false
     let incomingShareStarted = false
     let offlineRetryBound = false
+    let offlineValidationBound = false
     const startIncomingShares = () => {
       if (incomingShareStarted) return
       incomingShareStarted = true
@@ -683,6 +684,35 @@
       }
       globalThis.addEventListener?.('online', retry, { signal })
       document.addEventListener?.('visibilitychange', retry, { signal })
+    }
+    const bindOfflineValidation = () => {
+      if (offlineValidationBound) return
+      offlineValidationBound = true
+      let running = false
+      const validate = async () => {
+        if (signal.aborted || running) return
+        if (!auth.isOfflineSession?.()) return
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+        running = true
+        try {
+          const next = await auth.revalidate?.()
+          if (signal.aborted) return
+          if (next?.user_id && !auth.isOfflineSession?.()) {
+            // The server identity is confirmed: reload to refresh
+            // capabilities, socket subscriptions and the normal boot path.
+            globalThis.location?.reload?.()
+            return
+          }
+          const status = auth.bootStatus?.()
+          if (!next?.user_id && (status === 401 || status === 403)) {
+            state.gate = true
+          }
+        } finally {
+          running = false
+        }
+      }
+      globalThis.addEventListener?.('online', validate, { signal })
+      document.addEventListener?.('visibilitychange', validate, { signal })
     }
     const ensureRealtime = async () => {
       if (realtimeStarted) return
@@ -715,6 +745,7 @@
       chat.startOutbound?.(signal)
       startIncomingShares()
       chat.startRealtime(signal)
+      if (auth.isOfflineSession?.()) bindOfflineValidation()
       // Incoming calls arrive as call.started room events, so every known
       // room channel must stay subscribed even while the user is on the room
       // list or another screen.
