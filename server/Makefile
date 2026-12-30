@@ -17,7 +17,6 @@ help:
 	@echo "  make test-push         Push subscriptions, Web Push, VAPID, delivery, APNs, FCM"
 	@echo "  make test-sync         User-scoped sync foundation, sequence allocation, sync endpoint, channel auth"
 	@echo "  make test-link-preview Link preview proxy, Content Key encryption, SSRF guard, size limits, and rate limiting"
-	@echo "  make test-bots         Bot account CRUD, tokens, declared scopes, room grants, and avatar"
 	@echo "  make test-all          Run all batches sequentially"
 	@echo "  make check-batches     Verify no orphan test files"
 	@echo ""
@@ -34,7 +33,7 @@ test-auth:
 
 .PHONY: test-messaging
 test-messaging:
-	$(CARGO) test --test call_signaling --test key_packages --test message_deletion --test message_edit_events --test message_edit_validation --test message_edit_write --test message_sync --test moderation --test reaction_events --test reaction_list --test reaction_validation --test reaction_write --test retention_preview --test room_invites --test room_members_pagination --test room_messages --test room_metadata_events --test room_metadata_validation --test room_metadata_write --test room_publisher_keys --test rooms --test welcomes
+	$(CARGO) test --test call_signaling --test key_packages --test message_deletion --test message_edit_events --test message_edit_validation --test message_edit_write --test message_sync --test moderation --test reaction_events --test reaction_list --test reaction_validation --test reaction_write --test retention_preview --test room_invites --test room_members_pagination --test room_messages --test room_metadata_events --test room_metadata_validation --test room_metadata_write --test rooms --test welcomes
 
 .PHONY: test-storage
 test-storage:
@@ -46,7 +45,7 @@ test-oprf:
 
 .PHONY: test-operations
 test-operations:
-	$(CARGO) test --test admin_rotate --test cleanup --test cli_migrate --test cli_models --test cli_rotate --test contract_test --test end_to_end_walkthrough --test migration_schema --test openapi_generation
+	$(CARGO) test --test admin_rotate --test cleanup --test cli_migrate --test cli_models --test cli_rotate --test contract_test --test migration_schema --test openapi_generation
 
 .PHONY: test-transport
 test-transport:
@@ -68,12 +67,8 @@ test-sync:
 test-link-preview:
 	$(CARGO) test --test extension_proxy --test link_preview
 
-.PHONY: test-bots
-test-bots:
-	$(CARGO) test --test bot_command_results --test bot_commands --test bot_declarations --test bot_key_rotation --test bot_leaf_index --test bot_local_messages --test bot_request_log --test bot_settings --test bots --test observer_stream --test operator_queue_endpoints --test operator_queue_enqueue --test operator_queue_schema --test room_bots
-
 .PHONY: test-all
-test-all: check-batches test-identity test-auth test-messaging test-storage test-oprf test-operations test-transport test-sockudo test-push test-sync test-link-preview test-bots
+test-all: check-batches test-identity test-auth test-messaging test-storage test-oprf test-operations test-transport test-sockudo test-push test-sync test-link-preview
 	@echo ""
 	@echo "All batches passed."
 

@@ -8,7 +8,7 @@ use server::cleanup::CleanupJob;
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn test_sync_response_contract_bot_settings_and_max_seq() {
+async fn test_sync_response_contract_and_max_seq() {
     let (app, pool) = setup_test_app().await;
 
     let user_id = register_user(&app, "sync_usr_contract", "Password123!", None).await;
@@ -23,7 +23,7 @@ async fn test_sync_response_contract_bot_settings_and_max_seq() {
     assert_eq!(status, StatusCode::OK);
     let token = login_res["session_token"].as_str().unwrap().to_string();
 
-    // 1. User with no sync rows: max_seq = 1 (allocated on device creation during login), bot_settings = []
+    // 1. User with no sync rows: max_seq = 1 (allocated on device creation during login)
     let req = Request::builder()
         .method("GET")
         .uri("/api/v1/users/me/sync?since_seq=0")
@@ -38,7 +38,6 @@ async fn test_sync_response_contract_bot_settings_and_max_seq() {
         .unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
 
-    assert_eq!(body["bot_settings"], json!([]));
     assert_eq!(body["max_seq"], 1);
     assert_eq!(body["full_resync_required"], false);
 
@@ -243,40 +242,6 @@ async fn test_read_sync_event_payload_exact_fields() {
     assert_eq!(envelope.payload["last_read_message_id"], Value::Null);
     assert_eq!(envelope.payload["user_seq"], 1);
     assert!(envelope.payload.get("updated_at").is_none());
-}
-
-#[test]
-fn test_bot_setting_sync_row_struct_deserialization() {
-    let json_data = json!({
-        "bot_id": "b_123",
-        "key": "test_key",
-        "is_secret": true,
-        "value_encrypted_client": null,
-        "user_seq": 42
-    });
-
-    let row: server::sync::BotSettingSyncRow = serde_json::from_value(json_data).unwrap();
-    assert_eq!(row.bot_id, "b_123");
-    assert_eq!(row.key, "test_key");
-    assert!(row.is_secret);
-    assert_eq!(row.value_encrypted_client, None);
-    assert_eq!(row.user_seq, 42);
-
-    let json_data_false = json!({
-        "bot_id": "b_456",
-        "key": "public_key",
-        "is_secret": false,
-        "value_encrypted_client": "enc_val",
-        "user_seq": 43
-    });
-
-    let row_false: server::sync::BotSettingSyncRow =
-        serde_json::from_value(json_data_false).unwrap();
-    assert!(!row_false.is_secret);
-    assert_eq!(
-        row_false.value_encrypted_client,
-        Some("enc_val".to_string())
-    );
 }
 
 #[tokio::test]

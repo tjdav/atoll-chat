@@ -130,8 +130,6 @@ async fn setup_test_app_with(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
     };
 
     let app = server::build_app(state);

@@ -122,8 +122,6 @@ async fn test_sync_endpoint_auth_and_response_shape() {
     assert!(body.get("user_preferences").unwrap().is_array());
     assert!(body.get("device_state").unwrap().is_array());
     assert!(body.get("starred_items").unwrap().is_array());
-    assert!(body.get("bot_settings").unwrap().is_array());
-    assert_eq!(body["bot_settings"], json!([]));
     assert!(body["max_seq"].as_i64().unwrap() >= 0);
     assert_eq!(body["full_resync_required"], false);
 }

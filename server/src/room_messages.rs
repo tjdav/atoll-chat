@@ -38,7 +38,7 @@ pub struct RoomMessageView {
     pub epoch: i64,
     pub seq: i64,
     pub content_type: String,
-    /// MLS message envelope or bot ciphertext (base64url unpadded). Null on tombstones. See §6.4.
+    /// MLS message envelope (base64url unpadded). Null on tombstones. See §6.4.
     #[schema(value_type = Option<String>, format = Binary)]
     pub ciphertext: Option<String>,
     /// Nullable message ID this message replies to. See §7.6.
@@ -49,8 +49,6 @@ pub struct RoomMessageView {
     pub edit_of: Option<String>,
     /// Sequence number of edit if edit_of is present. See §7.6.
     pub edit_sequence: i64,
-    /// Active key transparency log leaf index for bot messages, null for user messages. See §7.6.
-    pub bot_key_leaf_index: Option<i64>,
     pub read_by_count: i64,
     /// Edit timestamp if edited. See §7.6.
     #[schema(value_type = Option<String>, example = "2026-10-12T00:00:00Z")]
@@ -425,7 +423,7 @@ pub async fn list_messages(
         Some(since) => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_bot_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, bot_key_leaf_index, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -458,7 +456,6 @@ pub async fn list_messages(
                 .filter_map(|row| {
                     let id: String = row.get("id");
                     let sender_user_id: Option<String> = row.get("sender_user_id");
-                    let sender_bot_id: Option<String> = row.get("sender_bot_id");
                     let target_user_ids_raw: Option<String> = row.get("target_user_ids");
                     let target_user_ids: Option<Vec<String>> =
                         target_user_ids_raw.and_then(|s| serde_json::from_str(&s).ok());
@@ -473,13 +470,8 @@ pub async fn list_messages(
                         }
                     }
 
-                    let (sender_type, sender_id) = if let Some(bot_id) = sender_bot_id {
-                        ("bot".to_string(), bot_id)
-                    } else {
-                        ("user".to_string(), sender_user_id.unwrap_or_default())
-                    };
-
-                    let bot_key_leaf_index: Option<i64> = row.get("bot_key_leaf_index");
+                    let sender_type = "user".to_string();
+                    let sender_id = sender_user_id.unwrap_or_default();
                     let ciphertext_bytes: Option<Vec<u8>> = row.get("ciphertext");
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
@@ -498,7 +490,6 @@ pub async fn list_messages(
                         target_user_ids,
                         edit_of: row.get("edit_of"),
                         edit_sequence: row.get("edit_sequence"),
-                        bot_key_leaf_index,
                         read_by_count: 0,
                         edited_at: row.get("edited_at"),
                         deleted_at: row.get("deleted_at"),
@@ -517,7 +508,7 @@ pub async fn list_messages(
         None => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_bot_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, bot_key_leaf_index, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -547,7 +538,6 @@ pub async fn list_messages(
                 .filter_map(|row| {
                     let id: String = row.get("id");
                     let sender_user_id: Option<String> = row.get("sender_user_id");
-                    let sender_bot_id: Option<String> = row.get("sender_bot_id");
                     let target_user_ids_raw: Option<String> = row.get("target_user_ids");
                     let target_user_ids: Option<Vec<String>> =
                         target_user_ids_raw.and_then(|s| serde_json::from_str(&s).ok());
@@ -562,13 +552,8 @@ pub async fn list_messages(
                         }
                     }
 
-                    let (sender_type, sender_id) = if let Some(bot_id) = sender_bot_id {
-                        ("bot".to_string(), bot_id)
-                    } else {
-                        ("user".to_string(), sender_user_id.unwrap_or_default())
-                    };
-
-                    let bot_key_leaf_index: Option<i64> = row.get("bot_key_leaf_index");
+                    let sender_type = "user".to_string();
+                    let sender_id = sender_user_id.unwrap_or_default();
                     let ciphertext_bytes: Option<Vec<u8>> = row.get("ciphertext");
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
@@ -587,7 +572,6 @@ pub async fn list_messages(
                         target_user_ids,
                         edit_of: row.get("edit_of"),
                         edit_sequence: row.get("edit_sequence"),
-                        bot_key_leaf_index,
                         read_by_count: 0,
                         edited_at: row.get("edited_at"),
                         deleted_at: row.get("deleted_at"),
@@ -798,8 +782,8 @@ pub async fn edit_message(
             return Err(RoomMessageError::EditDeleted);
         }
 
-        // Reject if content_type != "application" and != "bot"
-        if orig_content_type != "application" && orig_content_type != "bot" {
+        // Only application messages are editable.
+        if orig_content_type != "application" {
             return Err(RoomMessageError::NotEditable);
         }
 
@@ -881,7 +865,6 @@ pub async fn edit_message(
             target_user_ids: orig_target_user_ids,
             edit_of: Some(req.message_id),
             edit_sequence: next_edit_sequence,
-            bot_key_leaf_index: None,
             read_by_count: 0,
             edited_at: Some(edit_created_at),
             deleted_at: None,

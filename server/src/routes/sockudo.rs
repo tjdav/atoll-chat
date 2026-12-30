@@ -32,13 +32,13 @@ fn is_valid_socket_id(socket_id: &str) -> bool {
     path = "/ws/auth",
     tag = "Public",
     summary = "WebSocket channel authentication",
-    description = "Authenticate WebSocket channel subscription (Server Spec v3.0.4 §8.1.6). Mounted at reverse-proxy root outside /api/v1/ (default /ws/auth, configurable via WEBSOCKET_AUTH_PATH). Accepts both user session tokens and bot tokens.",
+    description = "Authenticate WebSocket channel subscription (Server Spec v3.0.4 §8.1.6). Mounted at reverse-proxy root outside /api/v1/ (default /ws/auth, configurable via WEBSOCKET_AUTH_PATH). Accepts user session tokens.",
     request_body = AuthRequest,
     responses(
         (status = 200, description = "Channel authentication signature generated", body = AuthResponse),
         (status = 400, description = "Invalid socket ID or channel name", body = ErrorResponse),
         (status = 401, description = "Authentication required", body = ErrorResponse),
-        (status = 403, description = "Forbidden: user or bot not authorized for channel", body = ErrorResponse)
+        (status = 403, description = "Forbidden: user not authorized for channel", body = ErrorResponse)
     ),
     security(
         ("bearer_auth" = [])

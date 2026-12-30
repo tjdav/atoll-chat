@@ -376,15 +376,15 @@ async fn test_retention_preview_flow() {
     assert_eq!(resp_invalid_large.status(), StatusCode::BAD_REQUEST);
 
     // 9. Additional V3 edge cases & contract assertions:
-    // a. Bot messages (content_type = 'bot') and Whispers (target_user_ids IS NOT NULL) are counted
-    let bot_msg_id = "01HM0000000000000000000006";
+    // a. Older messages and Whispers (target_user_ids IS NOT NULL) are counted
+    let old_msg_id = "01HM0000000000000000000006";
     sqlx::query(
         r#"
         INSERT INTO room_messages (id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, created_at)
-        VALUES (?, ?, ?, 'c1', 0, 4, 'bot', X'1234', datetime('now', '-120 days'))
+        VALUES (?, ?, ?, 'c1', 0, 4, 'application', X'1234', datetime('now', '-120 days'))
         "#,
     )
-    .bind(bot_msg_id)
+    .bind(old_msg_id)
     .bind(room_id)
     .bind(&owner_user_id)
     .execute(&pool)
@@ -457,7 +457,7 @@ async fn test_retention_preview_flow() {
     .await
     .unwrap();
 
-    // Preview for 30 days retention with bot, whisper, and older attachment added
+    // Preview for 30 days retention with older message, whisper, and older attachment added
     let req_v3 = Request::builder()
         .method("POST")
         .uri(format!("/api/v1/rooms/{}/retention/preview", room_id))
@@ -473,11 +473,11 @@ async fn test_retention_preview_flow() {
         .unwrap();
     let v3_body: Value = serde_json::from_slice(&body_v3).unwrap();
 
-    // msg1 (100d), msg2 (50d edit), bot_msg (120d), whisper_msg (110d) = 4 messages affected
+    // msg1 (100d), msg2 (50d edit), old message (120d), whisper_msg (110d) = 4 messages affected
     assert_eq!(v3_body["messages_affected"], 4);
     // att_id (70d), old_att_id (150d) = 2 attachments affected (user_att_id is NULL room_id, other_att_id is in another room, so excluded)
     assert_eq!(v3_body["attachments_affected"], 2);
-    // oldest_affected_at should equal the attachment's timestamp because 150d old attachment is older than 120d bot message
+    // oldest_affected_at should equal the attachment's timestamp because the 150d attachment is older than the 120d message
     assert_eq!(v3_body["oldest_affected_at"].as_str().unwrap(), old_att_ts);
 
     // e. Invalid body formats (string retention_days, missing field) -> 400 Bad Request

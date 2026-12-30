@@ -19,7 +19,6 @@ files = [
     "identity_schema",
     "key_transparency_log",
     "key_transparency_snapshots",
-    "kt_bot_endpoints",
     "kt_endpoints",
     "login_oprf",
     "lookup_oprf",
@@ -78,7 +77,6 @@ files = [
     "room_metadata_events",
     "room_metadata_validation",
     "room_metadata_write",
-    "room_publisher_keys",
     "room_session_occupancy",
     "room_session_signal",
     "room_sessions",
@@ -133,7 +131,6 @@ files = [
     "cli_models",
     "cli_rotate",
     "contract_test",
-    "end_to_end_walkthrough",
     "migration_schema",
     "openapi_generation",
 ]
@@ -206,28 +203,5 @@ description = "Link preview proxy, Content Key encryption, SSRF guard, size limi
 files = [
     "extension_proxy",
     "link_preview",
-]
-timeout_seconds = 60
-
-[[batch]]
-name = "bots"
-description = "Bot account CRUD, bot tokens, declared scopes, room bot grants, bot avatar, and bot commands"
-files = [
-    "bot_channel_delivery",
-    "bot_command_results",
-    "bot_commands",
-    "bot_declarations",
-    "bot_key_rotation",
-    "bot_leaf_index",
-    "bot_local_messages",
-    "bot_request_log",
-    "bot_settings",
-    "bots",
-    "observer_stream",
-    "operator_queue_cleanup",
-    "operator_queue_endpoints",
-    "operator_queue_enqueue",
-    "operator_queue_schema",
-    "room_bots",
 ]
 timeout_seconds = 60

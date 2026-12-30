@@ -163,10 +163,6 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
           { item_id: 'item-1', item_type: 'message', room_id: 'room-1', user_seq: 5, starred_at: '2026-12-14T00:00:00Z', deleted_at: null },
           { item_id: 'item-2', item_type: 'link', room_id: 'room-1', user_seq: 6, starred_at: '2026-12-14T00:00:00Z', deleted_at: '2026-12-14T01:00:00Z' }
         ],
-        bot_settings: [
-          { bot_id: 'bot-1', key: 'theme', is_secret: false, value_encrypted_client: Buffer.from('sealed-bot').toString('base64url'), user_seq: 8 },
-          { bot_id: 'bot-1', key: 'token', is_secret: true, value_encrypted_client: null, user_seq: 9 }
-        ]
       })
     }
   }
@@ -194,13 +190,6 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
     const starredTombstone = await sqlite.repos.starredItems.get('item-2', 'link')
     assert.equal(starredTombstone.user_seq, 6)
     assert.ok(starredTombstone.deleted_at > 0)
-    const botSetting = await sqlite.repos.botSettings.get('bot-1', 'theme')
-    assert.equal(botSetting.is_secret, 0)
-    assert.equal(botSetting.user_seq, 8)
-    assert.equal(Buffer.from(botSetting.value_encrypted_client).toString(), 'sealed-bot')
-    const secretBotSetting = await sqlite.repos.botSettings.get('bot-1', 'token')
-    assert.equal(secretBotSetting.is_secret, 1)
-    assert.equal(secretBotSetting.value_encrypted_client, null)
     assert.equal(await sqlite.meta.get('last_user_seq'), '42')
 
     // A full-resync request discards the cursor and refetches from zero.
@@ -219,9 +208,6 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
               starred_items: [
                 { item_id: 'item-3', item_type: 'message', room_id: 'room-3', user_seq: 59, starred_at: '2026-12-15T00:00:00Z', deleted_at: null }
               ],
-              bot_settings: [
-                { bot_id: 'bot-1', key: 'locale', is_secret: false, value_encrypted_client: Buffer.from('sealed-locale').toString('base64url'), user_seq: 58 }
-              ]
             })
       }
     }
@@ -236,8 +222,6 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
     // settings the server no longer returns.
     assert.equal(await sqlite.repos.starredItems.get('item-1', 'message'), null)
     assert.equal((await sqlite.repos.starredItems.get('item-3', 'message')).user_seq, 59)
-    assert.equal(await sqlite.repos.botSettings.get('bot-1', 'theme'), null)
-    assert.equal((await sqlite.repos.botSettings.get('bot-1', 'locale')).user_seq, 58)
 
     // The server sync endpoint owns user-scoped state only: rooms and message
     // history are loaded through their own endpoints and must not be touched

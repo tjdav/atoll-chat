@@ -77,8 +77,6 @@ struct ContractFixture {
     _bob_token: String,
     room_id: String,
     _message_id: String,
-    bot_id: String,
-    bot_token: String,
     alice_user_id: String,
 }
 
@@ -156,107 +154,7 @@ async fn setup_contract_test_fixture() -> ContractFixture {
         .unwrap_or("msg_1")
         .to_string();
 
-    // Create a bot for Alice
-    let pk_b64 = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
-    let req_bot = Request::builder()
-        .method("POST")
-        .uri("/api/v1/bots")
-        .header(header::CONTENT_TYPE, "application/json")
-        .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
-        .body(Body::from(
-            json!({
-                "display_name": "ContractBot",
-                "bot_identity_pubkey": pk_b64,
-                "bot_command_pubkey": pk_b64,
-                "identity_pubkey": pk_b64,
-                "declared_scopes": ["post_message", "read_content"]
-            })
-            .to_string(),
-        ))
-        .unwrap();
-
-    let resp_bot = app.clone().oneshot(req_bot).await.unwrap();
-    let status_bot = resp_bot.status();
-    let body_bot_bytes = axum::body::to_bytes(resp_bot.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let bot_body: Value = serde_json::from_slice(&body_bot_bytes).unwrap();
-    if status_bot != StatusCode::OK && status_bot != StatusCode::CREATED {
-        panic!(
-            "create bot failed: status {}, body: {}",
-            status_bot, bot_body
-        );
-    }
-    let bot_id = bot_body["bot_id"]
-        .as_str()
-        .or_else(|| bot_body["id"].as_str())
-        .unwrap()
-        .to_string();
-
-    // Grant bot to room
-    let req_grant = Request::builder()
-        .method("POST")
-        .uri(format!("/api/v1/rooms/{}/bots", room_id))
-        .header(header::CONTENT_TYPE, "application/json")
-        .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
-        .body(Body::from(
-            json!({
-                "bot_id": bot_id,
-                "scopes": ["post_message", "read_content"]
-            })
-            .to_string(),
-        ))
-        .unwrap();
-    let resp_grant = app.clone().oneshot(req_grant).await.unwrap();
-    let status_grant = resp_grant.status();
-    let body_grant_bytes = axum::body::to_bytes(resp_grant.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    if status_grant != StatusCode::OK
-        && status_grant != StatusCode::CREATED
-        && status_grant != StatusCode::NO_CONTENT
-    {
-        let grant_body: Value = serde_json::from_slice(&body_grant_bytes).unwrap_or(json!({}));
-        panic!(
-            "grant bot failed: status {}, body: {}",
-            status_grant, grant_body
-        );
-    }
-
-    // Create token for bot
-    let req_token = Request::builder()
-        .method("POST")
-        .uri(format!("/api/v1/bots/{}/tokens", bot_id))
-        .header(header::CONTENT_TYPE, "application/json")
-        .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
-        .body(Body::from(json!({ "label": "test_token" }).to_string()))
-        .unwrap();
-
-    let resp_token = app.clone().oneshot(req_token).await.unwrap();
-    let status_token = resp_token.status();
-    let body_token_bytes = axum::body::to_bytes(resp_token.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let token_body: Value = serde_json::from_slice(&body_token_bytes).unwrap_or_else(|_| {
-        let text = String::from_utf8_lossy(&body_token_bytes);
-        panic!(
-            "create token failed: status {}, text: {}",
-            status_token, text
-        );
-    });
-    if status_token != StatusCode::OK && status_token != StatusCode::CREATED {
-        panic!(
-            "create token failed: status {}, body: {}",
-            status_token, token_body
-        );
-    }
-    let bot_token = token_body["bot_token"]
-        .as_str()
-        .or_else(|| token_body["token"].as_str())
-        .unwrap()
-        .to_string();
-
-    // Populate Key Transparency entries in DB for user (bot leaf was already appended at index 0 during bot creation)
+    // Populate a Key Transparency entry for the user
     let leaf_hash_user = vec![1u8; 32];
 
     let max_idx: i64 =
@@ -277,7 +175,7 @@ async fn setup_contract_test_fixture() -> ContractFixture {
 
     let root_hash = vec![3u8; 32];
     sqlx::query(
-        "INSERT INTO key_transparency_snapshots (id, tree_size, root_hash, signature, created_at) VALUES ('snap_1', 2, ?, X'0000', CURRENT_TIMESTAMP)",
+        "INSERT INTO key_transparency_snapshots (id, tree_size, root_hash, signature, created_at) VALUES ('snap_1', 1, ?, X'0000', CURRENT_TIMESTAMP)",
     )
     .bind(&root_hash)
     .execute(&pool)
@@ -291,8 +189,6 @@ async fn setup_contract_test_fixture() -> ContractFixture {
         _bob_token: bob_token,
         room_id,
         _message_id: message_id,
-        bot_id,
-        bot_token,
         alice_user_id,
     }
 }
@@ -300,7 +196,6 @@ async fn setup_contract_test_fixture() -> ContractFixture {
 enum AuthMode {
     None,
     UserTokenAlice,
-    BotToken,
 }
 
 #[tokio::test]
@@ -373,37 +268,10 @@ async fn test_responses_match_openapi_schemas() {
             200,
         ),
         (
-            "bot_get",
-            "GET",
-            "/api/v1/bots/{id}",
-            vec![("{id}", fixture.bot_id.as_str())],
-            "",
-            AuthMode::UserTokenAlice,
-            200,
-        ),
-        (
-            "bot_settings_me",
-            "GET",
-            "/api/v1/bots/me/settings",
-            vec![],
-            "",
-            AuthMode::BotToken,
-            200,
-        ),
-        (
             "kt_user",
             "GET",
             "/api/v1/kt/user/{id}",
             vec![("{id}", fixture.alice_user_id.as_str())],
-            "",
-            AuthMode::UserTokenAlice,
-            200,
-        ),
-        (
-            "kt_bot",
-            "GET",
-            "/api/v1/kt/bot/{id}",
-            vec![("{id}", fixture.bot_id.as_str())],
             "",
             AuthMode::UserTokenAlice,
             200,
@@ -438,12 +306,6 @@ async fn test_responses_match_openapi_schemas() {
                 req_builder = req_builder.header(
                     header::AUTHORIZATION,
                     format!("Bearer {}", fixture.alice_token),
-                );
-            }
-            AuthMode::BotToken => {
-                req_builder = req_builder.header(
-                    header::AUTHORIZATION,
-                    format!("Bearer {}", fixture.bot_token),
                 );
             }
         }
@@ -538,12 +400,6 @@ async fn test_error_responses_match_openapi_schemas() {
                 req_builder = req_builder.header(
                     header::AUTHORIZATION,
                     format!("Bearer {}", fixture.alice_token),
-                );
-            }
-            AuthMode::BotToken => {
-                req_builder = req_builder.header(
-                    header::AUTHORIZATION,
-                    format!("Bearer {}", fixture.bot_token),
                 );
             }
         }

@@ -113,8 +113,6 @@ async fn setup_test_app_with_sockudo_mock() -> (Router, SqlitePool, MockServer) 
         )),
         occupancy: server::sessions::OccupancyStore::new(),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
@@ -571,10 +569,6 @@ async fn test_event_payload_and_publish_failure_handling() {
                 assert!(
                     data_val.get("sender_user_id").is_none(),
                     "sender_user_id must be removed"
-                );
-                assert!(
-                    data_val.get("bot_key_leaf_index").is_none(),
-                    "bot_key_leaf_index must be omitted"
                 );
             }
         }

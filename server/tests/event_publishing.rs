@@ -114,13 +114,11 @@ async fn setup_test_app_with_sockudo_mock() -> (Router, SqlitePool, MockServer) 
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
     };
 
     let app = server::build_app(state);
@@ -282,7 +280,6 @@ async fn test_01_message_new_published_after_application_message_submission() {
     assert_eq!(data_json["sender_id"], _user_a);
     assert_eq!(data_json["ciphertext"], ct_b64);
     assert!(data_json.get("sender_user_id").is_none());
-    assert!(data_json.get("bot_key_leaf_index").is_none());
 }
 
 #[tokio::test]
@@ -575,13 +572,11 @@ async fn test_09_publish_failures_do_not_affect_http_response() {
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
     };
 
     let app = server::build_app(state);

@@ -865,7 +865,6 @@ async fn test_13_sync_pruning_anomalous_rows_and_logging_contract() {
     // Tables without deleted_at column log debug message
     assert!(captured2.contains("skipping sync table pruning (table absent or missing deleted_at column) table=\"user_preferences\""));
     assert!(captured2.contains("skipping sync table pruning (table absent or missing deleted_at column) table=\"user_room_order\""));
-    assert!(captured2.contains("skipping sync table pruning (table absent or missing deleted_at column) table=\"bot_settings\""));
 }
 
 #[tokio::test(flavor = "current_thread")]

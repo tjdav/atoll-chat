@@ -929,8 +929,6 @@ async fn test_21_rate_limit_on_invite_creation_is_enforced() {
         )),
         occupancy: server::sessions::OccupancyStore::new(),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),

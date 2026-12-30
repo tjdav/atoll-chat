@@ -212,13 +212,11 @@ async fn test_04_device_limit_is_enforced() {
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
     };
 
     let app = axum::Router::new()
@@ -494,8 +492,8 @@ async fn test_10_revocation_cascade_queues_mls_removes() {
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
     // Assert a row exists in pending_mls_removes with target_user_id matching user_id
-    let mls_row: (String, Option<String>, Option<String>, Option<chrono::DateTime<chrono::Utc>>) = sqlx::query_as(
-        "SELECT room_id, target_user_id, target_bot_id, consumed_at FROM pending_mls_removes WHERE room_id = ?",
+    let mls_row: (String, Option<String>, Option<chrono::DateTime<chrono::Utc>>) = sqlx::query_as(
+        "SELECT room_id, target_user_id, consumed_at FROM pending_mls_removes WHERE room_id = ?",
     )
     .bind(room_id)
     .fetch_one(&pool)
@@ -504,7 +502,6 @@ async fn test_10_revocation_cascade_queues_mls_removes() {
 
     assert_eq!(mls_row.0, room_id);
     assert_eq!(mls_row.1.as_deref(), Some(user_id.as_str()));
-    assert_eq!(mls_row.2, None);
 }
 
 #[tokio::test]

@@ -175,7 +175,6 @@ async fn test_pending_removes_workflow() {
     assert_eq!(removes.len(), 1);
     let remove_1_id = removes[0]["id"].as_str().unwrap().to_string();
     assert_eq!(removes[0]["target_user_id"], user_b_id);
-    assert_eq!(removes[0]["target_bot_id"], Value::Null);
     assert_eq!(removes[0]["target_client_id"], Value::Null);
 
     // 6. Consuming marks the row
@@ -362,56 +361,6 @@ async fn test_pending_removes_workflow() {
 }
 
 #[tokio::test]
-async fn test_pending_removes_xor_check() {
-    let pool = common::setup_test_db().await;
-
-    // Direct insert with both targets fails
-    let res_both = sqlx::query(
-        "INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_bot_id) VALUES ('x','r_1','u_1','b_1')",
-    )
-    .execute(&pool)
-    .await;
-    assert!(res_both.is_err());
-
-    // Direct insert with neither target fails
-    let res_neither =
-        sqlx::query("INSERT INTO pending_mls_removes (id, room_id) VALUES ('y','r_1')")
-            .execute(&pool)
-            .await;
-    assert!(res_neither.is_err());
-
-    // Direct insert with user target succeeds (needs valid room_id and user_id due to FK)
-    sqlx::query("INSERT INTO users (id, username_token, opaque_registration, identity_pubkey) VALUES ('u_xor', 'tok_xor_1234567890123456789012345678901234567890123456789012345678901234567890123456789012', 'reg', 'pub')")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    sqlx::query("INSERT INTO rooms (id, owner_id) VALUES ('r_xor', 'u_xor')")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    sqlx::query("INSERT INTO bot_accounts (id, display_name, owner_user_id, bot_identity_pubkey, bot_command_pubkey, identity_pubkey) VALUES ('b_xor', 'Bot XOR', 'u_xor', 'pk_id', 'pk_cmd', 'pk_mls')")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let res_user = sqlx::query(
-        "INSERT INTO pending_mls_removes (id, room_id, target_user_id) VALUES ('r_u','r_xor','u_xor')",
-    )
-    .execute(&pool)
-    .await;
-    assert!(res_user.is_ok());
-
-    let res_bot = sqlx::query(
-        "INSERT INTO pending_mls_removes (id, room_id, target_bot_id) VALUES ('r_b','r_xor','b_xor')",
-    )
-    .execute(&pool)
-    .await;
-    assert!(res_bot.is_ok());
-}
-
-#[tokio::test]
 async fn test_queue_pending_mls_remove_batch() {
     let pool = common::setup_test_db().await;
     let mut tx = pool.begin().await.unwrap();
@@ -426,13 +375,6 @@ async fn test_queue_pending_mls_remove_batch() {
         .await
         .unwrap();
 
-    sqlx::query(
-        "INSERT INTO bot_accounts (id, display_name, owner_user_id, bot_identity_pubkey, bot_command_pubkey, identity_pubkey) VALUES ('b_q', 'Bot Q', 'u_q', 'pk_id', 'pk_cmd', 'pk_mls')",
-    )
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-
     // MlsTarget::User
     let rem_u = server::rooms::queue_pending_mls_remove_batch(
         &mut tx,
@@ -442,36 +384,16 @@ async fn test_queue_pending_mls_remove_batch() {
     .await
     .unwrap();
 
-    // MlsTarget::Bot
-    let rem_b = server::rooms::queue_pending_mls_remove_batch(
-        &mut tx,
-        "r_q",
-        server::rooms::MlsTarget::Bot("b_q"),
-    )
-    .await
-    .unwrap();
-
     tx.commit().await.unwrap();
 
-    let row_u: (Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT target_user_id, target_bot_id FROM pending_mls_removes WHERE id = ?",
+    let row_u: (Option<String>,) = sqlx::query_as(
+        "SELECT target_user_id FROM pending_mls_removes WHERE id = ?",
     )
     .bind(&rem_u)
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(row_u.0.as_deref(), Some("u_q"));
-    assert_eq!(row_u.1, None);
-
-    let row_b: (Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT target_user_id, target_bot_id FROM pending_mls_removes WHERE id = ?",
-    )
-    .bind(&rem_b)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(row_b.0, None);
-    assert_eq!(row_b.1.as_deref(), Some("b_q"));
 }
 
 #[tokio::test]
@@ -500,21 +422,9 @@ async fn test_pending_removes_stale_timeout_job() {
         .await
         .unwrap();
 
-    sqlx::query("INSERT INTO bot_accounts (id, display_name, owner_user_id, bot_identity_pubkey, bot_command_pubkey, identity_pubkey) VALUES ('b_stale', 'Bot Stale', ?, 'pk_id', 'pk_cmd', 'pk_mls')")
-        .bind(&user_owner)
-        .execute(&pool)
-        .await
-        .unwrap();
-
     // 1. User row older than 30d (queued_at = 35d ago), stale_at IS NULL -> SHOULD BE MARKED STALE
     sqlx::query("INSERT INTO pending_mls_removes (id, room_id, target_user_id, queued_at) VALUES ('rem_user_old', 'r_stale', ?, datetime('now', '-35 days'))")
         .bind(&user_owner)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    // 2. Bot row older than 30d (queued_at = 40d ago), stale_at IS NULL -> SHOULD BE MARKED STALE
-    sqlx::query("INSERT INTO pending_mls_removes (id, room_id, target_bot_id, queued_at) VALUES ('rem_bot_old', 'r_stale', 'b_stale', datetime('now', '-40 days'))")
         .execute(&pool)
         .await
         .unwrap();
@@ -591,12 +501,12 @@ async fn test_pending_removes_stale_timeout_job() {
 
     let job = server::cleanup::pending_removes::PendingRemovesJob;
 
-    // Run 1: exactly 2 rows marked stale (rem_user_old and rem_bot_old)
+    // Run 1: exactly 1 row marked stale (rem_user_old)
     let report1 = job.run(&cleanup_ctx).await.unwrap();
     assert!(report1
         .notes
         .iter()
-        .any(|n| n.contains("rows_marked_stale=2")));
+        .any(|n| n.contains("rows_marked_stale=1")));
 
     let is_stale_u: Option<String> = sqlx::query_scalar(
         "SELECT CAST(stale_at AS TEXT) FROM pending_mls_removes WHERE id = 'rem_user_old'",
@@ -605,14 +515,6 @@ async fn test_pending_removes_stale_timeout_job() {
     .await
     .unwrap();
     assert!(is_stale_u.is_some());
-
-    let is_stale_b: Option<String> = sqlx::query_scalar(
-        "SELECT CAST(stale_at AS TEXT) FROM pending_mls_removes WHERE id = 'rem_bot_old'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert!(is_stale_b.is_some());
 
     let is_young_stale: Option<String> = sqlx::query_scalar(
         "SELECT CAST(stale_at AS TEXT) FROM pending_mls_removes WHERE id = 'rem_user_young'",
@@ -632,7 +534,7 @@ async fn test_pending_removes_stale_timeout_job() {
         })
         .collect();
 
-    assert_eq!(stale_reqs.len(), 2);
+    assert_eq!(stale_reqs.len(), 1);
 
     // Verify user-targeted stale payload shape
     let user_event_req = stale_reqs
@@ -647,24 +549,7 @@ async fn test_pending_removes_stale_timeout_job() {
     let user_data: Value = serde_json::from_str(user_body["data"].as_str().unwrap()).unwrap();
     assert_eq!(user_data["room_id"], "r_stale");
     assert_eq!(user_data["target_user_id"], user_owner);
-    assert_eq!(user_data["target_bot_id"], Value::Null);
     assert!(user_data.get("stale_since").is_some());
-
-    // Verify bot-targeted stale payload shape
-    let bot_event_req = stale_reqs
-        .iter()
-        .find(|r| {
-            let body: Value = serde_json::from_slice(&r.body).unwrap();
-            let data: Value = serde_json::from_str(body["data"].as_str().unwrap()).unwrap();
-            data["target_bot_id"] == "b_stale"
-        })
-        .expect("bot stale event");
-    let bot_body: Value = serde_json::from_slice(&bot_event_req.body).unwrap();
-    let bot_data: Value = serde_json::from_str(bot_body["data"].as_str().unwrap()).unwrap();
-    assert_eq!(bot_data["room_id"], "r_stale");
-    assert_eq!(bot_data["target_user_id"], Value::Null);
-    assert_eq!(bot_data["target_bot_id"], "b_stale");
-    assert!(bot_data.get("stale_since").is_some());
 
     // Run 2: Idempotency check -> 0 new rows marked stale, 0 events
     let report2 = job.run(&cleanup_ctx).await.unwrap();
@@ -941,7 +826,6 @@ async fn test_pending_removes_confirmed_events() {
     let r_data: Value = serde_json::from_str(r_body["data"].as_str().unwrap()).unwrap();
     assert_eq!(r_data["room_id"], room_id);
     assert_eq!(r_data["target_user_id"], user_b);
-    assert_eq!(r_data["target_bot_id"], Value::Null);
     assert!(r_data.get("confirmed_at").is_some());
 
     // 2. User channel events (for target_user_id and for requester user_a)
@@ -961,7 +845,6 @@ async fn test_pending_removes_confirmed_events() {
     let u_payload = &u_envelope["payload"];
     assert_eq!(u_payload["room_id"], room_id);
     assert_eq!(u_payload["target_user_id"], user_b);
-    assert_eq!(u_payload["target_bot_id"], Value::Null);
     assert!(u_payload.get("confirmed_at").is_some());
 }
 

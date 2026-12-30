@@ -132,7 +132,6 @@ where
         enable_client_events: true,
     };
     let room_events = server::events::RoomEventBroadcast::default();
-    let observer_cursors = server::events::ObserverCursorStore::default();
     let publisher =
         Arc::new(server::Publisher::new(sockudo_config).with_room_events(room_events.clone()));
 
@@ -237,9 +236,7 @@ where
         occupancy: server::sessions::OccupancyStore::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist,
-        bot_connection_state: server::bots::BotConnectionState::new(),
         room_events,
-        observer_cursors,
     };
 
     let app = server::build_app(state);
@@ -332,7 +329,6 @@ pub async fn setup_test_app_with_config(
         enable_client_events: true,
     };
     let room_events = server::events::RoomEventBroadcast::default();
-    let observer_cursors = server::events::ObserverCursorStore::default();
     let publisher =
         Arc::new(server::Publisher::new(sockudo_config).with_room_events(room_events.clone()));
 
@@ -436,9 +432,7 @@ pub async fn setup_test_app_with_config(
         occupancy: server::sessions::OccupancyStore::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist,
-        bot_connection_state: server::bots::BotConnectionState::new(),
         room_events,
-        observer_cursors,
     };
 
     let app = server::build_app(state);
