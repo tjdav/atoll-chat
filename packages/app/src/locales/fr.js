@@ -1269,4 +1269,22 @@ export default Object.freeze({
   'sharetarget.sendToRoom': 'Envoyer à {room}',
   'sharetarget.prepareFailed': 'Impossible de préparer le contenu partagé.',
 
+
+  'bots.title': 'Robots',
+  'bots.detailHeading': 'Détails du robot',
+  'bots.emptyHeading': 'Aucun robot pour le moment',
+  'bots.emptyBody': 'Déployez une Capsule ou démarrez une conversation avec un robot pour la voir ici.',
+  'bots.loadFailed': 'Impossible de charger les détails du robot.',
+  'bots.name': 'Nom',
+  'bots.handle': 'Identifiant',
+  'bots.status': 'Statut',
+  'bots.version': 'Version',
+  'bots.botId': 'ID du robot',
+  'bots.commands': 'Commandes',
+  'bots.settings': 'Paramètres',
+  'bots.deleteCapsule': 'Supprimer la Capsule',
+  'bots.messages': 'Messages',
+  'bots.messageCount': 'Messages',
+  'bots.unread': 'Non lus',
+  'bots.noMessages': 'Aucun message',
 })

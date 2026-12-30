@@ -14,8 +14,8 @@ import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
 import { createFrameworkStore } from './helpers/store.js'
 import commandPlugin from '../src/plugins/command-plugin.js'
 
-test('all 9 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
-  assert.equal(extensions.length, 9)
+test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
+  assert.equal(extensions.length, 10)
   const registry = new ExtensionRegistry()
   for (const ext of extensions) {
     validateExtensionShape(ext)
@@ -34,7 +34,8 @@ test('all 9 first-party extensions pass Phase 1 shape validation and Phase 2 lin
     'core.settings',
     'core.profile',
     'core.join',
-    'core.admin'
+    'core.admin',
+    'core.bots'
   ])
 })
 
@@ -44,7 +45,7 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
 
   assert.deepEqual(
     registry.byRailOrder().map((e) => e.id),
-    ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.settings', 'core.admin']
+    ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.bots', 'core.settings', 'core.admin']
   )
 
   const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
@@ -107,12 +108,12 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   assert.equal(store.get('localMessages')[0].roomId, 'room-7')
 })
 
-test('buildVocabulary includes all 9 first-party extensions routes, overlays, slots, commands, and sessions', () => {
+test('buildVocabulary includes all 10 first-party extensions routes, overlays, slots, commands, and sessions', () => {
   const registry = new ExtensionRegistry()
   for (const ext of extensions) registry.add(ext)
   const vocab = buildVocabulary(registry)
 
-  assert.equal(vocab.routes.details.length, 9)
+  assert.equal(vocab.routes.details.length, 10)
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'room-settings' && o.extensionId === 'core.chat'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'call-pre' && o.extensionId === 'core.calls'))
   assert.ok(vocab.commands.some((c) => c.name === 'roll' && c.extensionId === 'core.chat'))

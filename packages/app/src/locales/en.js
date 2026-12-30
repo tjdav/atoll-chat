@@ -1270,4 +1270,22 @@ export default Object.freeze({
   'sharetarget.sendToRoom': 'Send to {room}',
   'sharetarget.prepareFailed': 'Could not prepare the shared content.',
 
+
+  'bots.title': 'Bots',
+  'bots.detailHeading': 'Bot details',
+  'bots.emptyHeading': 'No bots yet',
+  'bots.emptyBody': 'Deploy a Capsule or start a bot conversation to see it here.',
+  'bots.loadFailed': 'Could not load bot details.',
+  'bots.name': 'Name',
+  'bots.handle': 'Handle',
+  'bots.status': 'Status',
+  'bots.version': 'Version',
+  'bots.botId': 'Bot ID',
+  'bots.commands': 'Commands',
+  'bots.settings': 'Settings',
+  'bots.deleteCapsule': 'Delete Capsule',
+  'bots.messages': 'Messages',
+  'bots.messageCount': 'Messages',
+  'bots.unread': 'Unread',
+  'bots.noMessages': 'No messages',
 })

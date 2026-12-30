@@ -7,9 +7,10 @@ import settings from './settings/index.js'
 import profile from './profile/index.js'
 import join from './join/index.js'
 import admin from './admin/index.js'
+import bots from './bots/index.js'
 
 /**
- * Ordered list of all 9 first-party Atoll extensions.
+ * Ordered list of all 10 first-party Atoll extensions.
  */
 export const extensions = [
   chat,
@@ -20,5 +21,6 @@ export const extensions = [
   settings,
   profile,
   join,
-  admin
+  admin,
+  bots
 ]
