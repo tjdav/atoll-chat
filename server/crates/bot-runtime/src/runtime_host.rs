@@ -686,10 +686,10 @@ impl Host for RuntimeHost {
         }
     }
 
-    async fn history_read(&self, room_id: &str, limit: i64) -> Result<Value, ExecError> {
+    async fn history_read(&self, room_id: &str, limit: i64, filters: Value) -> Result<Value, ExecError> {
         let value = self
             .api
-            .bot_history(&self.bot_token, room_id, limit, None)
+            .bot_history(&self.bot_token, room_id, limit, &filters)
             .await
             .map_err(map_api_err)?;
         let mut out = Vec::new();
@@ -697,11 +697,17 @@ impl Host for RuntimeHost {
             for m in messages {
                 out.push(json!({
                     "messageId": m.get("id"),
+                    "roomId": m.get("room_id"),
                     "senderId": m.get("sender_id"),
                     "senderType": m.get("sender_type"),
+                    "botId": m.get("bot_id"),
+                    "epoch": m.get("epoch"),
+                    "seq": m.get("seq"),
+                    "contentType": m.get("content_type"),
                     "timestamp": m.get("created_at"),
                     "ciphertext": m.get("ciphertext"),
                     "replyTo": m.get("reply_to"),
+                    "attachments": m.get("attachment_ids"),
                 }));
             }
         }

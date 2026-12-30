@@ -183,8 +183,12 @@ pub async fn delete_message(
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct BotHistoryQuery {
     pub before: Option<String>,
+    pub after: Option<String>,
     pub limit: Option<i64>,
     pub epoch: Option<i64>,
+    pub sender_id: Option<String>,
+    pub sender_type: Option<String>,
+    pub content_type: Option<String>,
 }
 
 #[utoipa::path(
@@ -212,9 +216,15 @@ pub async fn history(
             &state,
             &auth,
             &room_id,
-            query.before.as_deref(),
+            messages::BotHistoryFilters {
+                before: query.before.as_deref(),
+                after: query.after.as_deref(),
+                epoch: query.epoch,
+                sender_id: query.sender_id.as_deref(),
+                sender_type: query.sender_type.as_deref(),
+                content_type: query.content_type.as_deref(),
+            },
             query.limit.unwrap_or(50),
-            query.epoch,
         )
         .await?,
     ))

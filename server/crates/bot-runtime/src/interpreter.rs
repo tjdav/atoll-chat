@@ -164,7 +164,7 @@ pub trait Host: Send + Sync {
     async fn edit_message(&self, message_id: &str, text: &str) -> Result<Value, ExecError>;
     async fn delete_message(&self, message_id: &str) -> Result<Value, ExecError>;
     async fn react(&self, message_id: &str, emoji: &str, op: &str) -> Result<Value, ExecError>;
-    async fn history_read(&self, room_id: &str, limit: i64) -> Result<Value, ExecError>;
+    async fn history_read(&self, room_id: &str, limit: i64, filters: Value) -> Result<Value, ExecError>;
     async fn lookup_user(&self, id: &str) -> Result<Value, ExecError>;
     async fn ledger_append(&self, stream_id: &str, entry: Value) -> Result<Value, ExecError>;
     async fn http_fetch(&self, request: Value) -> Result<Value, ExecError>;
@@ -438,10 +438,31 @@ impl Interpreter {
             "history-read" => {
                 let room_id = rendered_config
                     .get("roomId")
+                    .or_else(|| rendered_config.get("room_id"))
                     .and_then(Value::as_str)
                     .unwrap_or(&ctx.room_id);
                 let limit = rendered_config.get("limit").and_then(Value::as_i64).unwrap_or(50);
-                Ok(RunOutcome::completed(host.history_read(room_id, limit).await?))
+                let mut filters = Map::new();
+                for (dst, keys) in [
+                    ("before", vec!["before"]),
+                    ("after", vec!["after"]),
+                    ("epoch", vec!["epoch"]),
+                    ("sender_id", vec!["senderId", "sender_id"]),
+                    ("sender_type", vec!["senderType", "sender_type"]),
+                    ("content_type", vec!["contentType", "content_type"]),
+                ] {
+                    for key in keys {
+                        if let Some(value) = rendered_config.get(key) {
+                            if !value.is_null() {
+                                filters.insert(dst.to_string(), value.clone());
+                                break;
+                            }
+                        }
+                    }
+                }
+                Ok(RunOutcome::completed(
+                    host.history_read(room_id, limit, Value::Object(filters)).await?,
+                ))
             }
             "format" => {
                 let value = rendered_config.get("value").cloned().unwrap_or(Value::Null);
@@ -1238,7 +1259,7 @@ mod tests {
         async fn edit_message(&self, _m: &str, _t: &str) -> Result<Value, ExecError> { Ok(json!({})) }
         async fn delete_message(&self, _m: &str) -> Result<Value, ExecError> { Ok(json!({})) }
         async fn react(&self, _m: &str, _e: &str, _o: &str) -> Result<Value, ExecError> { Ok(json!({})) }
-        async fn history_read(&self, _r: &str, _l: i64) -> Result<Value, ExecError> { Ok(json!([])) }
+        async fn history_read(&self, _r: &str, _l: i64, _f: Value) -> Result<Value, ExecError> { Ok(json!([])) }
         async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> { Ok(json!({"userId": id})) }
         async fn ledger_append(&self, _s: &str, _e: Value) -> Result<Value, ExecError> { Ok(json!({"seq": 1})) }
         async fn http_fetch(&self, _r: Value) -> Result<Value, ExecError> { Ok(json!({})) }

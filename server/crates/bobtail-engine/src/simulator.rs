@@ -120,7 +120,7 @@ impl Host for DryRunHost {
         self.effects.lock().unwrap().push(json!({"type":"reaction","messageId":message_id,"emoji":emoji,"op":op}));
         Ok(json!({"ok": true}))
     }
-    async fn history_read(&self, room_id: &str, _limit: i64) -> Result<Value, ExecError> {
+    async fn history_read(&self, room_id: &str, _limit: i64, _filters: Value) -> Result<Value, ExecError> {
         Ok(json!({"roomId": room_id, "messages": []}))
     }
     async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> {

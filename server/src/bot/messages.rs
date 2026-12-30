@@ -391,14 +391,29 @@ pub struct BotHistoryMessage {
     pub deleted_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Default)]
+pub struct BotHistoryFilters<'a> {
+    pub before: Option<&'a str>,
+    pub after: Option<&'a str>,
+    pub epoch: Option<i64>,
+    pub sender_id: Option<&'a str>,
+    pub sender_type: Option<&'a str>,
+    pub content_type: Option<&'a str>,
+}
+
 pub async fn bot_room_history(
     state: &crate::AppState,
     auth: &BotAuth,
     room_id: &str,
-    before: Option<&str>,
+    filters: BotHistoryFilters<'_>,
     limit: i64,
-    epoch: Option<i64>,
 ) -> Result<Vec<BotHistoryMessage>, ApiError> {
+    let before = filters.before;
+    let after = filters.after;
+    let epoch = filters.epoch;
+    let sender_id = filters.sender_id;
+    let sender_type = filters.sender_type;
+    let content_type = filters.content_type;
     let grant_row = sqlx::query(
         "SELECT granted_at FROM room_bot_grants WHERE room_id = ? AND bot_id = ? AND status = 'active'",
     )
@@ -415,15 +430,27 @@ pub async fn bot_room_history(
         SELECT id, room_id, sender_user_id, client_id_dummy, sender_type, bot_id, epoch, seq,
                content_type, ciphertext, reply_to, attachment_ids_json, created_at, deleted_at
         FROM (
-            SELECT id, room_id, sender_user_id, sender_client_id AS client_id_dummy, sender_type,
-                   bot_id, epoch, seq, content_type, ciphertext, reply_to, attachment_ids_json,
-                   created_at, deleted_at
-            FROM room_messages
-            WHERE room_id = ?
-              AND (? IS NULL OR epoch = ?)
-              AND (? IS NULL OR created_at >= ?)
-              AND (? IS NULL OR id < ?)
-            ORDER BY epoch DESC, seq DESC
+            SELECT m.id, m.room_id, m.sender_user_id, m.sender_client_id AS client_id_dummy,
+                   m.sender_type, m.bot_id, m.epoch, m.seq, m.content_type, m.ciphertext,
+                   m.reply_to, m.attachment_ids_json, m.created_at, m.deleted_at
+            FROM room_messages m
+            WHERE m.room_id = ?
+              AND (? IS NULL OR m.epoch = ?)
+              AND (? IS NULL OR m.created_at >= ?)
+              AND (? IS NULL OR m.content_type = ?)
+              AND (? IS NULL OR (CASE WHEN m.sender_type = 'bot' THEN m.bot_id ELSE m.sender_user_id END) = ?)
+              AND (? IS NULL OR m.sender_type = ?)
+              AND (? IS NULL OR EXISTS (
+                  SELECT 1 FROM room_messages b
+                  WHERE b.id = ? AND b.room_id = m.room_id
+                    AND (m.epoch < b.epoch OR (m.epoch = b.epoch AND m.seq < b.seq))
+              ))
+              AND (? IS NULL OR EXISTS (
+                  SELECT 1 FROM room_messages a
+                  WHERE a.id = ? AND a.room_id = m.room_id
+                    AND (m.epoch > a.epoch OR (m.epoch = a.epoch AND m.seq > a.seq))
+              ))
+            ORDER BY m.epoch DESC, m.seq DESC
             LIMIT ?
         )
         ORDER BY epoch ASC, seq ASC
@@ -434,8 +461,16 @@ pub async fn bot_room_history(
     .bind(epoch)
     .bind(&granted_at)
     .bind(&granted_at)
+    .bind(content_type)
+    .bind(content_type)
+    .bind(sender_id)
+    .bind(sender_id)
+    .bind(sender_type)
+    .bind(sender_type)
     .bind(before)
     .bind(before)
+    .bind(after)
+    .bind(after)
     .bind(limit.clamp(1, 500))
     .fetch_all(&state.pool)
     .await?;
