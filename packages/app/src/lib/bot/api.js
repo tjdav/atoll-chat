@@ -59,6 +59,7 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
     listUserSettings: (botId) => request(`/api/v1/users/me/bots/${encodeURIComponent(botId)}/settings`),
     putUserSetting: (b, k, p) => request(`/api/v1/users/me/bots/${encodeURIComponent(b)}/settings/${encodeURIComponent(k)}`, { method: 'PUT', body: p }),
     putRoomSetting: (r, b, k, p) => request(`/api/v1/rooms/${encodeURIComponent(r)}/bots/${encodeURIComponent(b)}/settings/${encodeURIComponent(k)}`, { method: 'PUT', body: p }),
+    updateBotPreferences: (botId, prefs) => request(`/api/v1/users/me/bots/${encodeURIComponent(botId)}/preferences`, { method: 'PUT', body: prefs }),
     listInboxThreads: () => request('/api/v1/users/me/bot-inbox'),
     listInboxMessages: (botId) => request(`/api/v1/users/me/bot-inbox/${encodeURIComponent(botId)}`),
     ackInbox: (botId, ids) => request(`/api/v1/users/me/bot-inbox/${encodeURIComponent(botId)}/ack`, { method: 'POST', body: { message_ids: ids } }),
