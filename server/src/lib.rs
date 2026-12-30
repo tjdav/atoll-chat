@@ -665,7 +665,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/users/me/bot-inbox", get(routes::bot_user::list_inbox_threads))
         .route("/users/me/bot-inbox/{bot_id}", get(routes::bot_user::list_inbox_messages))
         .route("/users/me/bot-inbox/{bot_id}/ack", post(routes::bot_user::ack_inbox_messages))
-        .route("/users/me/bots/{bot_id}/preferences", put(routes::bot_user::update_bot_preferences))
+        .route("/users/me/bots/{bot_id}/preferences", get(routes::bot_user::get_bot_preferences).put(routes::bot_user::update_bot_preferences))
         .route("/rooms/{room_id}/publisher-keys", get(routes::bot_user::get_publisher_keys).post(routes::bot_user::publish_publisher_key))
         .route("/bots/me/rooms/{room_id}/publisher-keys", get(routes::bot_user::get_publisher_keys_bot))
         .route("/bots/me/operators", get(routes::bot_user::bot_list_operators))

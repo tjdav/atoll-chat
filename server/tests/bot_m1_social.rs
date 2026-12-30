@@ -275,7 +275,19 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(acked["acknowledged"], 1);
 
-    // Bot-initiated DM requires recipient opt-in.
+    // Bot-initiated DM requires recipient opt-in; defaults are off.
+    let (status, default_pref) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/users/me/bots/{}/preferences", bot.bot_id),
+        Some(&other_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{default_pref}");
+    assert_eq!(default_pref["allowDirectMessages"], false);
+    assert_eq!(default_pref["blocked"], false);
+    assert_eq!(default_pref["muted"], false);
     let dm2_ct = b"other-dm";
     let dm2_sig = bot.keys.sign(
         [
@@ -309,6 +321,16 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{pref}");
+    let (status, loaded_pref) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/users/me/bots/{}/preferences", bot.bot_id),
+        Some(&other_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loaded_pref}");
+    assert_eq!(loaded_pref["allowDirectMessages"], true);
     let (status, allowed) = request_json(
         &app,
         Method::POST,

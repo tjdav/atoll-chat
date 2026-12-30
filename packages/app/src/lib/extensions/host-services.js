@@ -98,13 +98,15 @@ export function resolveHostServices(instanceContext = {}) {
         respondQueue: (botId, requestId, ciphertext, note) => botPlugin.respondQueue?.(botId, requestId, ciphertext, note),
         respondOperatorQueue: (options) => botPlugin.respondOperatorQueue?.(options),
         getBot: (botId) => botPlugin.getBot?.(botId),
+        getBotPreferences: (botId) => botPlugin.getBotPreferences?.(botId),
         ensureUserEncryptionKey: (options) => botPlugin.ensureUserEncryptionKey?.(options),
         createOperatorConsole: (options) => botPlugin.createOperatorConsole?.(options),
         openOperatorPayload: (entry, secret) => botPlugin.openOperatorPayload?.(entry, secret),
         sealOperatorResponse: (response, pubkey) => botPlugin.sealOperatorResponse?.(response, pubkey),
         operatorClient: botPlugin.operatorClient,
         onReconnect: (callback, signal) => botPlugin.onReconnect?.(callback, signal) ?? (() => {}),
-        subscribeQueueHints: (callback, signal) => botPlugin.subscribeQueueHints?.(callback, signal) ?? (() => {})
+        subscribeQueueHints: (callback, signal) => botPlugin.subscribeQueueHints?.(callback, signal) ?? (() => {}),
+        subscribeInboxHints: (callback, signal) => botPlugin.subscribeInboxHints?.(callback, signal) ?? (() => {})
       })
     : undefined
 

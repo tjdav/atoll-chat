@@ -266,6 +266,7 @@ impl Modify for StickerOpenApi {
         crate::routes::bot_user::list_inbox_threads,
         crate::routes::bot_user::list_inbox_messages,
         crate::routes::bot_user::ack_inbox_messages,
+        crate::routes::bot_user::get_bot_preferences,
         crate::routes::bot_user::update_bot_preferences,
         crate::routes::bot_user::get_publisher_keys,
         crate::routes::bot_user::publish_publisher_key,
