@@ -43,7 +43,10 @@
   }
 
   export async function client({ state, refs, router, bot, capsule, chat, i18n, signal }) {
-    const { collectRoomCapsuleSurfaces } = await import('../../../lib/bot/capsule-surfaces.js')
+    const {
+      collectRoomCapsuleSurfaces,
+      normalizeDisabledSurfaceKeys
+    } = await import('../../../lib/bot/capsule-surfaces.js')
     const listEl = refs('listEl')
     const surfaceEl = refs('surfaceEl')
     const roomId = router.getRoute().params?.roomId ?? router.getRoute().id ?? ''
@@ -248,7 +251,14 @@
       }))
       if (signal.aborted) return
       const role = chat.roomRole?.(roomId) ?? null
-      models = collectRoomCapsuleSurfaces({ grants: active, metas, role })
+      const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null) ?? null
+      if (signal.aborted) return
+      models = collectRoomCapsuleSurfaces({
+        grants: active,
+        metas,
+        role,
+        disabledKeys: normalizeDisabledSurfaceKeys(metadata)
+      })
       setStatus(models.length === 0 ? i18n.t('bots.capsuleSurfacesEmpty') : '')
       renderList()
     } catch (err) {
