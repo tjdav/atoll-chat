@@ -29,7 +29,7 @@ entry in `conformance-worklist.md`.
 
 Suffix tags in the test title: `@<area>` is mandatory, plus any of:
 
-- `@critical` - must never be skipped; the release gate subset.
+- `@critical` - must never be skipped; the release gate subset, run in the web CI job with `pnpm test:smoke`.
 - `@slow` - live/environment heavy.
 - `@realtime` - needs `ATOLL_E2E_REALTIME=1` and the Sockudo relay.
 - `@native` - needs a Capacitor/Tauri runtime.
