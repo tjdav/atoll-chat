@@ -2,6 +2,7 @@
 
 pub mod acks;
 pub mod assets;
+pub mod attachments;
 pub mod auth;
 pub mod capsules;
 pub mod cascade;

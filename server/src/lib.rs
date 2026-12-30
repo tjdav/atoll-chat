@@ -688,6 +688,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/ledger/{stream_id}/verify", get(routes::bot_botapi::verify_ledger))
         .route("/bots/me/proxy", post(routes::bot_botapi::outbound_proxy))
         .route("/bots/me/llm/complete", post(routes::bot_botapi::llm_complete))
+        .route("/bots/me/rooms/{room_id}/attachments", post(routes::bot_messages::upload_attachment))
         .route("/rooms/{room_id}/bot-messages", post(routes::bot_messages::post_message))
         .route("/rooms/{room_id}/bot-messages/{message_id}/reactions", post(routes::bot_messages::add_reaction).delete(routes::bot_messages::remove_reaction))
         .route("/rooms/{room_id}/bot-messages/{message_id}", patch(routes::bot_messages::edit_message).delete(routes::bot_messages::delete_message))

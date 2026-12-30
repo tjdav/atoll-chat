@@ -3260,6 +3260,92 @@
         ]
       }
     },
+    "/api/v1/bots/me/rooms/{room_id}/attachments": {
+      "post": {
+        "tags": [
+          "Bot Messaging"
+        ],
+        "operationId": "upload_attachment",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotUploadAttachmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Encrypted bot attachment stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid manifest or ciphertext",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing post_attachment/post_message capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds effective room limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/rooms/{room_id}/messages": {
       "get": {
         "tags": [
@@ -17606,6 +17692,61 @@
           },
           "payload": {},
           "user_seq": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BotUploadAttachmentRequest": {
+        "type": "object",
+        "required": [
+          "ciphertext",
+          "claimed_id",
+          "plaintext_size",
+          "encrypted_size",
+          "chunk_size",
+          "chunk_count",
+          "nonce_prefix",
+          "base_counter",
+          "content_type"
+        ],
+        "properties": {
+          "base_counter": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chunk_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ciphertext": {
+            "type": "string",
+            "description": "Base64url/base64 C2SP chunked ciphertext."
+          },
+          "claimed_id": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "encrypted_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nonce_prefix": {
+            "type": "string"
+          },
+          "plaintext_size": {
             "type": "integer",
             "format": "int64"
           }

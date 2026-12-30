@@ -1,6 +1,7 @@
 //! Atoll hosted bot runtime kernel (bot-spec-v1 §7, bobtail-spec-v1 §2/§7).
 
 pub mod ast;
+pub mod attachment;
 pub mod capsule;
 pub mod config;
 pub mod crypto;

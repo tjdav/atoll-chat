@@ -111,6 +111,27 @@ pub async fn upload_attachment(
     config: &Config,
     req: UploadRequest,
 ) -> Result<AttachmentView, AttachmentError> {
+    upload_attachment_inner(pool, storage, config, req, true).await
+}
+
+/// Bot uploads are authorized by the bot API grant/capability layer before
+/// reaching this function, so room membership is not required for the owner id.
+pub async fn upload_attachment_for_bot(
+    pool: &SqlitePool,
+    storage: &dyn Storage,
+    config: &Config,
+    req: UploadRequest,
+) -> Result<AttachmentView, AttachmentError> {
+    upload_attachment_inner(pool, storage, config, req, false).await
+}
+
+async fn upload_attachment_inner(
+    pool: &SqlitePool,
+    storage: &dyn Storage,
+    config: &Config,
+    req: UploadRequest,
+    enforce_membership: bool,
+) -> Result<AttachmentView, AttachmentError> {
     // Step 1 — Validate manifest before I/O
     if !is_valid_claimed_id(&req.claimed_id) {
         return Err(AttachmentError::InvalidManifest(
@@ -208,17 +229,19 @@ pub async fn upload_attachment(
         });
     }
 
-    // Step 3 — Membership check (for room-scoped attachments)
-    if let Some(ref room_id) = req.room_id {
-        let member_exists: Option<i32> =
-            sqlx::query_scalar("SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?")
-                .bind(room_id)
-                .bind(&req.uploader_id)
-                .fetch_optional(pool)
-                .await?;
+    // Step 3 — Membership check (for room-scoped user attachments)
+    if enforce_membership {
+        if let Some(ref room_id) = req.room_id {
+            let member_exists: Option<i32> =
+                sqlx::query_scalar("SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?")
+                    .bind(room_id)
+                    .bind(&req.uploader_id)
+                    .fetch_optional(pool)
+                    .await?;
 
-        if member_exists.is_none() {
-            return Err(AttachmentError::NotAMember);
+            if member_exists.is_none() {
+                return Err(AttachmentError::NotAMember);
+            }
         }
     }
 
