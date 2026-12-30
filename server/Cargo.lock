@@ -639,9 +639,28 @@ dependencies = [
 name = "bot-runtime"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "base64 0.22.1",
  "bot-proto",
+ "chrono",
+ "ed25519-dalek",
+ "futures-util",
+ "hkdf 0.12.4",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "ulid",
+ "url",
+ "wiremock",
+ "x25519-dalek",
 ]
 
 [[package]]
@@ -4552,6 +4571,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bot-proto",
+ "bot-runtime",
  "chrono",
  "chrono-tz",
  "clap",

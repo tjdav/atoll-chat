@@ -6,7 +6,32 @@ rust-version = "1.85"
 license = "AGPL-3.0-only"
 description = "Atoll hosted bot runtime service"
 
+[[bin]]
+name = "atoll-bot-runtime"
+path = "src/main.rs"
+
 [dependencies]
 bot-proto = { path = "../bot-proto" }
+aes-gcm = "0.10"
+async-trait = "0.1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = "2.2"
+futures-util = "0.3"
+hkdf = "0.12"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.29"
+ulid = "1.1"
+url = "2"
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
