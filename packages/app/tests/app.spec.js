@@ -5217,7 +5217,7 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
 })
 
-test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally', async ({ page }) => {
+test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally @chat', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -5320,7 +5320,7 @@ test('outbound queue shows local state immediately, keeps FIFO order, and posts 
   await expect(page.locator('.chat-local-msg').last()).toContainText('Rolled 2 dice:')
 })
 
-test('outbound queue reconnects transient failures and recovers automatically', async ({ page }) => {
+test('outbound queue reconnects transient failures and recovers automatically @chat', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -5380,7 +5380,7 @@ test('outbound queue reconnects transient failures and recovers automatically', 
   expect(attempts).toBe(2)
 })
 
-test('outbound queues run in parallel across rooms and survive switching rooms mid-send', async ({ page }) => {
+test('outbound queues run in parallel across rooms and survive switching rooms mid-send @chat', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
