@@ -37,7 +37,7 @@ jobs:
         run: pnpm --filter @atoll/app test:unit
         working-directory: .
       - name: Build app
-        run: pnpm exec coralite build
+        run: pnpm build
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Run browser smoke tests
