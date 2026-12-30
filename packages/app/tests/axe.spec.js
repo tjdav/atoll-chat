@@ -105,8 +105,14 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
 
-  // The who-reacted surface opened from a floating reaction badge.
+  // The smile button opens the quick reactions menu before adding a reaction.
   await page.locator('.chat-msg').last().locator('[data-action="react-msg"]').click()
+  const quickMenu = page.locator('chat-quick-reactions')
+  await expect(quickMenu).toBeVisible()
+  await audit(page, 'quick reactions', { disableRules: ['region'] })
+  await quickMenu.locator('[data-action="quick-reaction"]', { hasText: '👍' }).click()
+
+  // The who-reacted surface opened from a floating reaction badge.
   const reactionBadge = page.locator('.chat-msg').last().locator('[data-reaction-badge]')
   await expect(reactionBadge).toBeVisible()
   await reactionBadge.click()

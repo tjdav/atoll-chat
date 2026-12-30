@@ -4,8 +4,8 @@
  * Stored in encrypted preferences under a synced per-account key.
  */
 export const RECENT_REACTION_EMOJIS_KEY = 'app:recentReactionEmojis'
-export const RECENT_REACTION_LIMIT = 4
-export const DEFAULT_REACTION_EMOJIS = Object.freeze(['👍', '❤️', '😂', '🎉'])
+export const RECENT_REACTION_LIMIT = 6
+export const DEFAULT_REACTION_EMOJIS = Object.freeze(['👍', '❤️', '😂', '🎉', '😮', '😢'])
 
 /** Normalize stored/untrusted values into a unique, bounded list. */
 export function normalizeRecentReactions (value) {
@@ -28,7 +28,7 @@ export function rememberRecentReaction (value, emoji) {
   return [next, ...current.filter((item) => item !== next)].slice(0, RECENT_REACTION_LIMIT)
 }
 
-/** Four emoji slots for the quick menu, padded with defaults. */
+/** Six emoji slots for the quick menu, padded with defaults. */
 export function quickReactionEmojis (value) {
   const result = normalizeRecentReactions(value)
   for (const fallback of DEFAULT_REACTION_EMOJIS) {
