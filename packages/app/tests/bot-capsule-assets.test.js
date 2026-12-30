@@ -158,3 +158,76 @@ test('bot plugin uploads slot assets with room publisher key wraps', async () =>
     globalThis.fetch = originalFetch
   }
 })
+
+test('bot plugin rewraps room-scoped asset keys to the current epoch after decrypt', async () => {
+  const plaintext = new TextEncoder().encode('rewrap me')
+  const encrypted = await encryptCapsuleAssetBytes(plaintext)
+  const rmk = new Uint8Array(32).fill(44)
+  const oldPair = derivePublisherKeyPair(rmk, 2)
+  const currentPair = derivePublisherKeyPair(rmk, 5)
+  const oldWrap = await wrapAssetContentKey(encrypted.contentKey, oldPair.publicKey)
+  const asset = {
+    id: 'asset_7',
+    mime_type: 'image/png',
+    ciphertext: encrypted.ciphertext,
+    key_wraps: [{ recipient_kind: 'room-epoch', recipient_id: 'room_1', epoch: 2, wrapped_key: oldWrap }]
+  }
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null })
+    return { ok: true, status: 200, json: async () => ({ ok: true }) }
+  }
+  try {
+    const factory = await botPlugin.client.context({})
+    const plugin = factory({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
+      crypto: { mls: () => ({ getEpoch: async () => 5 }) },
+      chat: {
+        roomPublisherKey: async (roomId, epoch) => {
+          if (roomId !== 'room_1') return null
+          if (epoch === 2) return oldPair
+          if (epoch === 5) return currentPair
+          return null
+        }
+      }
+    })
+    const opened = await plugin.decryptCapsuleAsset({ asset, capsuleId: 'cap_1', roomId: 'room_1' })
+    assert.deepEqual(opened.bytes, plaintext)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/api/v1/capsules/cap_1/assets/asset_7/wraps')
+    assert.equal(calls[0].method, 'POST')
+    assert.equal(calls[0].body.recipient_kind, 'room-epoch')
+    assert.equal(calls[0].body.recipient_id, 'room_1')
+    assert.equal(calls[0].body.epoch, 5)
+    const rewrapped = await decryptCapsuleAsset({
+      asset: {
+        id: 'asset_7',
+        mime_type: 'image/png',
+        ciphertext: encrypted.ciphertext,
+        key_wraps: [{
+          recipient_kind: 'room-epoch',
+          recipient_id: 'room_1',
+          epoch: 5,
+          wrapped_key: calls[0].body.wrapped_key
+        }]
+      },
+      roomId: 'room_1',
+      roomSecretForEpoch: async (epoch) => epoch === 5 ? currentPair.secretKey : null
+    })
+    assert.deepEqual(rewrapped.bytes, plaintext)
+
+    // Once the current-epoch wrap is present, no further wrap request is sent.
+    asset.key_wraps.push({
+      recipient_kind: 'room-epoch',
+      recipient_id: 'room_1',
+      epoch: 5,
+      wrapped_key: calls[0].body.wrapped_key
+    })
+    await plugin.decryptCapsuleAsset({ asset, capsuleId: 'cap_1', roomId: 'room_1' })
+    assert.equal(calls.length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

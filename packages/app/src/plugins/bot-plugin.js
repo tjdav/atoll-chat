@@ -298,7 +298,7 @@ export default definePlugin({
             })
             return { ...pair, signature, view }
           },
-          decryptCapsuleAsset: async ({ asset, roomId = null, userSecret = null } = {}) => {
+          decryptCapsuleAsset: async ({ asset, capsuleId = null, roomId = null, userSecret = null } = {}) => {
             await requireCapsules()
             if (!asset || typeof asset !== 'object') {
               throw Object.assign(new Error('asset_required'), { code: 'asset_required' })
@@ -319,7 +319,7 @@ export default definePlugin({
                 resolvedUserSecret = key.secretKey
               }
             }
-            return assetCrypto.decryptCapsuleAsset({
+            const resolvedKey = await assetCrypto.resolveCapsuleAssetKey({
               asset,
               roomId,
               userId: currentUserId(),
@@ -332,6 +332,35 @@ export default definePlugin({
                 return pair?.secretKey ?? null
               }
             })
+            const bytes = await assetCrypto.decryptCapsuleAssetBytes(asset.ciphertext, resolvedKey.contentKey)
+            if (resolvedKey.kind === 'room-epoch' && capsuleId && roomId && asset.id) {
+              try {
+                const currentEpoch = await currentRoomEpoch(roomId)
+                const alreadyWrapped = wraps.some((wrap) =>
+                  (wrap?.recipientKind ?? wrap?.recipient_kind) === 'room-epoch' &&
+                  (wrap?.recipientId ?? wrap?.recipient_id) === roomId &&
+                  Number(wrap?.epoch ?? 0) === currentEpoch
+                )
+                if (!alreadyWrapped) {
+                  const currentPair = instanceContext?.chat?.roomPublisherKey
+                    ? await instanceContext.chat.roomPublisherKey(roomId, currentEpoch)
+                    : null
+                  if (currentPair) {
+                    const wrappedKey = await assetCrypto.wrapAssetContentKey(resolvedKey.contentKey, currentPair.publicKey)
+                    await api.addCapsuleAssetWrap(capsuleId, asset.id, {
+                      recipient_kind: 'room-epoch',
+                      recipient_id: roomId,
+                      epoch: currentEpoch,
+                      wrapped_key: wrappedKey
+                    })
+                  }
+                }
+              } catch {}
+            }
+            return {
+              bytes,
+              mimeType: asset.mimeType ?? asset.mime_type ?? null
+            }
           },
           decryptSurfaceState: async ({ roomId, snapshot, epoch = null, userSecret = null } = {}) => {
             await requireBots()
