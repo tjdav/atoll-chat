@@ -138,6 +138,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - name: Build Coralite frontend
         run: pnpm build
       - name: Generate Android native project

@@ -14,7 +14,47 @@ export const NATIVE_MODE = 'fast'
 
 const nativeManifestCache = createModelCache({ name: 'stt-native-manifest' })
 const downloadCallbacks = new Map()
+const tinyAsrCapabilityCache = new WeakMap()
 let downloadListenerPromise = null
+
+export function nativeModelEngine(model) {
+  if (model && typeof model.engine === 'string' && model.engine) return model.engine
+  if (model && typeof model.id === 'string' && model.id.startsWith('tinyasr-')) return 'tinyasr'
+  return 'whisper'
+}
+
+export function nativeModelLanguages(model) {
+  if (Array.isArray(model?.languages) && model.languages.length > 0) {
+    return model.languages.map((code) => String(code).toLowerCase()).filter(Boolean)
+  }
+  if (typeof model?.id === 'string' && model.id.startsWith('tinyasr-')) {
+    return model.id.slice('tinyasr-'.length).split('-').map((code) => code.toLowerCase()).filter(Boolean)
+  }
+  return []
+}
+
+export async function pluginSupportsTinyAsr(plugin) {
+  if (!plugin || typeof plugin !== 'object' || typeof plugin.capabilities !== 'function') return false
+  if (tinyAsrCapabilityCache.has(plugin)) return tinyAsrCapabilityCache.get(plugin)
+  const pending = Promise.resolve()
+    .then(() => plugin.capabilities())
+    .then((caps) => Boolean(caps?.tinyasr))
+    .catch(() => false)
+  tinyAsrCapabilityCache.set(plugin, pending)
+  return pending
+}
+
+function findTinyAsrModelForLanguage(models, language) {
+  const wanted = String(language || '').toLowerCase()
+  if (!wanted || wanted === 'auto') return null
+  for (const model of models) {
+    if (nativeModelEngine(model) !== 'tinyasr') continue
+    const languages = nativeModelLanguages(model)
+    const match = languages.find((code) => code === wanted || code.split('-')[0] === wanted)
+    if (match) return { model, language: match }
+  }
+  return null
+}
 
 export function getNativeWhisper() {
   const plugin = globalThis.window?.Capacitor?.Plugins?.Whisper
@@ -107,8 +147,14 @@ export async function getNativeModelCatalog({
   mode = NATIVE_MODE
 } = {}) {
   if (!plugin) return []
+  const models = Array.isArray(manifest?.models) ? manifest.models : []
+  const tinySupported = await pluginSupportsTinyAsr(plugin)
+  const hasTinyAsr = models.some((model) => nativeModelEngine(model) === 'tinyasr')
+  const hasWhisper = models.some((model) => nativeModelEngine(model) === 'whisper')
+  const preferredEngine = hasTinyAsr && hasWhisper ? (tinySupported ? 'tinyasr' : 'whisper') : null
   const entries = []
-  for (const model of Array.isArray(manifest?.models) ? manifest.models : []) {
+  for (const model of models) {
+    if (preferredEngine && nativeModelEngine(model) !== preferredEngine) continue
     const files = Array.isArray(model.files) ? model.files : []
     if (files.length === 0) continue
     const status = await modelStatus(plugin, model)
@@ -170,6 +216,22 @@ export async function downloadNativeModel({
   })
   for (const file of files) {
     if (signal?.aborted) throw new Error('transcription_aborted')
+    const existing = await modelFileInfo(plugin, model, file)
+    if (existing.exists) {
+      loadedBefore += Number(file.size_bytes) || existing.sizeBytes || 0
+      onProgress?.({
+        stage: 'downloading',
+        kind: 'stt',
+        modelId: model.id,
+        mode: NATIVE_MODE,
+        variant: null,
+        file: file.name,
+        loadedBytes: loadedBefore,
+        totalBytes,
+        done: true
+      })
+      continue
+    }
     const requestId = requestIdFor()
     const url = modelFileUrl(baseUrl, model, file)
     let abortHandler = null
@@ -234,9 +296,10 @@ export async function ensureNativeModel({
   plugin = getNativeWhisper(),
   signal,
   onProgress,
-  modelId = NATIVE_MODEL_ID
+  modelId = NATIVE_MODEL_ID,
+  model: requestedModel = null
 } = {}) {
-  const model = findNativeModel(manifest, modelId)
+  const model = requestedModel ?? findNativeModel(manifest, modelId)
   if (!plugin) throw new Error('transcription_model_unavailable:native')
   let status = await modelStatus(plugin, model)
   if (!status.downloaded) {
@@ -244,12 +307,26 @@ export async function ensureNativeModel({
     status = await modelStatus(plugin, model)
     if (!status.downloaded) throw new Error(`transcription_model_download_failed:${model.id}`)
   }
+  const files = Array.isArray(model.files) ? model.files : []
+  const filePaths = {}
+  files.forEach((file, index) => {
+    filePaths[file.name] = status.infos[index]?.path ?? ''
+  })
   const targetIndex = 0
-  const file = model.files[targetIndex]
+  const file = files[targetIndex]
+  const path = status.infos[targetIndex]?.path ?? ''
+  const pickFile = (predicate) => {
+    const entry = files.find(predicate)
+    return entry ? (filePaths[entry.name] || '') : ''
+  }
   return {
     model,
     file,
-    path: status.infos[targetIndex]?.path ?? ''
+    path,
+    filePaths,
+    vadPath: pickFile((file) => /(^|\/)silero_vad\.onnx$/i.test(file.name)),
+    lidPath: pickFile((file) => /(^|\/)tinylid\.bin$/i.test(file.name)),
+    paraPath: pickFile((file) => /\.tpar$/i.test(file.name))
   }
 }
 
@@ -316,15 +393,64 @@ export async function transcribeNative({
       signal
     })
   const baseUrl = nativeBaseUrlFor(capabilities, options.manifestUrl ?? manifestUrl ?? nativeManifestUrlFor(capabilities))
-  const ensured = await ensureNativeModel({
-    manifest: loadedManifest,
-    baseUrl,
-    plugin,
-    signal,
-    onProgress,
-    modelId: NATIVE_MODEL_ID
-  })
-  if (signal?.aborted) throw new Error('transcription_aborted')
+  const models = Array.isArray(loadedManifest.models) ? loadedManifest.models : []
+  const tinySupported = await pluginSupportsTinyAsr(plugin)
+  const tinyModels = models.filter((model) => nativeModelEngine(model) === 'tinyasr')
+  const whisperModel = models.find((model) => nativeModelEngine(model) === 'whisper') ?? null
+  const autoTiny = tinySupported && tinyModels.length > 0 && (!languageSetting || languageSetting === 'auto')
+  let useTinyAsr = false
+  let tinyModel = null
+  let resolvedLanguage = languageSetting
+  let ensured = null
+
+  if (tinySupported && tinyModels.length > 0) {
+    if (autoTiny) {
+      useTinyAsr = true
+    } else {
+      const match = findTinyAsrModelForLanguage(tinyModels, languageSetting)
+      if (match) {
+        useTinyAsr = true
+        tinyModel = match.model
+        resolvedLanguage = match.language
+      } else if (!whisperModel) {
+        throw new Error(`transcription_model_unavailable:${languageSetting}`)
+      }
+    }
+  }
+
+  if (autoTiny) {
+    for (const model of tinyModels) {
+      await ensureNativeModel({
+        manifest: loadedManifest,
+        baseUrl,
+        plugin,
+        signal,
+        onProgress,
+        model
+      })
+      if (signal?.aborted) throw new Error('transcription_aborted')
+    }
+  } else if (useTinyAsr) {
+    ensured = await ensureNativeModel({
+      manifest: loadedManifest,
+      baseUrl,
+      plugin,
+      signal,
+      onProgress,
+      model: tinyModel
+    })
+    if (signal?.aborted) throw new Error('transcription_aborted')
+  } else {
+    ensured = await ensureNativeModel({
+      manifest: loadedManifest,
+      baseUrl,
+      plugin,
+      signal,
+      onProgress,
+      modelId: NATIVE_MODEL_ID
+    })
+    if (signal?.aborted) throw new Error('transcription_aborted')
+  }
 
   const audioInfo = await decodeAudio(audio, { fetchFn: options.fetchFn ?? fetchFn })
   const samples = audioInfo?.samples instanceof Float32Array ? audioInfo.samples : new Float32Array(audioInfo?.samples ?? [])
@@ -341,6 +467,43 @@ export async function transcribeNative({
   let progressTracker = null
   try {
     if (transcribeSignal?.aborted) throw new Error('transcription_aborted')
+
+    if (autoTiny) {
+      const lidSource = await ensureNativeModel({
+        manifest: loadedManifest,
+        baseUrl,
+        plugin,
+        signal,
+        onProgress,
+        model: tinyModels[0]
+      })
+      const candidates = [...new Set(tinyModels.flatMap((model) => nativeModelLanguages(model)))].join(',')
+      let detected = ''
+      try {
+        const lidResult = await plugin.detectLanguage({
+          path: tempPath,
+          lidPath: lidSource.lidPath,
+          vadPath: lidSource.vadPath,
+          candidates,
+          threads: options.threads
+        })
+        detected = String(lidResult?.language ?? '').toLowerCase()
+      } catch {
+        detected = ''
+      }
+      const match = detected ? findTinyAsrModelForLanguage(tinyModels, detected) : null
+      tinyModel = match?.model ?? tinyModels[0]
+      resolvedLanguage = match?.language ?? nativeModelLanguages(tinyModel)[0] ?? 'en'
+      ensured = await ensureNativeModel({
+        manifest: loadedManifest,
+        baseUrl,
+        plugin,
+        signal,
+        onProgress,
+        model: tinyModel
+      })
+    }
+
     const progressEvent = {
       kind: 'stt',
       modelId: ensured.model.id,
@@ -353,13 +516,27 @@ export async function transcribeNative({
       baseEvent: progressEvent,
       onProgress
     })
-    const result = await plugin.transcribe({
-      path: tempPath,
-      modelPath: ensured.path,
-      language: languageSetting,
-      threads: options.threads,
-      beamSize: options.beamSize ?? 1
-    })
+    const result = useTinyAsr
+      ? await plugin.transcribe({
+        path: tempPath,
+        modelPath: ensured.path,
+        engine: 'tinyasr',
+        vadPath: ensured.vadPath,
+        paraPath: ensured.paraPath,
+        language: resolvedLanguage,
+        threads: options.threads,
+        beamSize: options.beamSize ?? 4,
+        contextTitle: options.contextTitle ?? options.context?.title,
+        contextDescription: options.contextDescription ?? options.context?.description,
+        contextCaption: options.contextCaption ?? options.context?.caption
+      })
+      : await plugin.transcribe({
+        path: tempPath,
+        modelPath: ensured.path,
+        language: languageSetting,
+        threads: options.threads,
+        beamSize: options.beamSize ?? 1
+      })
     progressTracker.stop()
     progressTracker = null
     if (transcribeSignal?.aborted || cancelled) throw new Error('transcription_aborted')
@@ -370,7 +547,7 @@ export async function transcribeNative({
       mode: NATIVE_MODE,
       modelId: ensured.model.id,
       variant: null,
-      language: result?.language || languageSetting || 'auto',
+      language: result?.language || resolvedLanguage || languageSetting || 'auto',
       durationMs: audioDurationMs,
       badQuality,
       suggestedMode: badQuality ? 'multilingual' : null,
@@ -378,7 +555,7 @@ export async function transcribeNative({
     }
   } catch (error) {
     const message = String(error?.message ?? error ?? '')
-    if (message.includes('transcription_model_load_failed') || message.includes('transcription_model_not_found')) {
+    if (ensured && (message.includes('transcription_model_load_failed') || message.includes('transcription_model_not_found'))) {
       await plugin.deleteModel?.({
         modelId: ensured.model.id,
         version: ensured.model.version

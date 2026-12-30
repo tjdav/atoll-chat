@@ -159,3 +159,110 @@ test('native transcribe writes PCM chunks, invokes whisper, and returns transcri
   assert.equal(plugin.tempFiles.size, 0)
   assert.ok(Buffer.concat([Buffer.from(samples.buffer)]).length > 0)
 })
+
+const tinyManifest = {
+  schema_version: 1,
+  models: [
+    {
+      id: 'whisper-small',
+      version: 1,
+      size_bytes: SIZE,
+      files: [{ name: 'ggml-small-q5_1.bin', size_bytes: SIZE, sha256: 'a'.repeat(64) }]
+    },
+    {
+      id: 'tinyasr-en-es-it-pt',
+      version: 1,
+      size_bytes: SIZE * 4,
+      files: [
+        { name: 'en-es-it-pt.tzf', size_bytes: SIZE, sha256: 'b'.repeat(64) },
+        { name: 'silero_vad.onnx', size_bytes: SIZE, sha256: 'c'.repeat(64) },
+        { name: 'tinylid.bin', size_bytes: SIZE, sha256: 'd'.repeat(64) },
+        { name: 'tinypar.tpar', size_bytes: SIZE, sha256: 'e'.repeat(64) }
+      ]
+    },
+    {
+      id: 'tinyasr-fr-de',
+      version: 1,
+      size_bytes: SIZE * 4,
+      files: [
+        { name: 'fr-de.tzf', size_bytes: SIZE, sha256: 'f'.repeat(64) },
+        { name: 'silero_vad.onnx', size_bytes: SIZE, sha256: 'c'.repeat(64) },
+        { name: 'tinylid.bin', size_bytes: SIZE, sha256: 'd'.repeat(64) },
+        { name: 'tinypar.tpar', size_bytes: SIZE, sha256: 'e'.repeat(64) }
+      ]
+    }
+  ]
+}
+
+function createTinyFakePlugin({ detectedLanguage = 'fr' } = {}) {
+  const base = createFakePlugin()
+  const transcribeCalls = []
+  const detectCalls = []
+  base.capabilities = async () => ({ tinyasr: true })
+  base.detectLanguage = async (args) => {
+    detectCalls.push(args)
+    return { language: detectedLanguage, probability: 0.9 }
+  }
+  base.transcribe = async (args) => {
+    transcribeCalls.push(args)
+    return { text: args.engine === 'tinyasr' ? 'Bonjour le monde' : 'Hello local world', language: args.language }
+  }
+  return { plugin: base, transcribeCalls, detectCalls }
+}
+
+test('native catalog prefers TinyASR models when the native plugin supports them', async () => {
+  const { plugin } = createTinyFakePlugin()
+  const catalog = await getNativeModelCatalog({ manifest: tinyManifest, plugin })
+  assert.deepEqual(catalog.map((entry) => entry.id), ['tinyasr-en-es-it-pt', 'tinyasr-fr-de'])
+})
+
+test('native transcribe routes explicit language to the matching TinyASR pack', async () => {
+  const { plugin, transcribeCalls } = createTinyFakePlugin()
+  const samples = new Float32Array([0.25, -0.5])
+  const result = await transcribeNative({
+    audio: new Blob([samples.buffer]),
+    plugin,
+    manifest: tinyManifest,
+    options: {
+      mode: 'fast',
+      language: 'fr',
+      durationMs: 500,
+      contextTitle: 'Atoll Chat',
+      contextDescription: 'Friends'
+    },
+    decodeAudio: async () => ({ samples, durationMs: 500 })
+  })
+  assert.equal(result.text, 'Bonjour le monde')
+  assert.equal(result.modelId, 'tinyasr-fr-de')
+  assert.equal(result.language, 'fr')
+  assert.equal(transcribeCalls.length, 1)
+  assert.equal(transcribeCalls[0].engine, 'tinyasr')
+  assert.equal(transcribeCalls[0].modelPath, '/data/models/tinyasr-fr-de/1/fr-de.tzf')
+  assert.equal(transcribeCalls[0].vadPath, '/data/models/tinyasr-fr-de/1/silero_vad.onnx')
+  assert.equal(transcribeCalls[0].paraPath, '/data/models/tinyasr-fr-de/1/tinypar.tpar')
+  assert.equal(transcribeCalls[0].language, 'fr')
+  assert.equal(transcribeCalls[0].beamSize, 4)
+  assert.equal(transcribeCalls[0].contextTitle, 'Atoll Chat')
+  assert.equal(transcribeCalls[0].contextDescription, 'Friends')
+})
+
+test('native transcribe auto-detects the TinyASR language and selects its pack', async () => {
+  const { plugin, transcribeCalls, detectCalls } = createTinyFakePlugin({ detectedLanguage: 'en' })
+  const samples = new Float32Array([0.1, 0.2])
+  const result = await transcribeNative({
+    audio: new Blob([samples.buffer]),
+    plugin,
+    manifest: tinyManifest,
+    options: { mode: 'fast', language: 'auto', durationMs: 500 },
+    decodeAudio: async () => ({ samples, durationMs: 500 })
+  })
+  assert.equal(result.modelId, 'tinyasr-en-es-it-pt')
+  assert.equal(result.language, 'en')
+  assert.equal(detectCalls.length, 1)
+  assert.equal(detectCalls[0].candidates, 'en,es,it,pt,fr,de')
+  assert.equal(detectCalls[0].lidPath, '/data/models/tinyasr-en-es-it-pt/1/tinylid.bin')
+  assert.equal(transcribeCalls.length, 1)
+  assert.equal(transcribeCalls[0].engine, 'tinyasr')
+  assert.equal(transcribeCalls[0].modelPath, '/data/models/tinyasr-en-es-it-pt/1/en-es-it-pt.tzf')
+  assert.equal(transcribeCalls[0].language, 'en')
+})
