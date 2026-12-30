@@ -489,9 +489,12 @@ pub async fn list(
             &state,
             &bot,
             &id,
-            query.before.as_deref(),
+            crate::bot::messages::BotHistoryFilters {
+                before: query.before.as_deref(),
+                epoch: query.epoch,
+                ..Default::default()
+            },
             query.limit.unwrap_or(50),
-            query.epoch,
         )
         .await?;
         return Ok(Json(serde_json::to_value(history).unwrap_or(serde_json::Value::Null)));

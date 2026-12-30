@@ -142,6 +142,7 @@ files = [
     "bot_m5_runtime_failures",
     "bot_m5_manage_sessions",
     "bot_m5_post_attachment",
+    "bot_m5_history_filters",
     "cleanup",
     "cli_migrate",
     "cli_models",

@@ -510,11 +510,24 @@ impl ServerApi {
         bot_token: &str,
         room_id: &str,
         limit: i64,
-        before: Option<&str>,
+        filters: &Value,
     ) -> Result<Value, ApiError> {
-        let mut path = format!("/api/v1/rooms/{room_id}/messages?limit={limit}");
-        if let Some(b) = before {
-            path.push_str(&format!("&before={}", urlencode(b)));
+        let mut path = format!("/api/v1/bots/me/rooms/{room_id}/messages?limit={limit}");
+        if let Some(obj) = filters.as_object() {
+            for key in [
+                "before",
+                "after",
+                "sender_id",
+                "sender_type",
+                "content_type",
+            ] {
+                if let Some(value) = obj.get(key).and_then(Value::as_str) {
+                    path.push_str(&format!("&{key}={}", urlencode(value)));
+                }
+            }
+            if let Some(epoch) = obj.get("epoch").and_then(Value::as_i64) {
+                path.push_str(&format!("&epoch={epoch}"));
+            }
         }
         self.request(Method::GET, &path, Some(bot_token), None).await
     }
