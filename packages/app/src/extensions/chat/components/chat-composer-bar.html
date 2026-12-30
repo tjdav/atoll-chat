@@ -181,7 +181,7 @@
     slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands')
   }
 
-  export async function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
+  export async function client({ state, refs, chat, command, bot, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
     const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack().catch(() => null)
@@ -1309,6 +1309,57 @@
     }
     chat.onRoomsChange?.(() => { void refreshRoomReady() }, signal)
 
+    let roomBotCommandNames = []
+    let roomBotCommandSeq = 0
+    const loadRoomBotCommands = async (roomId) => {
+      const seq = ++roomBotCommandSeq
+      for (const name of roomBotCommandNames) command.unregister?.(name)
+      roomBotCommandNames = []
+      if (!roomId || !bot?.listRoomBots) return
+      try {
+        const [{ buildBotSlashCommands, createBotSlashHandler }, raw] = await Promise.all([
+          import('../../../lib/bot/slash-commands.js'),
+          bot.listRoomBots(roomId)
+        ])
+        if (seq !== roomBotCommandSeq || signal.aborted) return
+        const grants = Array.isArray(raw) ? raw : (raw?.bots ?? raw?.grants ?? [])
+        const bots = (await Promise.all(grants.map(async (grant) => {
+          const botId = grant?.bot_id ?? grant?.botId
+          if (!botId) return null
+          const meta = await bot.getBot(botId).catch(() => null)
+          if (!meta) return null
+          return {
+            ...meta,
+            botId,
+            handle: meta.handle ?? grant.capsule_handle ?? grant.capsuleHandle ?? grant.handle
+          }
+        }))).filter(Boolean)
+        if (seq !== roomBotCommandSeq || signal.aborted) return
+        const botCommands = buildBotSlashCommands({ bots, role: chat.roomRole?.(roomId) ?? null })
+        for (const cmd of botCommands) {
+          const registered = command.register({
+            ...cmd,
+            extensionId: 'bot',
+            handler: createBotSlashHandler({
+              api: bot.api,
+              roomId: null,
+              botId: cmd.botId,
+              action: cmd.action,
+              args: cmd.args
+            })
+          })
+          if (registered) roomBotCommandNames.push(cmd.name)
+        }
+      } catch {
+        // Bot commands are optional; palette still shows core/extension commands.
+      }
+    }
+    void loadRoomBotCommands(lastRoomId)
+    signal.addEventListener('abort', () => {
+      for (const name of roomBotCommandNames) command.unregister?.(name)
+      roomBotCommandNames = []
+    }, { once: true })
+
     let lastRoomId = activeRoomId()
     router.subscribe((route) => {
       const roomId = route?.id || 'default'
@@ -1329,6 +1380,7 @@
       updateSendState()
       void refreshRoomReady()
       void restoreDraft(roomId)
+      void loadRoomBotCommands(roomId)
     }, signal)
 
     storeActions.subscribe('composerInsert', (payload) => {
