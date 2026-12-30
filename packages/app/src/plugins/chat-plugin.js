@@ -33,6 +33,8 @@ export default definePlugin({
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { openRoomMessageCiphertext } = await import('../lib/bot/publisher-keys.js')
+      const { verifyBotMessageSignature } = await import('../lib/bot/message-signature-verify.js')
       const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
       const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
@@ -83,6 +85,11 @@ export default definePlugin({
       const draftCache = new Map()
       const mlsControlProcessedCache = new Set()
       const attachmentRepairChecked = new Set()
+      // Bot message metadata/profile caches: keyed by bot id; profiles are
+      // mirrored to the `bots` SQLite table so deleted bots keep their names.
+      const botProfileCache = new Map()
+      const botKeyCache = new Map()
+      const botProfileFetchAt = new Map()
       const roomCatchUpAt = new Map()
       const directPeerCache = new Map()
       const roomDefaultAvatarCache = new Map()
@@ -1024,6 +1031,216 @@ export default definePlugin({
         }
       }
 
+      const safeJsonObject = (value) => {
+        if (!value) return {}
+        if (typeof value === 'object' && !Array.isArray(value)) return value
+        try {
+          const parsed = JSON.parse(value)
+          return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+        } catch {
+          return {}
+        }
+      }
+
+      const botProfileView = (row, fallbackId = '') => ({
+        id: row?.id ?? fallbackId,
+        displayName: row?.display_name ?? '',
+        handle: row?.handle ?? '',
+        status: row?.status ?? 'unknown',
+        deleted: row?.status === 'deleted',
+        metadata: safeJsonObject(row?.metadata_json)
+      })
+
+      const loadStoredBotRow = async (sqlite, botId) => {
+        if (!botId) return null
+        if (botProfileCache.has(botId)) return botProfileCache.get(botId)
+        let row = await sqlite?.repos?.bots?.get?.(botId).catch?.(() => null) ?? null
+        if (row) botProfileCache.set(botId, row)
+        return row
+      }
+
+      const fetchBotProfile = async (ctx, sqlite, botId, { force = false } = {}) => {
+        if (!botId) return null
+        const stored = await loadStoredBotRow(sqlite, botId)
+        if (stored && !force && (stored.display_name || stored.status === 'deleted')) return stored
+        const fetchKey = `${ctx?.auth?.session?.()?.user_id ?? ''}:${botId}`
+        if (!force && Date.now() - (botProfileFetchAt.get(fetchKey) ?? 0) < 15_000) return stored
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return stored
+        botProfileFetchAt.set(fetchKey, Date.now())
+        try {
+          const res = await fetch(`/api/v1/bots/${encodeURIComponent(botId)}`, {
+            headers: { authorization: `Bearer ${token}` }
+          })
+          if (res.ok) {
+            const meta = await res.json().catch(() => ({}))
+            const metadata = safeJsonObject(stored?.metadata_json)
+            const keyBundle = meta?.keyBundle ?? meta?.key_bundle
+            if (keyBundle) metadata.keyBundle = keyBundle
+            const row = {
+              id: botId,
+              capsule_id: meta?.capsuleId ?? meta?.capsule_id ?? stored?.capsule_id ?? '',
+              display_name: meta?.displayName ?? meta?.display_name ?? stored?.display_name ?? '',
+              handle: meta?.handle ?? stored?.handle ?? '',
+              status: meta?.status ?? stored?.status ?? 'active',
+              key_bundle_version: meta?.keyBundleVersion ?? meta?.key_bundle_version ?? stored?.key_bundle_version ?? null,
+              metadata_json: JSON.stringify(metadata),
+              updated_at: Date.now()
+            }
+            await sqlite?.repos?.bots?.upsert?.(row).catch?.(() => {})
+            botProfileCache.set(botId, row)
+            return row
+          }
+          if (res.status === 404 || res.status === 410) {
+            const base = stored ?? {
+              id: botId,
+              capsule_id: '',
+              display_name: '',
+              handle: '',
+              status: 'deleted',
+              key_bundle_version: null,
+              metadata_json: '{}',
+              updated_at: Date.now()
+            }
+            const row = { ...base, status: 'deleted', updated_at: Date.now() }
+            await sqlite?.repos?.bots?.upsert?.(row).catch?.(() => {})
+            botProfileCache.set(botId, row)
+            return row
+          }
+        } catch {}
+        return stored
+      }
+
+      const ensureBotProfiles = async (ctx, sqlite, botIds, { fetchMissing = true } = {}) => {
+        const ids = [...new Set((botIds ?? []).filter(Boolean))]
+        const profiles = new Map()
+        for (const botId of ids) {
+          let row = await loadStoredBotRow(sqlite, botId)
+          if (fetchMissing && (!row || (!row.display_name && row.status !== 'deleted'))) {
+            row = await fetchBotProfile(ctx, sqlite, botId)
+          }
+          if (row) profiles.set(botId, botProfileView(row, botId))
+        }
+        return profiles
+      }
+
+      const normalizeBotKeyEntry = (entry) => ({
+        version: entry?.version ?? entry?.keyBundleVersion ?? entry?.key_bundle_version ?? null,
+        leafIndex: entry?.leafIndex ?? entry?.leaf_index ?? entry?.kt_leaf_index ?? null,
+        identityPublicKey: entry?.identityPublicKey ?? entry?.bot_identity_pubkey ?? entry?.botIdentityPubkey ?? entry?.identity_pubkey ?? null,
+        commandPublicKey: entry?.commandPublicKey ?? entry?.bot_command_pubkey ?? entry?.botCommandPubkey ?? null,
+        active: Boolean(entry?.active)
+      })
+
+      const loadBotKeyEntries = async (ctx, sqlite, botId) => {
+        if (!botId) return []
+        const cached = botKeyCache.get(botId)
+        if (cached?.length) return cached
+        let row = await loadStoredBotRow(sqlite, botId)
+        if (!row) row = await fetchBotProfile(ctx, sqlite, botId)
+        const metadata = safeJsonObject(row?.metadata_json)
+        let rawEntries = []
+        if (Array.isArray(metadata.keyHistory)) rawEntries = metadata.keyHistory
+        else if (Array.isArray(metadata.keys)) rawEntries = metadata.keys
+        else if (metadata.keyBundle) rawEntries = [metadata.keyBundle]
+        if (rawEntries.length === 0) {
+          const token = getToken()
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const res = await fetch(`/api/v1/kt/bot/${encodeURIComponent(botId)}`, {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                if (Array.isArray(body.keys)) rawEntries = body.keys
+                else if (Array.isArray(body.entries)) rawEntries = body.entries
+                else if (body.bot_identity_pubkey) rawEntries = [body]
+              }
+            } catch {}
+          }
+        }
+        const entries = rawEntries.map(normalizeBotKeyEntry).filter((entry) => entry.identityPublicKey)
+        if (entries.length > 0) {
+          botKeyCache.set(botId, entries)
+          if (sqlite && row) {
+            const metadataNext = { ...metadata, keyHistory: entries }
+            const updated = { ...row, metadata_json: JSON.stringify(metadataNext), updated_at: Date.now() }
+            await sqlite.repos?.bots?.upsert?.(updated).catch?.(() => {})
+            botProfileCache.set(botId, updated)
+          }
+        }
+        return entries
+      }
+
+      const resolveBotIdentityPublicKey = async (ctx, sqlite, botId, leafIndex = null) => {
+        const entries = await loadBotKeyEntries(ctx, sqlite, botId)
+        if (!entries.length) return null
+        const target = leafIndex == null || leafIndex === '' ? NaN : Number(leafIndex)
+        if (Number.isFinite(target)) {
+          const match = entries.find((entry) =>
+            Number(entry.version) === target || Number(entry.leafIndex) === target
+          )
+          if (match) return match.identityPublicKey
+        }
+        const active = entries.find((entry) => entry.active) ?? entries[entries.length - 1]
+        return active?.identityPublicKey ?? null
+      }
+
+      const decodeBotPayload = (payload) => {
+        if (typeof payload === 'string') return decodeMessage(payload)
+        const object = payload && typeof payload === 'object' ? payload : {}
+        const text = typeof object.text === 'string' ? object.text : ''
+        const wrapped = encodeMessage(text, {
+          attachments: Array.isArray(object.attachments) ? object.attachments : [],
+          mentions: Array.isArray(object.mentions) ? object.mentions : [],
+          voice: object.voice ?? null,
+          linkPreview: object.linkPreview ?? object.link_preview ?? null,
+          expiresAt: object.expiresAt ?? object.expires_at ?? null,
+          sticker: object.sticker ?? null
+        })
+        return decodeMessage(wrapped)
+      }
+
+      const decryptBotRoomRow = async (ctx, sqlite, roomId, row, {
+        rmk = null,
+        ciphertext = null,
+        signature = row?.bot_signature ?? null,
+        leafIndex = row?.bot_key_leaf_index ?? null,
+        epoch = row?.epoch ?? 0,
+        contentType = row?.content_type ?? 'application'
+      } = {}) => {
+        if (!rmk) return null
+        const bytes = ciphertext instanceof Uint8Array
+          ? ciphertext
+          : (ciphertext ? decodeWireCiphertext(ciphertext) : row?.ciphertext)
+        if (!bytes || !bytes.length) return null
+        let payload
+        try {
+          payload = await openRoomMessageCiphertext(bytes, rmk, Number(epoch) || 0)
+        } catch {
+          return null
+        }
+        let verified = null
+        if (signature) {
+          const botId = row?.sender_id ?? row?.bot_id ?? row?.botId ?? null
+          const publicKey = botId
+            ? await resolveBotIdentityPublicKey(ctx, sqlite, botId, leafIndex)
+            : null
+          if (publicKey) {
+            verified = verifyBotMessageSignature({
+              signature,
+              publicKey,
+              roomId,
+              ciphertext: bytes,
+              epoch: Number(epoch) || 0,
+              contentType: contentType ?? 'application'
+            })
+            if (!verified) return { invalidSignature: true }
+          }
+        }
+        return { payload, decoded: decodeBotPayload(payload), verified }
+      }
+
       // Fetches and persists the authoritative wire for a row whose ciphertext
       // is missing. Recovery-only; rendering and decryption never call this.
       const storeFetchedCiphertext = async (ctx, sqlite, row) => {
@@ -1071,6 +1288,10 @@ export default definePlugin({
             continue
           }
           if (row.plaintext == null) {
+            if (row.decrypt_state === 'invalid') {
+              if (removeMessagePending(row.message_id)) changed = true
+              continue
+            }
             const history = isHistoryRow(row, joinedAt)
             const nextState = history ? 'history' : 'pending'
             if (row.decrypt_state !== nextState) {
@@ -1410,43 +1631,88 @@ export default definePlugin({
           }
           if (!row.ciphertext || !row.ciphertext.length) continue
           try {
-            const envelope = decodeRoomEnvelope(row.ciphertext)
+            const isBotMessage = row.sender_type === 'bot'
             let rawPlaintext = null
-            if (mls?.hasGroup?.(roomId)) {
-              try {
-                const decrypted = await mls.decryptMessage(roomId, envelope ? envelope.mls : row.ciphertext)
-                if (typeof decrypted?.plaintext === 'string') rawPlaintext = decrypted.plaintext
-              } catch {}
-            }
-            if (rawPlaintext == null && envelope?.history && rmk) {
-              try {
-                rawPlaintext = await decryptRoomHistoryCopy(rmk, envelope.history, roomId)
-              } catch {}
-            }
-            if (rawPlaintext == null) {
-              if (row.content_type === 'room-key') {
+            let decoded = null
+            let isRoomKey = false
+            if (isBotMessage) {
+              const outcome = await decryptBotRoomRow(instanceContext, sqlite, roomId, row, { rmk })
+              if (outcome?.invalidSignature) {
+                row.bot_signature_valid = 0
+                row.decrypt_state = 'invalid'
+                row.plaintext = null
+                markChanged(row)
                 if (removeMessagePending(row.message_id)) changed = true
                 continue
               }
-              const history = isHistoryRow(row, joinedAt)
-              const nextState = history ? 'history' : 'pending'
-              if (row.decrypt_state !== nextState) {
-                row.decrypt_state = nextState
+              if (!outcome) {
+                const history = isHistoryRow(row, joinedAt)
+                const nextState = history ? 'history' : 'pending'
+                if (row.decrypt_state !== nextState) {
+                  row.decrypt_state = nextState
+                  markChanged(row)
+                }
+                if (history) {
+                  if (removeMessagePending(row.message_id)) changed = true
+                } else {
+                  addMessagePending(instanceContext, roomId, row.message_id, { notify: false })
+                }
+                continue
+              }
+              decoded = outcome.decoded
+              row.bot_signature_valid = outcome.verified === true ? 1 : null
+            } else {
+              const envelope = decodeRoomEnvelope(row.ciphertext)
+              if (mls?.hasGroup?.(roomId)) {
+                try {
+                  const decrypted = await mls.decryptMessage(roomId, envelope ? envelope.mls : row.ciphertext)
+                  if (typeof decrypted?.plaintext === 'string') rawPlaintext = decrypted.plaintext
+                } catch {}
+              }
+              if (rawPlaintext == null && envelope?.history && rmk) {
+                try {
+                  rawPlaintext = await decryptRoomHistoryCopy(rmk, envelope.history, roomId)
+                } catch {}
+              }
+              if (rawPlaintext == null) {
+                if (row.content_type === 'room-key') {
+                  if (removeMessagePending(row.message_id)) changed = true
+                  continue
+                }
+                const history = isHistoryRow(row, joinedAt)
+                const nextState = history ? 'history' : 'pending'
+                if (row.decrypt_state !== nextState) {
+                  row.decrypt_state = nextState
+                  markChanged(row)
+                }
+                if (history) {
+                  if (removeMessagePending(row.message_id)) changed = true
+                } else {
+                  addMessagePending(instanceContext, roomId, row.message_id, { notify: false })
+                }
+                continue
+              }
+              isRoomKey = await handleRoomKey(instanceContext, roomId, rawPlaintext)
+              decoded = isRoomKey
+                ? { text: '', attachments: [], mentions: [], senderName: null, senderAvatar: undefined, profileUpdate: false }
+                : decodeMessage(rawPlaintext)
+              if (decoded.profileUpdate) {
+                await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+                row.content_type = 'profile'
+                row.plaintext = null
+                row.decrypt_state = null
                 markChanged(row)
-              }
-              if (history) {
                 if (removeMessagePending(row.message_id)) changed = true
-              } else {
-                addMessagePending(instanceContext, roomId, row.message_id, { notify: false })
+                continue
               }
-              continue
             }
             if (row.edit_of) {
-              const decoded = decodeMessage(rawPlaintext)
               if (decoded.attachments.length > 0) {
                 await persistAttachmentManifest(sqlite, row.edit_of, roomId, decoded.attachments)
               }
-              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              if (!isBotMessage) {
+                await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              }
               row.plaintext = decoded.text
               row.decrypt_state = null
               markChanged(row)
@@ -1454,23 +1720,12 @@ export default definePlugin({
               if (removeMessagePending(row.message_id)) changed = true
               continue
             }
-            const isRoomKey = await handleRoomKey(instanceContext, roomId, rawPlaintext)
-            const decoded = isRoomKey
-              ? { text: '', attachments: [], mentions: [], senderName: null, senderAvatar: undefined, profileUpdate: false }
-              : decodeMessage(rawPlaintext)
-            if (decoded.profileUpdate) {
-              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
-              row.content_type = 'profile'
-              row.plaintext = null
-              row.decrypt_state = null
-              markChanged(row)
-              if (removeMessagePending(row.message_id)) changed = true
-              continue
-            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
             }
-            await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+            if (!isBotMessage) {
+              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+            }
             row.plaintext = decoded.text
             row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
             row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
@@ -1630,19 +1885,34 @@ export default definePlugin({
                     const decryptState = keepPlaintext
                       ? existing.decrypt_state ?? null
                       : existing.decrypt_state ?? (missingWire ? 'pending' : null)
+                    const serverSenderType = entry.sender_type ?? existing.sender_type ?? 'user'
+                    const serverBotLeaf = entry.bot_key_leaf_index ?? entry.bot_kt_leaf_index ?? existing.bot_key_leaf_index ?? null
+                    const serverBotSignature = entry.bot_signature ?? existing.bot_signature ?? null
+                    const botMetaChanged = serverSenderType !== (existing.sender_type ?? 'user') ||
+                      (serverBotLeaf ?? null) !== (existing.bot_key_leaf_index ?? null) ||
+                      (serverBotSignature ?? null) !== (existing.bot_signature ?? null)
                     await sqlite.driver.run(
-                      'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
+                      'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, sender_type = ?, bot_key_leaf_index = ?, bot_signature = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
                       [
                         missingWire ? bytes : existing.ciphertext,
                         serverEpoch,
                         serverSeq,
                         contentType,
                         entry.sender_id ?? existing.sender_id,
+                        serverSenderType,
+                        serverBotLeaf,
+                        serverBotSignature,
                         decryptState,
                         createdAt,
                         existing.message_id
                       ]
                     )
+                    if (botMetaChanged || missingWire) {
+                      await sqlite.driver.run(
+                        'UPDATE messages SET bot_signature_valid = NULL, plaintext = NULL WHERE message_id = ?',
+                        [existing.message_id]
+                      ).catch(() => {})
+                    }
                     rowsChanged = true
                     if (missingWire && !keepPlaintext && !isProtocolContentType(contentType)) {
                       const nextRow = {
@@ -1662,6 +1932,9 @@ export default definePlugin({
                   room_id: entry.room_id ?? roomId,
                   sender_id: entry.sender_id ?? entry.sender_type ?? 'member',
                   sender_type: entry.sender_type ?? 'user',
+                  bot_key_leaf_index: entry.bot_key_leaf_index ?? entry.bot_kt_leaf_index ?? null,
+                  bot_signature: entry.bot_signature ?? null,
+                  bot_signature_valid: null,
                   epoch: Number(entry.epoch ?? 0),
                   seq: Number(entry.seq ?? 0),
                   content_type: normalizeContentType(entry.content_type),
@@ -2465,8 +2738,15 @@ export default definePlugin({
       const toMessageRow = (msg) => ({
         message_id: msg.id,
         room_id: msg.roomId,
-        sender_id: msg.senderId ?? msg.sender ?? 'member',
-        sender_type: 'user',
+        sender_id: msg.senderId ?? msg.bot?.id ?? msg.sender ?? 'member',
+        sender_type: msg.senderType ?? (msg.bot ? 'bot' : 'user'),
+        bot_key_leaf_index: msg.botKeyLeafIndex ?? msg.bot?.keyLeafIndex ?? null,
+        bot_signature: msg.botSignature ?? null,
+        bot_signature_valid: msg.botSignatureValid === true
+          ? 1
+          : msg.botSignatureValid === false
+            ? 0
+            : (msg.bot?.signatureValid === true ? 1 : (msg.bot?.signatureValid === false ? 0 : null)),
         epoch: msg.epoch ?? 0,
         seq: msg.seq ?? 0,
         content_type: 'application',
@@ -2669,7 +2949,14 @@ export default definePlugin({
         }
       }
 
-      const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
+      const resolveBotProfileForMessage = (row, botProfiles = null) => {
+        if (row?.sender_type !== 'bot') return null
+        if (botProfiles?.has?.(row.sender_id)) return botProfiles.get(row.sender_id)
+        const cached = botProfileCache.get(row.sender_id)
+        return cached ? botProfileView(cached, row.sender_id) : null
+      }
+
+      const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set(), botProfiles = null) => {
         const storedAttachments = attachmentRows
           .filter((item) => item.message_id === row.message_id)
           .map(toAttachmentMeta)
@@ -2694,12 +2981,26 @@ export default definePlugin({
               transcribedAt: original.transcribed_at ?? null
             }
           : null
+        const originalIsBot = original?.sender_type === 'bot'
+        const originalBotProfile = originalIsBot ? resolveBotProfileForMessage(original, botProfiles) : null
         const replyTo = row.reply_to
           ? {
               id: row.reply_to,
               sender: (original?.sender_id === 'You' || (me && original?.sender_id === me))
                 ? 'You'
                 : (original?.sender_id ?? 'Member'),
+              ...(originalIsBot
+                ? {
+                    senderType: 'bot',
+                    bot: {
+                      id: original?.sender_id ?? '',
+                      displayName: originalBotProfile?.displayName ?? '',
+                      handle: originalBotProfile?.handle ?? '',
+                      deleted: Boolean(originalBotProfile?.deleted),
+                      keyLeafIndex: original?.bot_key_leaf_index ?? null
+                    }
+                  }
+                : {}),
               plaintext: original?.plaintext ?? '',
               expiresAt: original?.expires_at ?? null,
               expired: !original,
@@ -2716,6 +3017,8 @@ export default definePlugin({
         const pendingEntry = pendingMessages.get(row.message_id)
         const pending = Boolean(pendingEntry && !pendingEntry.failed)
         const failed = Boolean(pendingEntry?.failed)
+        const isBot = row.sender_type === 'bot'
+        const botProfile = isBot ? resolveBotProfileForMessage(row, botProfiles) : null
         const state = row.deleted_at != null
           ? 'ready'
           : pending
@@ -2723,7 +3026,11 @@ export default definePlugin({
             : failed
               ? 'failed'
               : row.plaintext == null
-                ? (row.decrypt_state === 'history' ? 'history' : 'pending')
+                ? (row.decrypt_state === 'history'
+                    ? 'history'
+                    : row.decrypt_state === 'invalid'
+                      ? 'invalid'
+                      : 'pending')
                 : 'ready'
         return {
           id: row.message_id,
@@ -2732,6 +3039,24 @@ export default definePlugin({
           state,
           sendState: row.send_state,
           sender: me && row.sender_id === me ? 'You' : row.sender_id,
+          ...(isBot
+            ? {
+                senderType: 'bot',
+                bot: {
+                  id: row.sender_id,
+                  displayName: botProfile?.displayName ?? '',
+                  handle: botProfile?.handle ?? '',
+                  status: botProfile?.status ?? 'unknown',
+                  deleted: Boolean(botProfile?.deleted),
+                  keyLeafIndex: row.bot_key_leaf_index ?? null,
+                  signatureValid: row.bot_signature_valid === 1
+                    ? true
+                    : row.bot_signature_valid === 0
+                      ? false
+                      : null
+                }
+              }
+            : {}),
           replyTo,
           attachment,
           attachments,
@@ -2771,12 +3096,26 @@ export default definePlugin({
             )
           }
           const row = toMessageRow(msg)
+          const existing = await sqlite.repos.messages.get(msg.id).catch(() => null)
           if (row.ciphertext === undefined) {
-            const existing = await sqlite.repos.messages.get(msg.id).catch(() => null)
             const current = existing?.ciphertext
             row.ciphertext = current instanceof Uint8Array
               ? current
               : (current ? new Uint8Array(current) : new Uint8Array())
+          }
+          if (existing) {
+            if (msg.senderType === undefined && !msg.bot) {
+              row.sender_type = existing.sender_type ?? 'user'
+            }
+            if (msg.botKeyLeafIndex === undefined && msg.bot?.keyLeafIndex === undefined) {
+              row.bot_key_leaf_index = existing.bot_key_leaf_index ?? null
+            }
+            if (msg.botSignature === undefined) {
+              row.bot_signature = existing.bot_signature ?? null
+            }
+            if (msg.botSignatureValid === undefined && msg.bot?.signatureValid === undefined) {
+              row.bot_signature_valid = existing.bot_signature_valid ?? null
+            }
           }
           await sqlite.repos.messages.upsert(row)
         } catch {}
@@ -4292,10 +4631,15 @@ export default definePlugin({
               loadRoomReactionRows(sqlite, roomId)
             ])
             const roomRows = rows.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+            const botProfiles = await ensureBotProfiles(
+              instanceContext,
+              sqlite,
+              roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
+            )
             return roomRows
               .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
               .filter((row) => !excluded.has(row.sender_id))
-              .map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded))
+              .map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded, botProfiles))
           }
           return []
         },
@@ -4339,8 +4683,13 @@ export default definePlugin({
             .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
             .filter((row) => !excluded.has(row.sender_id))
           const windowRows = filtered.slice(-limit)
+          const botProfiles = await ensureBotProfiles(
+            instanceContext,
+            sqlite,
+            roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
+          )
           return {
-            messages: windowRows.map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded)),
+            messages: windowRows.map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded, botProfiles)),
             hasMore: filtered.length > limit,
             total: filtered.length
           }
@@ -5301,7 +5650,15 @@ export default definePlugin({
             // before the local row is promoted to its server id). Messages from
             // this account's other signed-in devices must be persisted and shown
             // just like local own messages.
-            const senderId = payload?.sender_id ?? payload?.sender
+            const rawSenderId = payload?.sender_id ?? payload?.sender
+            const senderType = payload?.sender_type === 'bot' || payload?.bot_id ? 'bot' : 'user'
+            const isBotMessage = senderType === 'bot'
+            const botId = isBotMessage ? (payload?.bot_id ?? rawSenderId ?? null) : null
+            const senderId = isBotMessage ? (botId ?? rawSenderId) : rawSenderId
+            const botKeyLeafIndex = isBotMessage
+              ? (payload?.bot_key_leaf_index ?? payload?.bot_kt_leaf_index ?? null)
+              : null
+            const botSignature = isBotMessage ? (payload?.bot_signature ?? null) : null
             const senderClientId = payload?.sender_client_id ?? null
             const isSelfSender = Boolean(selfUserId && (payload?.sender_id === selfUserId || payload?.sender === selfUserId))
             if (isSelfSender && (!senderClientId || senderClientId === localClientId())) return
@@ -5327,7 +5684,7 @@ export default definePlugin({
                 message_id: msgId,
                 room_id: roomId,
                 sender_id: senderId ?? 'member',
-                sender_type: payload.sender_type ?? 'user',
+                sender_type: senderType,
                 epoch: Number(payload.epoch ?? 0),
                 seq: Number(payload.seq ?? 0),
                 content_type: incomingContentType,
@@ -5350,18 +5707,48 @@ export default definePlugin({
               notifyRooms()
               return
             }
-            let decodedPayload = wire ? await decryptWireText(instanceContext, roomId, wire) : null
-            if (decodedPayload == null && wire) {
-              // The message may have raced ahead of the room's secure setup.
-              // Catch up pending welcomes, missed MLS control messages, and
-              // retry once before storing it as pending; the retry engine will
-              // keep trying without losing data.
-              try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
-              try { await ensureMlsGroup(instanceContext, roomId) } catch {}
-              try { await catchUpRoomMls(instanceContext, roomId, sqlite) } catch {}
-              decodedPayload = await decryptWireText(instanceContext, roomId, wire)
+            let decodedPayload = null
+            let botVerified = null
+            let botInvalidSignature = false
+            if (isBotMessage) {
+              const bytes = decodeWireCiphertext(wire)
+              const rmk = await roomRmk(instanceContext, sqlite, roomId)
+              const outcome = await decryptBotRoomRow(instanceContext, sqlite, roomId, {
+                sender_id: botId,
+                sender_type: 'bot',
+                bot_signature: botSignature,
+                bot_key_leaf_index: botKeyLeafIndex,
+                epoch: Number(payload.epoch ?? 0),
+                content_type: payload.content_type ?? 'application'
+              }, { rmk, ciphertext: bytes })
+              if (outcome?.invalidSignature) {
+                botInvalidSignature = true
+              } else if (outcome) {
+                botVerified = outcome.verified
+                const botDecoded = outcome.decoded
+                decodedPayload = encodeMessage(botDecoded.text, {
+                  attachments: botDecoded.attachments,
+                  mentions: botDecoded.mentions,
+                  voice: botDecoded.voice,
+                  linkPreview: botDecoded.linkPreview,
+                  expiresAt: botDecoded.expiresAt,
+                  sticker: botDecoded.sticker
+                })
+              }
+            } else {
+              decodedPayload = wire ? await decryptWireText(instanceContext, roomId, wire) : null
+              if (decodedPayload == null && wire) {
+                // The message may have raced ahead of the room's secure setup.
+                // Catch up pending welcomes, missed MLS control messages, and
+                // retry once before storing it as pending; the retry engine will
+                // keep trying without losing data.
+                try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+                try { await ensureMlsGroup(instanceContext, roomId) } catch {}
+                try { await catchUpRoomMls(instanceContext, roomId, sqlite) } catch {}
+                decodedPayload = await decryptWireText(instanceContext, roomId, wire)
+              }
             }
-            const sender = isSelfSender ? 'You' : (payload.sender ?? payload.sender_id ?? 'Member')
+            const sender = isSelfSender ? 'You' : (isBotMessage ? (botId ?? 'Bot') : (payload.sender ?? payload.sender_id ?? 'Member'))
             const routeNotification = (notification) => {
               instanceContext?.notificationRouter?.route?.(notification, {
                 appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
@@ -5371,6 +5758,30 @@ export default definePlugin({
                 blockedSenders: instanceContext?.blocked?.list?.() ?? [],
                 ownUserId: selfUserId
               })
+            }
+
+            if (botInvalidSignature) {
+              await ensureRoomRow(sqlite, roomId)
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: 'bot',
+                bot_key_leaf_index: botKeyLeafIndex,
+                bot_signature: botSignature,
+                bot_signature_valid: 0,
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: normalizeContentType(payload.content_type),
+                ciphertext: decodeWireCiphertext(wire) ?? new Uint8Array(),
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: 'invalid',
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              notifyRooms()
+              return
             }
 
             if (decodedPayload == null) {
@@ -5388,7 +5799,7 @@ export default definePlugin({
                   message_id: msgId,
                   room_id: roomId,
                   sender_id: senderId ?? 'member',
-                  sender_type: payload.sender_type ?? 'user',
+                  sender_type: senderType,
                   epoch: Number(payload.epoch ?? 0),
                   seq: Number(payload.seq ?? 0),
                   content_type: contentType,
@@ -5407,7 +5818,9 @@ export default definePlugin({
                 message_id: msgId,
                 room_id: roomId,
                 sender_id: senderId ?? 'member',
-                sender_type: payload.sender_type ?? 'user',
+                sender_type: senderType,
+                bot_key_leaf_index: botKeyLeafIndex,
+                bot_signature: botSignature,
                 epoch: Number(payload.epoch ?? 0),
                 seq: Number(payload.seq ?? 0),
                 content_type: contentType,
@@ -5428,6 +5841,8 @@ export default definePlugin({
                 state: 'pending',
                 sendState: 'sent',
                 sender,
+                ...(isBotMessage ? { senderType: 'bot' } : {}),
+                senderId: senderId ?? 'member',
                 edited: false,
                 reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
                 createdAt
@@ -5449,21 +5864,21 @@ export default definePlugin({
             const rawPlaintext = decodedPayload
 
             // Room Metadata Key delivery: store it, never render it as a message.
-            if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
+            if (!isBotMessage && await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
               await refreshRoomMetadata(instanceContext, sqlite, roomId)
               notifyRooms()
               return
             }
 
             const decoded = decodeMessage(rawPlaintext)
-            if (decoded.profileUpdate) {
+            if (!isBotMessage && decoded.profileUpdate) {
               await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
               await ensureRoomRow(sqlite, roomId)
               await sqlite.repos.messages.upsert({
                 message_id: msgId,
                 room_id: roomId,
                 sender_id: senderId ?? 'member',
-                sender_type: payload.sender_type ?? 'user',
+                sender_type: senderType,
                 epoch: Number(payload.epoch ?? 0),
                 seq: Number(payload.seq ?? 0),
                 content_type: 'profile',
@@ -5476,7 +5891,10 @@ export default definePlugin({
               }).catch(() => {})
               return
             }
-            await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+            if (!isBotMessage) {
+              await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+            }
+            const botProfile = isBotMessage ? await fetchBotProfile(instanceContext, sqlite, botId) : null
             const plaintext = decoded.text
 
             const msg = {
@@ -5495,6 +5913,24 @@ export default definePlugin({
               sendState: 'sent',
               senderId: senderId ?? 'member',
               sender,
+              replyTo: payload.reply_to ?? null,
+              ...(isBotMessage
+                ? {
+                    senderType: 'bot',
+                    bot: {
+                      id: botId,
+                      displayName: botProfile?.display_name ?? '',
+                      handle: botProfile?.handle ?? '',
+                      status: botProfile?.status ?? 'unknown',
+                      deleted: botProfile?.status === 'deleted',
+                      keyLeafIndex: botKeyLeafIndex ?? null,
+                      signatureValid: botVerified
+                    },
+                    botKeyLeafIndex,
+                    botSignature,
+                    botSignatureValid: botVerified
+                  }
+                : {}),
               edited: false,
               reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
               createdAt,
@@ -5518,7 +5954,9 @@ export default definePlugin({
               const previewsEnabled = roomPreview != null
                 ? Boolean(roomPreview)
                 : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
-              let notificationTitle = decoded.senderName || payload.sender || ''
+              let notificationTitle = decoded.senderName || (isBotMessage
+                ? (botProfile?.display_name ?? '')
+                : (payload.sender ?? ''))
               if (!notificationTitle && senderId) {
                 const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
                 const resolvedTitle = metadata?.direct
@@ -5551,23 +5989,67 @@ export default definePlugin({
             const wire = typeof payload.ciphertext === 'string' && payload.ciphertext
               ? payload.ciphertext
               : await fetchMessageCiphertext(instanceContext, roomId, editId)
-            const rawPlaintext = wire ? await decryptWireText(instanceContext, roomId, wire) : null
-            // Keep the local plaintext when an edit cannot be decrypted on this
-            // device (e.g. the sender's own edit event arriving after the local
-            // edit already advanced the group state).
-            if (rawPlaintext == null) return
-            const decoded = decodeMessage(rawPlaintext)
+            const isBotMessage = existing.sender_type === 'bot'
+            const botSignature = payload.bot_signature ?? existing.bot_signature ?? null
+            const botLeaf = payload.bot_key_leaf_index ?? payload.bot_kt_leaf_index ?? existing.bot_key_leaf_index ?? null
+            let decoded = null
+            let botVerified = null
+            if (isBotMessage) {
+              const rmk = await roomRmk(instanceContext, sqlite, roomId)
+              const outcome = await decryptBotRoomRow(instanceContext, sqlite, roomId, {
+                ...existing,
+                sender_id: existing.sender_id,
+                bot_signature: botSignature,
+                bot_key_leaf_index: botLeaf,
+                epoch: payload.epoch ?? existing.epoch,
+                content_type: existing.content_type
+              }, { rmk, ciphertext: wire })
+              if (outcome?.invalidSignature) {
+                await sqlite.driver.run(
+                  'UPDATE messages SET ciphertext = ?, bot_signature = ?, bot_key_leaf_index = ?, bot_signature_valid = 0, plaintext = NULL, decrypt_state = ? WHERE message_id = ?',
+                  [decodeWireCiphertext(wire) ?? existing.ciphertext, botSignature, botLeaf, 'invalid', originalId]
+                ).catch(() => {})
+                notifyRooms()
+                return
+              }
+              if (!outcome) return
+              decoded = outcome.decoded
+              botVerified = outcome.verified
+            } else {
+              const rawPlaintext = wire ? await decryptWireText(instanceContext, roomId, wire) : null
+              // Keep the local plaintext when an edit cannot be decrypted on this
+              // device (e.g. the sender's own edit event arriving after the local
+              // edit already advanced the group state).
+              if (rawPlaintext == null) return
+              decoded = decodeMessage(rawPlaintext)
+            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, originalId, roomId, decoded.attachments)
             }
-            await cachePeerProfile(instanceContext, sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
+            if (!isBotMessage) {
+              await cachePeerProfile(instanceContext, sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
+            }
+            const baseUpdated = toMessage(existing, [existing], [], [], null)
             const updated = {
-              ...toMessage(existing, [existing], [], [], null),
+              ...baseUpdated,
               plaintext: decoded.text,
               mentions: decoded.mentions,
               edited: true,
-              editedAt: Date.now(),
-              editSequence: Number(payload.edit_sequence ?? (Number(existing.edit_sequence ?? 0) + 1))
+              editedAt: payload.edited_at ? Date.parse(payload.edited_at) || Date.now() : Date.now(),
+              editSequence: Number(payload.edit_sequence ?? (Number(existing.edit_sequence ?? 0) + 1)),
+              ...(isBotMessage
+                ? {
+                    ciphertext: decodeWireCiphertext(wire) ?? existing.ciphertext,
+                    botSignature,
+                    botKeyLeafIndex: botLeaf,
+                    botSignatureValid: botVerified,
+                    bot: {
+                      ...(baseUpdated.bot ?? {}),
+                      keyLeafIndex: botLeaf,
+                      signatureValid: botVerified
+                    }
+                  }
+                : {})
             }
             await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)

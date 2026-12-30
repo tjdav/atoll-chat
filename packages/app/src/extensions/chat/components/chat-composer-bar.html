@@ -723,13 +723,17 @@
       )
       const users = members
         .map((member, index) => {
-          const id = String(member.user_id ?? member.id ?? `member-${index}`)
+          const isBot = member.type === 'bot' || member.bot_id != null
+          const id = String(isBot
+            ? (member.bot_id ?? member.id ?? `bot-${index}`)
+            : (member.user_id ?? member.id ?? `member-${index}`))
           return {
             id,
-            name: String(aliases.get(id) ?? member.display_name ?? member.user_id ?? member.id ?? 'Member')
+            isBot,
+            name: String(aliases.get(id) ?? member.display_name ?? member.handle ?? member.user_id ?? member.bot_id ?? member.id ?? (isBot ? 'Bot' : 'Member'))
           }
         })
-        .filter((user) => user.id !== self && user.id !== 'You')
+        .filter((user) => user.id !== self && user.id !== 'You' && user.name)
       mentionCache.set(roomId, users)
       return users
     }

@@ -63,7 +63,14 @@ export async function openRoomCiphertext (encodedCiphertext, secretKey, info = R
   if (!encodedCiphertext) return null
   let envelope
   try {
-    envelope = JSON.parse(dec.decode(b64uToBytes(encodedCiphertext)))
+    if (encodedCiphertext && typeof encodedCiphertext === 'object' && !(encodedCiphertext instanceof Uint8Array)) {
+      envelope = encodedCiphertext
+    } else {
+      const bytes = encodedCiphertext instanceof Uint8Array
+        ? encodedCiphertext
+        : b64uToBytes(encodedCiphertext)
+      envelope = JSON.parse(dec.decode(bytes))
+    }
   } catch {
     throw new Error('invalid_room_ciphertext')
   }
@@ -73,6 +80,12 @@ export async function openRoomCiphertext (encodedCiphertext, secretKey, info = R
   } catch {
     return plaintext
   }
+}
+
+/** Opens a bot room-message ciphertext using the room RMK for the message epoch. */
+export async function openRoomMessageCiphertext (ciphertext, rmk, epoch = 0, info = ROOM_MESSAGE_INFO) {
+  const pair = derivePublisherKeyPair(rmk, epoch)
+  return openRoomCiphertext(ciphertext, pair.secretKey, info)
 }
 
 function durableUserCiphertext (encoded) {

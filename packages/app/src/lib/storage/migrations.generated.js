@@ -636,5 +636,13 @@ ALTER TABLE outbox ADD COLUMN state TEXT NOT NULL DEFAULT 'queued';
 UPDATE outbox SET queue_seq = created_at WHERE queue_seq IS NULL;
 CREATE INDEX IF NOT EXISTS idx_outbox_room_seq ON outbox(room_id, queue_seq);
 `
+  },
+  {
+    name: "0031_bot_message_metadata.sql",
+    sql: `-- Bot-authored message metadata cached on the local message row.
+ALTER TABLE messages ADD COLUMN bot_key_leaf_index INTEGER;
+ALTER TABLE messages ADD COLUMN bot_signature TEXT;
+ALTER TABLE messages ADD COLUMN bot_signature_valid INTEGER;
+`
   }
 ])

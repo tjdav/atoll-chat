@@ -40,6 +40,26 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     .await;
     grant_all(&app, &owner_token, &room_id, &bot.capsule_id, FULL_CAPABILITIES).await;
 
+    // Member-tier bots appear in the member list after human members.
+    let (status, members) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/rooms/{room_id}/members?limit=50"),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{members}");
+    let bot_member = members["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["type"] == "bot")
+        .expect("member-tier bot in member list");
+    assert_eq!(bot_member["bot_id"], bot.bot_id);
+    assert_eq!(bot_member["display_name"], "Social Bot");
+    assert_eq!(bot_member["role"], "bot");
+
     // Sign and post a bot message.
     let ct = b"opaque-bot-message";
     let signature = bot.keys.sign_message(&room_id, ct);
@@ -102,6 +122,8 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     assert_eq!(bot_msg["sender_id"], bot.bot_id);
     assert_eq!(bot_msg["bot_id"], bot.bot_id);
     assert_eq!(bot_msg["ciphertext"], b64(ct));
+    assert_eq!(bot_msg["bot_key_leaf_index"], 1);
+    assert_eq!(bot_msg["bot_signature"], signature);
 
     // Grant-time history filter: message before grant excluded, after included.
     let old_id = "old-pre-grant-message";

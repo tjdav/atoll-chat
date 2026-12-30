@@ -98,6 +98,13 @@ pub enum RoomMemberItem {
         role: String,
         joined_at: DateTime<Utc>,
     },
+    Bot {
+        bot_id: String,
+        display_name: String,
+        handle: String,
+        role: String,
+        joined_at: DateTime<Utc>,
+    },
 }
 
 pub enum MlsTarget<'a> {
@@ -1224,64 +1231,188 @@ pub async fn list_members(
 
     let fetch_limit = query.limit + 1;
     let mut members = Vec::new();
-    let last_user_id = query.cursor.as_ref().and_then(|c| c.last_user_id.clone());
+    let cursor_segment = query.cursor.as_ref().and_then(|c| c.segment.as_deref());
+    let last_id = query.cursor.as_ref().and_then(|c| c.last_user_id.clone());
+    let mut next_cursor: Option<String> = None;
 
-    let user_rows = if let Some(ref l_uid) = last_user_id {
-        sqlx::query(
-            r#"
-            SELECT rm.user_id, rm.role, rm.joined_at
-            FROM room_members rm
-            WHERE rm.room_id = ? AND rm.user_id > ?
-            ORDER BY rm.user_id ASC
-            LIMIT ?
-            "#,
-        )
-        .bind(&query.room_id)
-        .bind(l_uid)
-        .bind(fetch_limit as i64)
-        .fetch_all(pool)
-        .await?
-    } else {
-        sqlx::query(
-            r#"
-            SELECT rm.user_id, rm.role, rm.joined_at
-            FROM room_members rm
-            WHERE rm.room_id = ?
-            ORDER BY rm.user_id ASC
-            LIMIT ?
-            "#,
-        )
-        .bind(&query.room_id)
-        .bind(fetch_limit as i64)
-        .fetch_all(pool)
-        .await?
-    };
+    // 2. Users segment (unless the cursor has already advanced to bots).
+    if cursor_segment != Some("bots") {
+        let user_rows = if let Some(ref l_uid) = last_id {
+            sqlx::query(
+                r#"
+                SELECT rm.user_id, rm.role, rm.joined_at
+                FROM room_members rm
+                WHERE rm.room_id = ? AND rm.user_id > ?
+                ORDER BY rm.user_id ASC
+                LIMIT ?
+                "#,
+            )
+            .bind(&query.room_id)
+            .bind(l_uid)
+            .bind(fetch_limit as i64)
+            .fetch_all(pool)
+            .await?
+        } else {
+            sqlx::query(
+                r#"
+                SELECT rm.user_id, rm.role, rm.joined_at
+                FROM room_members rm
+                WHERE rm.room_id = ?
+                ORDER BY rm.user_id ASC
+                LIMIT ?
+                "#,
+            )
+            .bind(&query.room_id)
+            .bind(fetch_limit as i64)
+            .fetch_all(pool)
+            .await?
+        };
 
-    for row in user_rows {
-        members.push(RoomMemberItem::User {
-            user_id: row.get("user_id"),
-            role: row.get("role"),
-            joined_at: row.get("joined_at"),
-        });
-    }
-
-    let has_more = members.len() > query.limit;
-    if has_more {
-        members.truncate(query.limit);
-    }
-
-    let next_cursor = if has_more {
-        members.last().map(|item| match item {
-            RoomMemberItem::User { user_id, .. } => MemberCursor {
-                room_id: query.room_id.clone(),
-                last_user_id: Some(user_id.clone()),
-                segment: Some("users".to_string()),
+        let user_overflow = user_rows.len() > query.limit;
+        for row in user_rows.into_iter().take(query.limit) {
+            members.push(RoomMemberItem::User {
+                user_id: row.get("user_id"),
+                role: row.get("role"),
+                joined_at: row.get("joined_at"),
+            });
+        }
+        if user_overflow {
+            if let Some(last) = members.last() {
+                let last_user_id = match last {
+                    RoomMemberItem::User { user_id, .. } => user_id.clone(),
+                    RoomMemberItem::Bot { bot_id, .. } => bot_id.clone(),
+                };
+                next_cursor = Some(
+                    MemberCursor {
+                        room_id: query.room_id.clone(),
+                        last_user_id: Some(last_user_id),
+                        segment: Some("users".to_string()),
+                    }
+                    .encode(),
+                );
             }
-            .encode(),
-        })
+            return Ok(ListMembersResult {
+                members,
+                next_cursor,
+            });
+        }
+    }
+
+    // 3. Member-tier bot entries follow users. Bots with read_content in
+    // their grant closure occupy the member list; observer/write-only bots do
+    // not appear as members.
+    let remaining = query.limit.saturating_sub(members.len());
+    let bot_cursor = if cursor_segment == Some("bots") {
+        last_id.clone()
     } else {
         None
     };
+    let room_has_member_bots: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS(
+            SELECT 1 FROM room_bot_grants g
+            WHERE g.room_id = ? AND g.status = 'active'
+              AND EXISTS (
+                  SELECT 1 FROM room_bot_scopes s
+                  WHERE s.grant_id = g.id AND s.scope IN (
+                      'read_content', 'read_history', 'post_reaction',
+                      'edit_message', 'delete_message', 'manage_sessions'
+                  )
+              )
+        )
+        "#,
+    )
+    .bind(&query.room_id)
+    .fetch_one(pool)
+    .await?;
+
+    if remaining > 0 && room_has_member_bots {
+        let bot_rows = if let Some(ref l_bot) = bot_cursor {
+            sqlx::query(
+                r#"
+                SELECT g.bot_id, b.display_name, b.handle, g.granted_at, g.created_at
+                FROM room_bot_grants g
+                JOIN bot_identities b ON b.id = g.bot_id
+                WHERE g.room_id = ? AND g.status = 'active'
+                  AND g.bot_id > ?
+                  AND EXISTS (
+                      SELECT 1 FROM room_bot_scopes s
+                      WHERE s.grant_id = g.id AND s.scope IN (
+                          'read_content', 'read_history', 'post_reaction',
+                          'edit_message', 'delete_message', 'manage_sessions'
+                      )
+                  )
+                ORDER BY g.bot_id ASC
+                LIMIT ?
+                "#,
+            )
+            .bind(&query.room_id)
+            .bind(l_bot)
+            .bind((remaining + 1) as i64)
+            .fetch_all(pool)
+            .await?
+        } else {
+            sqlx::query(
+                r#"
+                SELECT g.bot_id, b.display_name, b.handle, g.granted_at, g.created_at
+                FROM room_bot_grants g
+                JOIN bot_identities b ON b.id = g.bot_id
+                WHERE g.room_id = ? AND g.status = 'active'
+                  AND EXISTS (
+                      SELECT 1 FROM room_bot_scopes s
+                      WHERE s.grant_id = g.id AND s.scope IN (
+                          'read_content', 'read_history', 'post_reaction',
+                          'edit_message', 'delete_message', 'manage_sessions'
+                      )
+                  )
+                ORDER BY g.bot_id ASC
+                LIMIT ?
+                "#,
+            )
+            .bind(&query.room_id)
+            .bind((remaining + 1) as i64)
+            .fetch_all(pool)
+            .await?
+        };
+
+        let bot_overflow = bot_rows.len() > remaining;
+        for row in bot_rows.into_iter().take(remaining) {
+            let granted_at: Option<DateTime<Utc>> = row.try_get("granted_at").ok().flatten();
+            let created_at: DateTime<Utc> = row.try_get("created_at")?;
+            members.push(RoomMemberItem::Bot {
+                bot_id: row.get("bot_id"),
+                display_name: row.get("display_name"),
+                handle: row.get("handle"),
+                role: "bot".to_string(),
+                joined_at: granted_at.unwrap_or(created_at),
+            });
+        }
+        if bot_overflow {
+            if let Some(RoomMemberItem::Bot { bot_id, .. }) = members.last() {
+                next_cursor = Some(
+                    MemberCursor {
+                        room_id: query.room_id.clone(),
+                        last_user_id: Some(bot_id.clone()),
+                        segment: Some("bots".to_string()),
+                    }
+                    .encode(),
+                );
+            }
+        }
+    } else if remaining == 0 && room_has_member_bots {
+        // Users filled the page exactly; point the next page at the users
+        // cursor so it drains into the bots segment without skipping them.
+        if let Some(RoomMemberItem::User { user_id, .. }) = members.last() {
+            next_cursor = Some(
+                MemberCursor {
+                    room_id: query.room_id.clone(),
+                    last_user_id: Some(user_id.clone()),
+                    segment: Some("users".to_string()),
+                }
+                .encode(),
+            );
+        }
+    }
 
     Ok(ListMembersResult {
         members,

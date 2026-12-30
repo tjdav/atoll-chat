@@ -322,6 +322,8 @@ export default Object.freeze({
   'chat.draft': 'Draft: {text}',
   'chat.roleOwner': 'Owner',
   'chat.roleModerator': 'Moderator',
+  'chat.deletedBotLabel': '{name} (deleted)',
+  'chat.botMessageInvalid': 'This bot message could not be verified on this device.',
   'chat.roleBot': 'Bot',
   'chat.removedFromRoomTitle': 'Removed from room',
   'chat.removedFromRoomBody': 'You are no longer a member of {room}.',

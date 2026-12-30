@@ -203,6 +203,35 @@ pub async fn post_bot_message(
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
+
+    let channel = format!("private-room-{}", room_id);
+    let mut event_payload = json!({
+        "id": message_id,
+        "room_id": room_id,
+        "sender_type": "bot",
+        "sender_id": auth.bot_id,
+        "bot_id": auth.bot_id,
+        "sender_client_id": client_id,
+        "epoch": epoch,
+        "seq": next_seq,
+        "content_type": "application",
+        "reply_to": req.reply_to,
+        "bot_key_leaf_index": signed_version,
+        "bot_signature": req.signature,
+        "created_at": created_at.to_rfc3339(),
+    });
+    let ciphertext_b64 = URL_SAFE_NO_PAD.encode(&ciphertext);
+    if ciphertext_b64.len() <= 64 * 1024 {
+        event_payload["ciphertext"] = json!(ciphertext_b64);
+    }
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "message.new", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo bot message.new publish failed");
+    }
+
     Ok(BotMessageResponse {
         message_id,
         room_id: room_id.to_string(),
@@ -319,7 +348,7 @@ pub async fn edit_bot_message(
         return Err(ApiError::Conflict("message_deleted".to_string()));
     }
     let bytes = decode_ciphertext(&req.ciphertext)?;
-    verify_bot_signature(
+    let signed_version = verify_bot_signature(
         &state.pool,
         &auth.bot_id,
         &action_sign_bytes("edit", room_id, message_id, &bytes),
@@ -327,12 +356,44 @@ pub async fn edit_bot_message(
     )
     .await?;
     sqlx::query(
-        "UPDATE room_messages SET ciphertext = ?, edit_sequence = edit_sequence + 1, edited_at = CURRENT_TIMESTAMP WHERE id = ?",
+        "UPDATE room_messages SET ciphertext = ?, bot_signature = ?, bot_kt_leaf_index = ?, edit_sequence = edit_sequence + 1, edited_at = CURRENT_TIMESTAMP WHERE id = ?",
     )
     .bind(&bytes)
+    .bind(&req.signature)
+    .bind(signed_version)
     .bind(message_id)
     .execute(&state.pool)
     .await?;
+    let edit_sequence: i64 = sqlx::query_scalar(
+        "SELECT edit_sequence FROM room_messages WHERE id = ?",
+    )
+    .bind(message_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let channel = format!("private-room-{}", room_id);
+    let mut event_payload = json!({
+        "id": message_id,
+        "edit_of": message_id,
+        "edit_sequence": edit_sequence,
+        "room_id": room_id,
+        "sender_type": "bot",
+        "sender_id": auth.bot_id,
+        "bot_id": auth.bot_id,
+        "bot_key_leaf_index": signed_version,
+        "bot_signature": req.signature,
+        "created_at": Utc::now().to_rfc3339(),
+    });
+    let ciphertext_b64 = URL_SAFE_NO_PAD.encode(&bytes);
+    if ciphertext_b64.len() <= 64 * 1024 {
+        event_payload["ciphertext"] = json!(ciphertext_b64);
+    }
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "message.edited", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo bot message.edited publish failed");
+    }
     Ok(json!({ "messageId": message_id, "edited": true }))
 }
 
@@ -371,6 +432,19 @@ pub async fn delete_bot_message(
         .bind(message_id)
         .execute(&state.pool)
         .await?;
+    let channel = format!("private-room-{}", room_id);
+    let event_payload = json!({
+        "id": message_id,
+        "message_id": message_id,
+        "room_id": room_id,
+    });
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "message.deleted", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo bot message.deleted publish failed");
+    }
     Ok(json!({ "messageId": message_id, "deleted": true }))
 }
 
