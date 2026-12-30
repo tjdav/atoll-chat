@@ -10,6 +10,7 @@ export default definePlugin({
       const crypto = await import('../lib/bot/crypto.js')
       const surfaceState = await import('../lib/bot/surface-state.js')
       const slashCommands = await import('../lib/bot/slash-commands.js')
+      const flows = await import('../lib/bot/flows.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -78,9 +79,15 @@ export default definePlugin({
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),
           putRoomSetting: guarded('putRoomSetting'),
+          updateBotPreferences: guarded('updateBotPreferences'),
           listInboxThreads: guarded('listInboxThreads'),
           listInboxMessages: guarded('listInboxMessages'),
           ackInbox: guarded('ackInbox'),
+          fetchBotCommandResult: (options) => flows.fetchBotCommandResult({ api, ...options }),
+          waitForBotCommandResult: (options) => flows.waitForBotCommandResult({ api, ...options }),
+          loadDecryptedInbox: (options) => flows.loadDecryptedInbox({ api, ...options }),
+          acknowledgeDecryptedInbox: (options) => flows.acknowledgeDecryptedInbox({ api, ...options }),
+          normalizeInboxThreads: flows.normalizeInboxThreads,
           listOperators,
           isOperatorOf,
           bindOperator: guarded('bindOperator'),
