@@ -47,6 +47,18 @@ pub struct StoredContinuation {
     pub vars: serde_json::Map<String, Value>,
     #[serde(default)]
     pub version: Option<String>,
+    #[serde(default)]
+    pub actor: Option<Value>,
+    #[serde(default)]
+    pub command: Option<CommandInvocation>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    #[serde(default)]
+    pub locale: Option<String>,
+    #[serde(default)]
+    pub timezone: Option<String>,
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 pub struct RuntimeEngine {
@@ -395,6 +407,7 @@ impl RuntimeEngine {
         let raw_event_type = envelope.event_type.as_str();
         let raw_payload = &envelope.payload;
         let mut pinned_version: Option<String> = None;
+        let mut resume_cont: Option<StoredContinuation> = None;
         if matches!(
             raw_event_type,
             "bot.operator_response" | "operator.queue.expired" | "bot.ack_received" | "bot.ack_timeout"
@@ -409,8 +422,23 @@ impl RuntimeEngine {
                     } else {
                         cont.kind == "await_ack"
                     };
-                    if kind_matches {
+                    let correlation_matches = if cont.kind == "operator_queue" {
+                        let request_id = raw_payload
+                            .get("requestId")
+                            .or_else(|| raw_payload.get("queueId"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        cont.correlation_key == request_id || request_id.is_empty()
+                    } else {
+                        raw_payload
+                            .get("correlationKey")
+                            .and_then(Value::as_str)
+                            .map(|key| cont.correlation_key == key)
+                            .unwrap_or(true)
+                    };
+                    if kind_matches && correlation_matches {
                         pinned_version = cont.version.clone();
+                        resume_cont = Some(cont);
                     }
                 }
             }
@@ -432,9 +460,20 @@ impl RuntimeEngine {
             .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_default();
         let event_value = serde_json::to_value(envelope).unwrap_or(Value::Null);
-        let actor = serde_json::to_value(&envelope.context.actor).unwrap_or(Value::Null);
-        let actor_user_id = envelope.context.actor.id.clone();
-        let room_id = envelope.context.room_id.clone();
+        let actor = resume_cont
+            .as_ref()
+            .and_then(|cont| cont.actor.clone())
+            .unwrap_or_else(|| serde_json::to_value(&envelope.context.actor).unwrap_or(Value::Null));
+        let actor_user_id = actor
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| envelope.context.actor.id.clone());
+        let room_id = resume_cont
+            .as_ref()
+            .map(|cont| cont.room_id.clone())
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| envelope.context.room_id.clone());
         let bot_meta = json!({
             "id": bot.bot_id,
             "capsule_id": bot.capsule_id,
@@ -463,12 +502,27 @@ impl RuntimeEngine {
             event_value.clone(),
             actor,
             room_id.clone(),
-            None,
-            envelope.context.locale.clone(),
-            envelope.context.timezone.clone(),
+            resume_cont.as_ref().and_then(|cont| cont.command.clone()),
+            resume_cont
+                .as_ref()
+                .and_then(|cont| cont.locale.clone())
+                .or_else(|| envelope.context.locale.clone()),
+            resume_cont
+                .as_ref()
+                .and_then(|cont| cont.timezone.clone())
+                .or_else(|| envelope.context.timezone.clone()),
         );
-        ctx.session_id = envelope.context.session_id.clone();
-        ctx.request_id = envelope.context.request_id.clone();
+        ctx.session_id = resume_cont
+            .as_ref()
+            .and_then(|cont| cont.session_id.clone())
+            .or_else(|| envelope.context.session_id.clone());
+        ctx.request_id = resume_cont
+            .as_ref()
+            .and_then(|cont| cont.request_id.clone())
+            .or_else(|| envelope.context.request_id.clone());
+        if let Some(cont) = &resume_cont {
+            ctx.vars = cont.vars.clone();
+        }
 
         let event_type = raw_event_type;
         let payload = raw_payload;
@@ -784,8 +838,14 @@ impl RuntimeEngine {
                 kind: susp.kind,
                 node_id: susp.node_id,
                 room_id,
-                vars: ctx.vars,
+                vars: ctx.vars.clone(),
                 version: Some(version.clone()),
+                actor: Some(ctx.actor.clone()),
+                command: ctx.command.clone(),
+                request_id: ctx.request_id.clone(),
+                locale: ctx.locale.clone(),
+                timezone: ctx.timezone.clone(),
+                session_id: ctx.session_id.clone(),
             };
             bot.continuation_json = Some(
                 serde_json::to_string(&cont).map_err(|e| RuntimeError::Execution(e.to_string()))?,
@@ -927,6 +987,12 @@ mod tests {
             room_id: "room_1".into(),
             vars: serde_json::Map::new(),
             version: Some("1.0.0".into()),
+            actor: Some(json!({"kind":"user","id":"u1","roles":["owner"]})),
+            command: Some(CommandInvocation { command_id: "cmd_1".into(), action: "ask".into(), args: json!({}) }),
+            request_id: Some("cmd_1".into()),
+            locale: None,
+            timezone: None,
+            session_id: None,
         };
         let raw = serde_json::to_string(&cont).unwrap();
         let parsed: StoredContinuation = serde_json::from_str(&raw).unwrap();
