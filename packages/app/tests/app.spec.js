@@ -5916,6 +5916,10 @@ test('media grid includes documents under the Documents filter and opens documen
   await tile.click()
   await expect(detail).toBeVisible()
   await detail.locator('[data-action="delete-document"]').click()
+  const deleteDialog = page.locator('ui-modal .ui-modal')
+  await expect(deleteDialog).toBeVisible()
+  await expect(deleteDialog).toContainText('Delete document?')
+  await deleteDialog.locator('[data-modal-confirm]').click()
   await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(0)
 })
 
@@ -6230,6 +6234,342 @@ test('media viewer contains media and drags to pan when zoomed @curation @respon
   expect(switched.transform.scale).toBeCloseTo(1, 2)
   expect(switched.transform.x).toBe(0)
   expect(switched.transform.y).toBe(0)
+})
+
+test('media viewer scroll-snap pager supports gestures, focus, zoom and announcements @curation @responsive', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const stage = page.locator('media-viewer-panel .media-viewer__media-slot')
+  const counter = page.locator('curation-media-viewer [data-counter="true"]')
+  const zoomLabel = page.locator('curation-media-viewer [data-zoom-label="true"]')
+  const live = page.locator('media-viewer-panel .media-viewer__live')
+  const tiles = page.locator('media-grid-view button.media-tile')
+  const png = solidPng(800, 600)
+  const chooseFile = async (file) => {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles(file)
+  }
+  for (const name of ['one.png', 'two.png', 'three.png']) {
+    await chooseFile({ name, mimeType: 'image/png', buffer: png })
+    await expect(viewer).toBeVisible({ timeout: 15_000 })
+    await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+    await expect(viewer).toBeHidden()
+  }
+  await expect(tiles).toHaveCount(3)
+  await tiles.nth(1).click()
+  await expect(viewer).toBeVisible()
+  await expect(counter).toHaveText('2 of 3')
+  await expect(page.locator('curation-media-viewer [data-media-title="true"]')).toHaveText('two.png')
+
+  // Initial focus and accessible description are set on open.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('close-viewer')
+  const description = await viewer.evaluate((el) => {
+    const id = el.getAttribute('aria-describedby')
+    return id ? document.getElementById(id)?.textContent?.trim() : null
+  })
+  expect(description).toBe('2 of 3')
+
+  // The stage is a scroll-snap pager aligned to the active middle slide.
+  const snapInfo = await stage.evaluate((el) => {
+    const slide = el.querySelector('.media-viewer__slide')
+    const active = el.querySelector('.media-viewer__slide[data-active="true"]')
+    const slides = [...el.querySelectorAll('.media-viewer__slide')]
+    const style = getComputedStyle(el)
+    const slideStyle = slide ? getComputedStyle(slide) : null
+    const currentThumb = document.querySelector('curation-media-viewer .media-viewer__thumb[tabindex="0"]')
+    return {
+      type: style.scrollSnapType,
+      align: slideStyle?.scrollSnapAlign,
+      stop: slideStyle?.scrollSnapStop,
+      touchAction: style.touchAction,
+      slides: slides.length,
+      activeIndex: active ? slides.indexOf(active) : -1,
+      scrollLeft: el.scrollLeft,
+      clientWidth: el.clientWidth,
+      thumbStops: document.querySelectorAll('curation-media-viewer .media-viewer__thumb[tabindex="0"]').length,
+      thumbCurrent: currentThumb?.getAttribute('aria-current')
+    }
+  })
+  expect(snapInfo.type).toBe('x mandatory')
+  expect(snapInfo.align).toBe('center')
+  expect(snapInfo.stop).toBe('always')
+  expect(snapInfo.touchAction).toBe('pan-x')
+  expect(snapInfo.slides).toBe(3)
+  expect(snapInfo.activeIndex).toBe(1)
+  expect(Math.abs(snapInfo.scrollLeft - snapInfo.clientWidth)).toBeLessThanOrEqual(1)
+  expect(snapInfo.thumbStops).toBe(1)
+  expect(snapInfo.thumbCurrent).toBe('true')
+
+  // Tab is trapped within the viewer.
+  await page.keyboard.press('Shift+Tab')
+  expect(await page.evaluate(() => document.querySelector('media-viewer-panel .media-viewer')?.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('close-viewer')
+
+  // Roving thumbnails follow keyboard navigation.
+  await page.locator('curation-media-viewer .media-viewer__thumb[aria-current="true"]').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(counter).toHaveText('3 of 3')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('one.png')
+  await expect(page.locator('curation-media-viewer .media-viewer__thumb[tabindex="0"]')).toHaveAttribute('aria-label', 'one.png')
+  await page.keyboard.press('ArrowLeft')
+  await expect(counter).toHaveText('2 of 3')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('two.png')
+  await expect(live).toHaveText('two.png, 2 of 3')
+
+  // Vertical wheel moves one slide per gesture with a cooldown.
+  const stageBox = await stage.boundingBox()
+  await page.mouse.move(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2)
+  await page.mouse.wheel(0, 120)
+  await expect(counter).toHaveText('3 of 3')
+  await page.waitForTimeout(350)
+  await page.mouse.wheel(0, -120)
+  await expect(counter).toHaveText('2 of 3')
+
+  // Mouse drag still advances one item using the 60px threshold.
+  await page.mouse.move(stageBox.x + stageBox.width / 2 - 40, stageBox.y + stageBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(stageBox.x + stageBox.width / 2 + 80, stageBox.y + stageBox.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(counter).toHaveText('1 of 3')
+
+  // Double-click zoom toggles around the image, disables snapping, and announces.
+  const preview = page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')
+  await preview.dblclick({ position: { x: 30, y: 30 } })
+  await expect(zoomLabel).toHaveText('2.5×')
+  const zoomed = await stage.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { snap: style.scrollSnapType, overflow: style.overflowX, touch: style.touchAction }
+  })
+  expect(zoomed.snap).toBe('none')
+  expect(zoomed.overflow).toBe('hidden')
+  expect(zoomed.touch).toBe('none')
+  await expect(live).toHaveText('Zoom 2.5×')
+  await page.keyboard.press('0')
+  await expect(zoomLabel).toHaveText('1×')
+  await expect(live).toHaveText('Zoom 1×')
+  await expect(stage).toHaveCSS('scroll-snap-type', 'x mandatory')
+
+  // Resizing realigns the active slide.
+  await page.keyboard.press('ArrowRight')
+  await expect(counter).toHaveText('2 of 3')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect.poll(() => stage.evaluate((el) => {
+    const active = el.querySelector('.media-viewer__slide[data-active="true"]')
+    return active ? Math.abs(el.scrollLeft - active.offsetLeft) : 999
+  })).toBeLessThanOrEqual(1)
+
+  // Touch swipe-down: a short drag snaps back; a long one dismisses.
+  const dragTouch = async (fromY, toY, stepDelay = 40, steps = 4) => {
+    const box = await stage.boundingBox()
+    const x = box.x + box.width / 2
+    const fire = (type, y) => stage.evaluate((el, args) => {
+      el.dispatchEvent(new PointerEvent(args.type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 77,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: args.type === 'pointerup' ? 0 : 1,
+        clientX: args.x,
+        clientY: args.y
+      }))
+    }, { type, x, y })
+    await fire('pointerdown', box.y + fromY)
+    for (let step = 1; step <= steps; step += 1) {
+      await page.waitForTimeout(stepDelay)
+      await fire('pointermove', box.y + fromY + ((toY - fromY) * step) / steps)
+    }
+    await page.waitForTimeout(stepDelay)
+    await fire('pointerup', box.y + toY)
+  }
+  await dragTouch(90, 145)
+  await page.waitForTimeout(320)
+  await expect(viewer).toBeVisible()
+  await expect(counter).toHaveText('2 of 3')
+  await dragTouch(90, 420)
+  await expect(viewer).toBeHidden({ timeout: 5_000 })
+})
+
+test('media viewer delete confirms, handles failure, advances and restores focus @curation', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const counter = page.locator('curation-media-viewer [data-counter="true"]')
+  const title = page.locator('curation-media-viewer [data-media-title="true"]')
+  const live = page.locator('media-viewer-panel .media-viewer__live')
+  const tiles = page.locator('media-grid-view button.media-tile')
+  const png = solidPng(640, 480)
+  const chooseFile = async (name) => {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles({ name, mimeType: 'image/png', buffer: png })
+    await expect(viewer).toBeVisible({ timeout: 15_000 })
+    await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+    await expect(viewer).toBeHidden()
+  }
+  await chooseFile('first.png')
+  await chooseFile('second.png')
+  await chooseFile('third.png')
+  await expect(tiles).toHaveCount(3)
+  await page.locator('media-grid-view button.media-tile[aria-label^="Photo: second.png"]').click()
+  await expect(viewer).toBeVisible()
+  await expect(counter).toHaveText('2 of 3')
+  await expect(title).toHaveText('second.png')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('close-viewer')
+
+  const modal = page.locator('ui-modal .ui-modal')
+  const errorLine = modal.locator('.ui-modal__error')
+  await page.locator('curation-media-viewer [data-action="delete-media"]').click()
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('.ui-modal__title')).toHaveText('Delete media?')
+  await expect(modal).toContainText("can't be undone")
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Cancel')
+
+  // Viewer shortcuts are suspended while the confirmation is open.
+  await page.keyboard.press('ArrowRight')
+  await expect(counter).toHaveText('2 of 3')
+  await page.keyboard.press('Escape')
+  await expect(modal).toBeHidden()
+  await expect(viewer).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('delete-media')
+
+  // A failed local delete keeps the dialog open with an inline error.
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const userId = ctx.auth?.session?.()?.user_id ?? '__anon__'
+    const session = await ctx.storage.openSqlite(userId)
+    window.__patchedSession = session
+    window.__origAttachmentRemove = session.repos.attachments.remove
+    session.repos.attachments.remove = async () => { throw new Error('disk full') }
+  })
+  await page.locator('curation-media-viewer [data-action="delete-media"]').click()
+  await expect(modal).toBeVisible()
+  await modal.locator('[data-modal-confirm]').click()
+  await expect(errorLine).toHaveText("Couldn't delete this item. Try again.")
+  await expect(modal).toBeVisible()
+  await expect(counter).toHaveText('2 of 3')
+
+  await page.evaluate(() => {
+    window.__patchedSession.repos.attachments.remove = window.__origAttachmentRemove
+    delete window.__origAttachmentRemove
+    delete window.__patchedSession
+  })
+  await modal.locator('[data-modal-confirm]').click()
+  await expect(modal).toBeHidden()
+  await expect(viewer).toBeVisible()
+  await expect(counter).toHaveText(/of 2$/)
+  const advancedTitle = await title.textContent()
+  expect(advancedTitle).not.toBe('second.png')
+  expect(['first.png', 'third.png']).toContain(advancedTitle)
+  const advancedCounter = await counter.textContent()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('close-viewer')
+  await expect(live).toHaveText(`${advancedTitle}, ${advancedCounter}`)
+
+  // Deleting the remaining items advances in place and then exits to the grid.
+  for (let remaining = 2; remaining >= 1; remaining -= 1) {
+    await page.locator('curation-media-viewer [data-action="delete-media"]').click()
+    await expect(modal).toBeVisible()
+    await modal.locator('[data-modal-confirm]').click()
+    await expect(modal).toBeHidden()
+    if (remaining > 1) await expect(viewer).toBeVisible()
+    else await expect(viewer).toBeHidden()
+  }
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(tiles).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => {
+    const grid = document.querySelector('media-grid-view')
+    return Boolean(grid && document.activeElement && grid.contains(document.activeElement))
+  })).toBe(true)
+  const activeClass = await page.evaluate(() => document.activeElement?.className || '')
+  expect(activeClass).toContain('ui-panel__heading')
+})
+
+test('media viewer prefetches adjacent images unless Data Saver is on @curation', async ({ page }) => {
+  const requests = []
+  await page.route(/\/api\/v1\/attachments\/([^/?]+)/, async (route) => {
+    requests.push(decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop()))
+    await route.fulfill({ status: 404, body: '' })
+  })
+  const openViewerAtMid = async () => {
+    await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+    await expect(page.locator('media-grid-view')).toContainText('3 media items')
+    await page.evaluate(() => {
+      const ctx = document.querySelector('surface-host')._resolvedClientContext
+      ctx.router.navigate({
+        rail: 'core.media',
+        list: 'media',
+        detail: 'media-viewer',
+        id: 'pf-mid',
+        params: {}
+      })
+    })
+    await expect(page.locator('media-viewer-panel .media-viewer')).toBeVisible()
+    await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('2 of 3')
+  }
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const db = await ctx.storage.openCuration(ctx.auth.session()?.user_id ?? '__anon__')
+    const now = Date.now()
+    for (const [index, id] of ['pf-new', 'pf-mid', 'pf-old'].entries()) {
+      await db.put('attachments', id, {
+        id,
+        name: `${id}.png`,
+        mimeType: 'image/png',
+        size: 1024,
+        serverAttachmentId: `serv-${id}`,
+        inputKey: 'faketoken',
+        roomId: 'general',
+        sender: 'Tester',
+        createdAt: now - index * 1000
+      })
+    }
+  })
+  await page.reload()
+  await openViewerAtMid()
+  await expect.poll(() => requests.includes('serv-pf-old') && requests.includes('serv-pf-new')).toBe(true)
+  expect(requests).toContain('serv-pf-mid')
+
+  requests.length = 0
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true, effectiveType: '4g' }
+    })
+  })
+  await page.reload()
+  await openViewerAtMid()
+  await expect.poll(() => requests.includes('serv-pf-mid')).toBe(true)
+  await page.waitForTimeout(400)
+  expect(requests).not.toContain('serv-pf-old')
+  expect(requests).not.toContain('serv-pf-new')
+})
+
+test('media viewer hides zoom controls for audio items @curation', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.locator('media-grid-view [data-action="add-media"]').click()
+  const chooser = await chooserPromise
+  await chooser.setFiles({ name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(44) })
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('1 of 1')
+  await expect(page.locator('curation-media-viewer audio.media-viewer__preview:not([hidden])')).toBeVisible()
+  await expect(page.locator('curation-media-viewer .media-viewer__zoom')).toBeHidden()
+  await expect(page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')).toHaveCount(0)
 })
 
 test('media grid local video thumbnails survive reload @curation @responsive', async ({ page }) => {

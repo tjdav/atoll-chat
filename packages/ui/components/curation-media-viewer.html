@@ -1,49 +1,52 @@
 <template id="curation-media-viewer">
   <ui-panel surface="detail" heading="{{ heading }}" variant="{{ variant }}">
-    <div class="media-viewer" role="dialog" aria-modal="true" aria-label="{{ title }}" data-media="{{ mediaState }}" hidden="{{ hideViewer }}">
-      <header class="media-viewer__topbar">
-        <button type="button" class="media-viewer__glass-btn" ref="closeBtn" data-action="close-viewer" aria-label="{{ closeLabel }}">
-          <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
-        </button>
-        <span class="media-viewer__counter" data-counter="true">{{ counterLabel }}</span>
-        <span class="media-viewer__context">
-          <h2 class="media-viewer__title media-viewer__sr" data-media-title="true">{{ title }}</h2>
-          <p class="media-viewer__meta media-viewer__sr">{{ meta }}</p>
-        </span>
-        <div class="media-viewer__actions">
-          <button type="button" class="media-viewer__glass-btn" ref="shareBtn" data-action="share-media" aria-label="{{ shareLabel }}" title="{{ shareLabel }}" hidden="{{ hideShare }}">
-            <ui-icon name="share" size="md" aria-hidden="true"></ui-icon>
+    <div class="media-viewer" ref="dialog" role="dialog" aria-modal="true" aria-label="{{ title }}" data-media="{{ mediaState }}" hidden="{{ hideViewer }}">
+      <p class="media-viewer__sr" ref="dialogDesc" data-dialog-desc="true">{{ counterLabel }}</p>
+      <div class="media-viewer__sheet" ref="sheet">
+        <header class="media-viewer__topbar">
+          <button type="button" class="media-viewer__glass-btn" ref="closeBtn" data-action="close-viewer" aria-label="{{ closeLabel }}">
+            <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
           </button>
-          <button type="button" class="media-viewer__glass-btn" ref="downloadBtn" data-action="download-media" aria-label="{{ downloadLabel }}" title="{{ downloadLabel }}">
-            <ui-icon name="arrow-down" size="md" aria-hidden="true"></ui-icon>
-          </button>
-          <button type="button" class="media-viewer__glass-btn" ref="openChatBtn" data-action="open-media-chat" aria-label="{{ openInChatLabel }}" title="{{ openInChatLabel }}" hidden="{{ hideOpenChat }}">
-            <ui-icon name="chat-round-line" size="md" aria-hidden="true"></ui-icon>
-          </button>
-          <button type="button" class="media-viewer__glass-btn" ref="deleteBtn" data-action="delete-media" aria-label="{{ deleteLabel }}" title="{{ deleteLabel }}">
-            <ui-icon name="trash-bin-minimalistic" size="md" aria-hidden="true"></ui-icon>
-          </button>
+          <span class="media-viewer__counter" data-counter="true">{{ counterLabel }}</span>
+          <span class="media-viewer__context">
+            <h2 class="media-viewer__title media-viewer__sr" data-media-title="true">{{ title }}</h2>
+            <p class="media-viewer__meta media-viewer__sr">{{ meta }}</p>
+          </span>
+          <div class="media-viewer__actions">
+            <button type="button" class="media-viewer__glass-btn" ref="shareBtn" data-action="share-media" aria-label="{{ shareLabel }}" title="{{ shareLabel }}" hidden="{{ hideShare }}">
+              <ui-icon name="share" size="md" aria-hidden="true"></ui-icon>
+            </button>
+            <button type="button" class="media-viewer__glass-btn" ref="downloadBtn" data-action="download-media" aria-label="{{ downloadLabel }}" title="{{ downloadLabel }}">
+              <ui-icon name="arrow-down" size="md" aria-hidden="true"></ui-icon>
+            </button>
+            <button type="button" class="media-viewer__glass-btn" ref="openChatBtn" data-action="open-media-chat" aria-label="{{ openInChatLabel }}" title="{{ openInChatLabel }}" hidden="{{ hideOpenChat }}">
+              <ui-icon name="chat-round-line" size="md" aria-hidden="true"></ui-icon>
+            </button>
+            <button type="button" class="media-viewer__glass-btn" ref="deleteBtn" data-action="delete-media" aria-label="{{ deleteLabel }}" title="{{ deleteLabel }}">
+              <ui-icon name="trash-bin-minimalistic" size="md" aria-hidden="true"></ui-icon>
+            </button>
+          </div>
+        </header>
+        <div class="media-viewer__stage" data-media="{{ mediaState }}">
+          <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}">‹</button>
+          <slot name="media">
+            <span class="viewer__media" data-testid="media">{{ mediaLabel }}</span>
+          </slot>
+          <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}">›</button>
+          <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
+            <button type="button" class="media-viewer__zoom-btn" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
+            <button type="button" class="media-viewer__zoom-label" ref="zoomResetBtn" data-action="zoom-reset" data-zoom-label="true" aria-label="{{ zoomResetLabel }}">{{ zoomLabel }}</button>
+            <button type="button" class="media-viewer__zoom-btn" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+          </div>
         </div>
-      </header>
-      <div class="media-viewer__stage" data-media="{{ mediaState }}">
-        <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}">‹</button>
-        <slot name="media">
-          <span class="viewer__media" data-testid="media">{{ mediaLabel }}</span>
-        </slot>
-        <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}">›</button>
-        <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
-          <button type="button" class="media-viewer__zoom-btn" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
-          <span class="media-viewer__zoom-label" data-zoom-label="true">{{ zoomLabel }}</span>
-          <button type="button" class="media-viewer__zoom-btn" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+        <div class="media-viewer__strip" role="group" aria-label="{{ thumbnailsLabel }}">
+          <slot name="strip">
+            <span class="media-viewer__thumb"><span>1</span></span>
+            <span class="media-viewer__thumb"><span>2</span></span>
+            <span class="media-viewer__thumb"><span>3</span></span>
+            <span class="media-viewer__thumb"><span>4</span></span>
+          </slot>
         </div>
-      </div>
-      <div class="media-viewer__strip" role="group" aria-label="{{ thumbnailsLabel }}">
-        <slot name="strip">
-          <span class="media-viewer__thumb"><span>1</span></span>
-          <span class="media-viewer__thumb"><span>2</span></span>
-          <span class="media-viewer__thumb"><span>3</span></span>
-          <span class="media-viewer__thumb"><span>4</span></span>
-        </slot>
       </div>
     </div>
     <util-empty-state slot="empty" ref="emptyState" icon="{{ emptyIcon }}" variant="{{ emptyVariant }}" quiet="true" heading="{{ emptyHeading }}" body="{{ emptyBody }}" action-label="{{ emptyAction }}"></util-empty-state>
@@ -60,9 +63,20 @@
     flex-direction: column;
     background: var(--color-call-bg);
     color: var(--color-call-text);
+  }
+  .media-viewer__sheet {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: transform 220ms var(--motion-ease-out);
+    will-change: transform;
   }
+  .media-viewer[data-dismiss-dragging="true"] .media-viewer__sheet { transition: none; }
   .media-viewer[hidden], .media-viewer [hidden] { display: none !important; }
   .media-viewer__topbar {
     position: relative;
@@ -99,7 +113,8 @@
   .media-viewer__glass-btn:active { background: var(--color-call-control-active); transform: scale(0.96); }
   .media-viewer__glass-btn:focus-visible,
   .media-viewer__nav:focus-visible,
-  .media-viewer__zoom-btn:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .media-viewer__zoom-btn:focus-visible,
+  .media-viewer__zoom-label:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__stage {
     position: relative;
     flex: 1;
@@ -108,7 +123,7 @@
     place-items: center;
     padding: var(--space-3) var(--space-4);
     overflow: hidden;
-    touch-action: pan-y;
+    touch-action: pan-x pan-y;
   }
   .media-viewer__nav {
     position: absolute;
@@ -150,7 +165,8 @@
   }
   .media-viewer__zoom-btn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-call-text); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
   .media-viewer__zoom-btn:hover { background: var(--color-call-control-hover); }
-  .media-viewer__zoom-label { min-width: 2.5em; text-align: center; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; color: var(--color-call-muted); }
+  .media-viewer__zoom-label { min-width: 2.5em; min-height: 36px; padding: 0 4px; border: 0; border-radius: var(--radius-pill); background: transparent; text-align: center; font: inherit; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; color: var(--color-call-muted); cursor: pointer; }
+  .media-viewer__zoom-label:hover { background: var(--color-call-control-hover); color: var(--color-call-text); }
   .media-viewer__strip {
     position: relative;
     z-index: 3;
@@ -191,6 +207,7 @@
     .media-viewer__zoom { inset-inline-start: var(--space-2); bottom: var(--space-2); }
   }
   @media (prefers-reduced-motion: reduce) {
+    .media-viewer__sheet { transition: none; }
     .media-viewer__glass-btn { transition: none; }
     .media-viewer__glass-btn:active { transform: none; }
   }
@@ -205,7 +222,9 @@
     hasPreview: { type: Boolean, default: true },
     hasPrev: { type: Boolean, default: false },
     hasNext: { type: Boolean, default: false },
+    canZoom: { type: Boolean, default: true },
     zoomLabel: { type: String, default: '1×' },
+    zoomResetLabel: { type: String, default: 'Reset zoom' },
     hasRoom: { type: Boolean, default: false },
     counterLabel: { type: String, default: '3 of 47' },
     closeLabel: { type: String, default: 'Close media viewer' },
@@ -234,7 +253,9 @@
       hasPreview: true,
       hasPrev: false,
       hasNext: false,
+      canZoom: true,
       zoomLabel: '1×',
+      zoomResetLabel: 'Reset zoom',
       hasRoom: false,
       counterLabel: '3 of 47',
       closeLabel: 'Close media viewer',
@@ -260,7 +281,7 @@
     hideViewer: ({ state }) => state.variant !== 'populated',
     hidePrev: ({ state }) => !state.hasPrev,
     hideNext: ({ state }) => !state.hasNext,
-    hideZoom: ({ state }) => !state.hasPreview,
+    hideZoom: ({ state }) => !state.hasPreview || !state.canZoom,
     hideShare: ({ state }) => !state.hasPreview,
     hideOpenChat: ({ state }) => !state.hasRoom,
     mediaState: ({ state }) => state.variantKind,
@@ -272,17 +293,106 @@
     const emit = (name, detail = {}) => host?.dispatchEvent?.(
       new CustomEvent(name, { bubbles: true, composed: true, detail })
     )
+    const dialogEl = refs('dialog')
+    const sheetEl = refs('sheet')
+    const descEl = refs('dialogDesc')
+    const closeBtn = refs('closeBtn')
+    const zoomResetBtn = refs('zoomResetBtn')
 
-    refs('closeBtn').addEventListener('click', () => emit('media-close'), { signal })
+    if (descEl && dialogEl) {
+      globalThis.__atollMediaViewerSeq = (globalThis.__atollMediaViewerSeq ?? 0) + 1
+      const descId = `media-viewer-desc-${globalThis.__atollMediaViewerSeq}`
+      descEl.id = descId
+      dialogEl.setAttribute('aria-describedby', descId)
+    }
+
+    closeBtn.addEventListener('click', () => emit('media-close'), { signal })
     refs('prevBtn').addEventListener('click', () => emit('media-prev'), { signal })
     refs('nextBtn').addEventListener('click', () => emit('media-next'), { signal })
     refs('zoomIn').addEventListener('click', () => emit('media-zoom-in'), { signal })
     refs('zoomOut').addEventListener('click', () => emit('media-zoom-out'), { signal })
+    zoomResetBtn.addEventListener('click', () => emit('media-zoom-reset'), { signal })
     refs('shareBtn').addEventListener('click', () => emit('media-share'), { signal })
     refs('downloadBtn').addEventListener('click', () => emit('media-download'), { signal })
     refs('openChatBtn').addEventListener('click', () => emit('media-open-chat'), { signal })
     refs('deleteBtn').addEventListener('click', () => emit('media-delete'), { signal })
     refs('emptyState').addEventListener('action', () => emit('empty-action'), { signal })
+
+    let viewerActive = false
+    let previousFocus = null
+    const focusableElements = () => [...dialogEl.querySelectorAll(
+      'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    )].filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0)
+
+    host.activateViewer = () => {
+      if (viewerActive) return
+      viewerActive = true
+      const active = globalThis.document?.activeElement
+      previousFocus = active instanceof HTMLElement ? active : null
+      let attempts = 0
+      const focusClose = () => {
+        if (!viewerActive || signal.aborted) return
+        const visible = !dialogEl.hidden && closeBtn.getClientRects().length > 0
+        if (!visible) {
+          if (attempts++ < 30) requestAnimationFrame(focusClose)
+          return
+        }
+        if (document.activeElement !== closeBtn) closeBtn.focus({ preventScroll: true })
+        if (document.activeElement !== closeBtn && attempts++ < 30) requestAnimationFrame(focusClose)
+      }
+      requestAnimationFrame(focusClose)
+    }
+    host.deactivateViewer = (restore = true) => {
+      if (!viewerActive) return
+      viewerActive = false
+      const prev = previousFocus
+      previousFocus = null
+      if (restore && prev instanceof HTMLElement && prev.isConnected) {
+        prev.focus({ preventScroll: true })
+      }
+    }
+    host.focusClose = () => closeBtn.focus({ preventScroll: true })
+    host.setDismissDrag = ({ y = 0, progress = 0, animate = false } = {}) => {
+      const clamped = Math.max(0, Math.min(1, progress))
+      sheetEl.style.transform = y ? `translate3d(0, ${y}px, 0)` : ''
+      if (clamped > 0 && clamped < 1) {
+        dialogEl.style.backgroundColor = `color-mix(in srgb, var(--color-call-bg) ${Math.round((1 - clamped) * 100)}%, transparent)`
+      } else {
+        dialogEl.style.removeProperty('background-color')
+      }
+      if (animate) dialogEl.removeAttribute('data-dismiss-dragging')
+      else dialogEl.setAttribute('data-dismiss-dragging', 'true')
+    }
+    host.clearDismissDrag = () => {
+      sheetEl.style.removeProperty('transform')
+      dialogEl.style.removeProperty('background-color')
+      dialogEl.removeAttribute('data-dismiss-dragging')
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if (!viewerActive || event.key !== 'Tab' || dialogEl.hidden) return
+      const active = document.activeElement
+      if (!dialogEl.contains(active)) return
+      const items = focusableElements()
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }, { signal })
+
+    signal.addEventListener('abort', () => {
+      if (!viewerActive) return
+      viewerActive = false
+      const prev = previousFocus
+      previousFocus = null
+      if (prev instanceof HTMLElement && prev.isConnected) prev.focus({ preventScroll: true })
+    }, { once: true })
 
     // The design gallery drives the media kind through the URL hash; the app
     // passes attributes instead and never sets a hash.

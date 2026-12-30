@@ -246,6 +246,7 @@
     hideCancel: { type: Boolean, default: false },
     confirmDisabled: { type: Boolean, default: false },
     hideTitle: { type: Boolean, default: false },
+    initialFocus: { type: String, default: '' },
     closeLabel: { type: String, default: 'Close' },
     backLabel: { type: String, default: 'Back' },
     subpageOpen: { type: Boolean, default: false },
@@ -430,7 +431,11 @@
           .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getAttribute('tabindex') !== '-1')
         : []
       /** @type {HTMLElement | null} */
-      const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? contentFocusables[0] ?? focusables()[0] ?? confirmBtn
+      const initial = state.initialFocus === 'cancel'
+        ? (cancelBtn ?? focusables()[0])
+        : (state.initialFocus === 'confirm'
+          ? confirmBtn
+          : ((state.hideConfirmInput ? null : refs('confirmInput')) ?? contentFocusables[0] ?? focusables()[0] ?? confirmBtn))
       initial?.focus?.({ preventScroll: true })
     }
     // Let parent attribute bindings settle first: a newly-created subpage
