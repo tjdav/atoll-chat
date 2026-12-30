@@ -3,7 +3,7 @@ use crate::capsule::{load_capsule, CapsuleBundle};
 use crate::config::RuntimeConfig;
 use crate::crypto::{open_command_payload, decrypt_from_user};
 use crate::interpreter::{
-    default_context, CommandInvocation, ExecError, Interpreter, RunOutcome,
+    default_context, CommandInvocation, ExecError, Host, Interpreter, RunOutcome,
 };
 use crate::keystore::{encode_seed, EncryptedKeystore, KeystoreError, StoredBot};
 use crate::keys::BotKeys;
@@ -45,6 +45,8 @@ pub struct StoredContinuation {
     pub node_id: String,
     pub room_id: String,
     pub vars: serde_json::Map<String, Value>,
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 pub struct RuntimeEngine {
@@ -166,6 +168,8 @@ impl RuntimeEngine {
                     event_cursor: 0,
                     dedupe_event_ids: Vec::new(),
                     continuation_json: None,
+                    state_seed: Some(encode_seed(&keys.command_seed)),
+                    key_bundle_version: 1,
                 })?;
                 let _ = self.api.ack_job(&runtime_token, &job.id).await;
                 Ok(())
@@ -206,6 +210,55 @@ impl RuntimeEngine {
                 Ok(())
             }
         }
+    }
+
+
+    /// Rotate the bot's identity/command/MLS keys while preserving its stable
+    /// state-encryption seed, and replace its bot API credential.
+    pub async fn rotate_bot_keys(&mut self, bot_id: &str) -> Result<u64, RuntimeError> {
+        let runtime_token = self
+            .keystore
+            .data()
+            .runtime_token
+            .clone()
+            .ok_or(RuntimeError::MissingConfig("runtime_token"))?;
+        let mut bot = self
+            .keystore
+            .data()
+            .bots
+            .get(bot_id)
+            .cloned()
+            .ok_or(RuntimeError::MissingConfig("bot"))?;
+        let old_keys = bot.keys()?;
+        let next_version = bot.key_bundle_version.max(1) + 1;
+        let new_keys = BotKeys::generate();
+        let pubkeys = new_keys.public_keys();
+        let challenge = format!("atoll-bot-key-rotate-v1\0{bot_id}\0{next_version}");
+        let proof = new_keys.sign(challenge.as_bytes());
+        let resp = self
+            .api
+            .rotate_bot_keys(
+                &runtime_token,
+                bot_id,
+                &json!({
+                    "bot_identity_pubkey": pubkeys.identity_pubkey,
+                    "bot_command_pubkey": pubkeys.command_pubkey,
+                    "bot_mls_identity_pubkey": pubkeys.mls_identity_pubkey,
+                    "proof": proof,
+                    "version": next_version
+                }),
+            )
+            .await?;
+        if bot.state_seed.is_none() {
+            bot.state_seed = Some(encode_seed(&old_keys.command_seed));
+        }
+        bot.identity_seed = encode_seed(&new_keys.identity_seed);
+        bot.command_seed = encode_seed(&new_keys.command_seed);
+        bot.mls_seed = encode_seed(&new_keys.mls_seed);
+        bot.bot_token = resp.bot_token;
+        bot.key_bundle_version = resp.version;
+        self.keystore.put_bot(bot)?;
+        Ok(resp.version)
     }
 
     pub async fn sync_once(&mut self) -> Result<(), RuntimeError> {
@@ -296,13 +349,14 @@ impl RuntimeEngine {
         Ok(count)
     }
 
-    async fn load_capsule_for_bot(
+    async fn load_capsule_for_bot_version(
         &mut self,
         bot: &StoredBot,
+        pinned_version: Option<&str>,
     ) -> Result<(CapsuleBundle, crate::ast::BotAst), RuntimeError> {
-        let version = bot
-            .active_version
-            .clone()
+        let version = pinned_version
+            .map(str::to_string)
+            .or_else(|| bot.active_version.clone())
             .ok_or(RuntimeError::MissingConfig("active_version"))?;
         let bundle_value = self
             .api
@@ -338,8 +392,38 @@ impl RuntimeEngine {
         bot: &mut StoredBot,
         envelope: &SignedEventEnvelope,
     ) -> Result<(), RuntimeError> {
-        let (bundle, ast) = self.load_capsule_for_bot(bot).await?;
+        let raw_event_type = envelope.event_type.as_str();
+        let raw_payload = &envelope.payload;
+        let mut pinned_version: Option<String> = None;
+        if matches!(
+            raw_event_type,
+            "bot.operator_response" | "operator.queue.expired" | "bot.ack_received" | "bot.ack_timeout"
+        ) {
+            if let Some(cont_raw) = bot.continuation_json.as_deref() {
+                if let Ok(cont) = serde_json::from_str::<StoredContinuation>(cont_raw) {
+                    let kind_matches = if matches!(
+                        raw_event_type,
+                        "bot.operator_response" | "operator.queue.expired"
+                    ) {
+                        cont.kind == "operator_queue"
+                    } else {
+                        cont.kind == "await_ack"
+                    };
+                    if kind_matches {
+                        pinned_version = cont.version.clone();
+                    }
+                }
+            }
+        }
+        let version = pinned_version
+            .clone()
+            .or_else(|| bot.active_version.clone())
+            .unwrap_or_default();
+        let (bundle, ast) = self
+            .load_capsule_for_bot_version(bot, Some(version.as_str()))
+            .await?;
         let keys = bot.keys()?;
+        let state_seed = bot.state_secret()?;
         let owner_user_id = self
             .api
             .bot_me(&bot.bot_token)
@@ -351,7 +435,6 @@ impl RuntimeEngine {
         let actor = serde_json::to_value(&envelope.context.actor).unwrap_or(Value::Null);
         let actor_user_id = envelope.context.actor.id.clone();
         let room_id = envelope.context.room_id.clone();
-        let version = bot.active_version.clone().unwrap_or_default();
         let bot_meta = json!({
             "id": bot.bot_id,
             "capsule_id": bot.capsule_id,
@@ -367,6 +450,7 @@ impl RuntimeEngine {
             capsule_id: bot.capsule_id.clone(),
             version: version.clone(),
             keys,
+            state_seed,
             owner_user_id,
             actor_user_id,
             room_id: room_id.clone(),
@@ -386,8 +470,8 @@ impl RuntimeEngine {
         ctx.session_id = envelope.context.session_id.clone();
         ctx.request_id = envelope.context.request_id.clone();
 
-        let event_type = envelope.event_type.as_str();
-        let payload = &envelope.payload;
+        let event_type = raw_event_type;
+        let payload = raw_payload;
         let mut roots: Vec<AstNode> = Vec::new();
 
         match event_type {
@@ -623,6 +707,41 @@ impl RuntimeEngine {
                     }
                 }
             }
+            "bot.grant_added" => {
+                let can_schedule = payload
+                    .get("scopes")
+                    .and_then(Value::as_array)
+                    .map(|scopes| scopes.iter().any(|s| s.as_str() == Some("manage_schedules")))
+                    .unwrap_or(false);
+                if can_schedule {
+                    for node in &ast.nodes {
+                        if node.kind == "schedule-task" {
+                            let _ = host.create_timer(node.config.clone()).await;
+                        }
+                    }
+                }
+            }
+            "bot.session_event" => {
+                let event_name = payload
+                    .get("event")
+                    .or_else(|| payload.get("type"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                for node in &ast.nodes {
+                    if node.kind != "session-event" {
+                        continue;
+                    }
+                    let applies = match node.config.get("events").and_then(Value::as_array) {
+                        Some(list) if !list.is_empty() => {
+                            list.iter().any(|v| v.as_str() == Some(event_name))
+                        }
+                        _ => true,
+                    };
+                    if applies {
+                        roots.push(node.clone());
+                    }
+                }
+            }
             _ => {}
         }
 
@@ -666,6 +785,7 @@ impl RuntimeEngine {
                 node_id: susp.node_id,
                 room_id,
                 vars: ctx.vars,
+                version: Some(version.clone()),
             };
             bot.continuation_json = Some(
                 serde_json::to_string(&cont).map_err(|e| RuntimeError::Execution(e.to_string()))?,
@@ -806,6 +926,7 @@ mod tests {
             node_id: "q".into(),
             room_id: "room_1".into(),
             vars: serde_json::Map::new(),
+            version: Some("1.0.0".into()),
         };
         let raw = serde_json::to_string(&cont).unwrap();
         let parsed: StoredContinuation = serde_json::from_str(&raw).unwrap();

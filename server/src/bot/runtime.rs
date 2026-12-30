@@ -343,6 +343,95 @@ pub async fn submit_bot_keys(
     })
 }
 
+
+pub async fn rotate_bot_keys(
+    state: &crate::AppState,
+    runtime_id: &str,
+    bot_id: &str,
+    req: SubmitBotKeysRequest,
+) -> Result<SubmitBotKeysResponse, ApiError> {
+    let assigned: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM runtime_assignments WHERE runtime_id = ? AND bot_id = ?",
+    )
+    .bind(runtime_id)
+    .bind(bot_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if assigned.is_none() {
+        return Err(ApiError::Forbidden("bot_not_assigned_to_runtime".to_string()));
+    }
+    let current_version: Option<i64> = sqlx::query_scalar(
+        "SELECT MAX(version) FROM bot_key_bundles WHERE bot_id = ?",
+    )
+    .bind(bot_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+    let expected_version = current_version.unwrap_or(0) + 1;
+    let version = req.version.unwrap_or(expected_version as u64) as i64;
+    if version != expected_version {
+        return Err(ApiError::ConflictWithDetails(
+            "key_bundle_version_conflict".to_string(),
+            json!({ "expectedVersion": expected_version, "currentVersion": current_version }),
+        ));
+    }
+    let challenge = format!("atoll-bot-key-rotate-v1\0{bot_id}\0{version}");
+    verify_proof(&req.bot_identity_pubkey, challenge.as_bytes(), &req.proof)?;
+    for key in [
+        &req.bot_identity_pubkey,
+        &req.bot_command_pubkey,
+        &req.bot_mls_identity_pubkey,
+    ] {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(key)
+            .map_err(|_| ApiError::BadRequest("invalid_key_encoding".to_string()))?;
+        if bytes.len() != 32 {
+            return Err(ApiError::BadRequest("invalid_key_length".to_string()));
+        }
+    }
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("UPDATE bot_key_bundles SET active = 0, rotated_at = CURRENT_TIMESTAMP WHERE bot_id = ? AND active = 1")
+        .bind(bot_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO bot_key_bundles
+            (id, bot_id, version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active)
+        VALUES (?, ?, ?, ?, ?, ?, 1)
+        "#,
+    )
+    .bind(new_id("bkey"))
+    .bind(bot_id)
+    .bind(version)
+    .bind(&req.bot_identity_pubkey)
+    .bind(&req.bot_command_pubkey)
+    .bind(&req.bot_mls_identity_pubkey)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE bot_identities SET status = 'active', key_bundle_version = ? WHERE id = ?",
+    )
+    .bind(version)
+    .bind(bot_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE bot_credentials SET revoked_at = CURRENT_TIMESTAMP WHERE bot_id = ? AND revoked_at IS NULL",
+    )
+    .bind(bot_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let bot_token = crate::bot::auth::create_bot_credential(&state.pool, bot_id, "key-rotation").await?;
+    Ok(SubmitBotKeysResponse {
+        bot_id: bot_id.to_string(),
+        version: version as u64,
+        status: "active".to_string(),
+        bot_token,
+    })
+}
+
 pub async fn decrypt_active_bot_bundle_public_keys(
     pool: &SqlitePool,
     bot_id: &str,

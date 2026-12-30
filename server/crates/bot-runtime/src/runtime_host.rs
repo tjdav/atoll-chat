@@ -1,6 +1,6 @@
 use crate::crypto::{
-    decrypt_settings_for_bot, decrypt_state_json, encrypt_for_operators,
-    encrypt_settings_for_bot, encrypt_state_json, encrypt_to_user,
+    decrypt_settings_for_bot, decrypt_state_json_with_seed, encrypt_for_operators,
+    encrypt_settings_for_bot, encrypt_state_json_with_seed, encrypt_to_user,
 };
 use crate::interpreter::{ExecError, Host};
 use crate::keys::BotKeys;
@@ -53,6 +53,7 @@ pub struct RuntimeHost {
     pub capsule_id: String,
     pub version: String,
     pub keys: BotKeys,
+    pub state_seed: [u8; 32],
     pub owner_user_id: String,
     pub actor_user_id: String,
     pub room_id: String,
@@ -132,7 +133,7 @@ impl Host for RuntimeHost {
                     .get("value_ciphertext")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ExecError::Host("state record missing ciphertext".into()))?;
-                crate::crypto::decrypt_state_json(&self.keys, &self.bot_id, ct)
+                decrypt_state_json_with_seed(&self.state_seed, &self.bot_id, ct)
                     .map_err(|e| ExecError::Host(e.to_string()))
             }
             Err(ApiError::Server { status: 404, .. }) => Ok(Value::Null),
@@ -149,7 +150,7 @@ impl Host for RuntimeHost {
         if_version: Option<i64>,
         ttl_seconds: Option<i64>,
     ) -> Result<Value, ExecError> {
-        let ct = encrypt_state_json(&self.keys, &self.bot_id, &value)
+        let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &value)
             .map_err(|e| ExecError::Host(e.to_string()))?;
         self.api
             .state_put(&self.bot_token, scope, namespace, key, &ct, if_version, ttl_seconds)
@@ -190,7 +191,7 @@ impl Host for RuntimeHost {
                     .get("value_ciphertext")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let value = decrypt_state_json(&self.keys, &self.bot_id, ct)
+                let value = decrypt_state_json_with_seed(&self.state_seed, &self.bot_id, ct)
                     .unwrap_or(Value::Null);
                 out.push(json!({
                     "key": key,
@@ -208,7 +209,7 @@ impl Host for RuntimeHost {
             if let Some(obj) = op.as_object_mut() {
                 if obj.get("op").and_then(Value::as_str) == Some("put") {
                     if let Some(value) = obj.get("value").cloned() {
-                        let ct = encrypt_state_json(&self.keys, &self.bot_id, &value)
+                        let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &value)
                             .map_err(|e| ExecError::Host(e.to_string()))?;
                         obj.insert("value_ciphertext".to_string(), json!(ct));
                     }
@@ -587,7 +588,7 @@ impl Host for RuntimeHost {
     }
 
     async fn ledger_append(&self, stream_id: &str, entry: Value) -> Result<Value, ExecError> {
-        let ct = encrypt_state_json(&self.keys, &self.bot_id, &entry)
+        let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &entry)
             .map_err(|e| ExecError::Host(e.to_string()))?;
         self.api
             .append_ledger(&self.bot_token, stream_id, &ct, None)
@@ -741,7 +742,7 @@ impl Host for RuntimeHost {
         if existing.is_ok() {
             return Ok(false);
         }
-        let ct = encrypt_state_json(&self.keys, &self.bot_id, &json!({"locked": true}))
+        let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &json!({"locked": true}))
             .map_err(|e| ExecError::Host(e.to_string()))?;
         match self
             .api
@@ -763,7 +764,7 @@ impl Host for RuntimeHost {
     }
 
     async fn dedup(&self, key: &str, ttl_seconds: i64) -> Result<bool, ExecError> {
-        let ct = encrypt_state_json(&self.keys, &self.bot_id, &json!({"seen": true}))
+        let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &json!({"seen": true}))
             .map_err(|e| ExecError::Host(e.to_string()))?;
         match self
             .api

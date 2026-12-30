@@ -233,3 +233,28 @@ async fn run_control_socket(state: AppState, runtime_id: String, mut socket: Web
         }
     }
 }
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/runtime/bots/{bot_id}/keys/rotate",
+    tag = "Bot Runtime",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    request_body = SubmitBotKeysRequest,
+    responses(
+        (status = 200, description = "Rotated keys accepted", body = SubmitBotKeysResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden or invalid proof", body = ErrorResponse),
+        (status = 409, description = "Version conflict", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn rotate_keys(
+    State(state): State<AppState>,
+    auth: RuntimeAuth,
+    Path(bot_id): Path<String>,
+    Json(req): Json<SubmitBotKeysRequest>,
+) -> Result<Json<SubmitBotKeysResponse>, ApiError> {
+    Ok(Json(
+        runtime::rotate_bot_keys(&state, &auth.runtime_id, &bot_id, req).await?,
+    ))
+}

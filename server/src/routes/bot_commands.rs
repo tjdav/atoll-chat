@@ -284,3 +284,28 @@ pub async fn bot_me(
 ) -> Result<Json<BotMeView>, ApiError> {
     Ok(Json(commands::bot_me(&state, &auth.bot_id).await?))
 }
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/bots/me/tokens/rotate",
+    tag = "Bot API",
+    responses(
+        (status = 200, description = "Rotated bot credential (returned once)"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn rotate_bot_token(
+    State(state): State<AppState>,
+    auth: BotAuth,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let token = crate::bot::auth::create_bot_credential(&state.pool, &auth.bot_id, "rotated")
+        .await?;
+    sqlx::query(
+        "UPDATE bot_credentials SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL",
+    )
+    .bind(&auth.credential_id)
+    .execute(&state.pool)
+    .await?;
+    Ok(Json(serde_json::json!({ "bot_token": token })))
+}

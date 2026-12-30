@@ -23,6 +23,12 @@ pub struct StoredBot {
     pub event_cursor: i64,
     pub dedupe_event_ids: Vec<String>,
     pub continuation_json: Option<String>,
+    /// Stable per-bot state encryption seed; preserved across key rotations so
+    /// existing server-stored state remains decryptable.
+    #[serde(default)]
+    pub state_seed: Option<String>,
+    #[serde(default)]
+    pub key_bundle_version: u64,
 }
 
 impl StoredBot {
@@ -32,6 +38,13 @@ impl StoredBot {
             command_seed: decode_seed(&self.command_seed)?,
             mls_seed: decode_seed(&self.mls_seed)?,
         })
+    }
+
+    pub fn state_secret(&self) -> Result<[u8; 32], KeystoreError> {
+        match &self.state_seed {
+            Some(seed) => decode_seed(seed),
+            None => decode_seed(&self.command_seed),
+        }
     }
 }
 

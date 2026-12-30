@@ -289,6 +289,23 @@ async fn runtime_provisions_verifies_decrypts_executes_and_returns_encrypted_res
     .unwrap();
     assert!(!stored_result.windows(13).any(|w| w == b"It is certain."));
 
+    // Runtime key rotation preserves state seed and swaps active keys/token.
+    let old_token = engine.keystore.data().bots.get(&bot_id).unwrap().bot_token.clone();
+    let old_state_seed = engine.keystore.data().bots.get(&bot_id).unwrap().state_secret().unwrap();
+    let new_version = engine.rotate_bot_keys(&bot_id).await.unwrap();
+    assert_eq!(new_version, 2);
+    let updated_bot = engine.keystore.data().bots.get(&bot_id).unwrap().clone();
+    assert_ne!(updated_bot.bot_token, old_token);
+    assert_eq!(updated_bot.state_secret().unwrap(), old_state_seed);
+    assert_eq!(updated_bot.key_bundle_version, 2);
+    let rotated_pub = updated_bot.keys().unwrap().public_keys();
+    let (status, kt) = request_json(&app, Method::GET, &format!("/api/v1/kt/bot/{bot_id}"), Some(&owner_token), None).await;
+    assert_eq!(status, StatusCode::OK, "{kt}");
+    let active = kt["keys"].as_array().unwrap().iter().find(|k| k["active"] == true).unwrap();
+    assert_eq!(active["bot_command_pubkey"], rotated_pub.command_pubkey);
+    let me = engine.api.bot_me(&updated_bot.bot_token).await.unwrap();
+    assert_eq!(me["bot_id"], bot_id);
+
     // Enroll response stored signing key id; runtime used runtime token from keystore.
     assert!(engine.keystore.data().server_signing_key.is_some());
     assert_eq!(engine.keystore.data().runtime_token.as_deref(), Some(runtime_token.as_str()));
