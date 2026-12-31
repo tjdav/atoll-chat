@@ -1308,7 +1308,6 @@ export default Object.freeze({
   'bots.settings': 'Settings',
   'bots.deleteCapsule': "Delete bot",
   'bots.messages': 'Messages',
-  'bots.messageCount': 'Messages',
   'bots.unread': 'Unread',
   'bots.noMessages': 'No messages',
 
