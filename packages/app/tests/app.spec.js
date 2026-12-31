@@ -8109,6 +8109,38 @@ test('unified nested menus use full-row routes, swipe back, and dirty guards @se
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
+  // The root menu is grouped from everyday chat preferences through people,
+  // room management, and danger; it must never overflow horizontally.
+  const visibleRows = await dialog.locator('.room-settings__menu .c-list-btn:visible').evaluateAll((buttons) =>
+    buttons.map((button) => button.textContent.replace(/\s+/g, ' ').trim().replace(/ ›$/, ''))
+  )
+  for (const [before, after] of [
+    ['Customize chat', 'Notifications'],
+    ['Notifications', 'Privacy'],
+    ['Privacy', 'Media & storage'],
+    ['Media & storage', 'Members'],
+    ['Members', 'Invite links'],
+    ['Invite links', 'Nicknames'],
+    ['Nicknames', 'Retention & limits'],
+    ['Retention & limits', 'Moderation'],
+    ['Moderation', 'Danger zone']
+  ]) {
+    expect(visibleRows.indexOf(before)).toBeGreaterThanOrEqual(0)
+    expect(visibleRows.indexOf(before)).toBeLessThan(visibleRows.indexOf(after))
+  }
+  await expect(dialog.locator('.room-settings__menu-group:visible')).toHaveText(['Chat', 'People', 'Room management'])
+  const overflow = await page.locator('chat-room-settings-modal .ui-modal__content').first().evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    overflowX: getComputedStyle(el).overflowX
+  }))
+  expect(['hidden', 'clip']).toContain(overflow.overflowX)
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
+  const menuOverflow = await dialog.locator('.room-settings__menu').evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth
+  }))
+  expect(menuOverflow.scrollWidth).toBeLessThanOrEqual(menuOverflow.clientWidth + 1)
   const notificationsRow = dialog.locator('[data-room-page="notifications"]')
   expect(await notificationsRow.evaluate((el) => el.tagName)).toBe('BUTTON')
   await expect(notificationsRow.locator('button')).toHaveCount(0)
@@ -9385,7 +9417,8 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await reopenedNicknames.getByRole('button', { name: 'Back' }).click()
   await expect(reopenedNicknames).toHaveCount(0)
 
-  // Ownership transfer slides in as a subpage, not a nested modal.
+  // Ownership transfer lives in Danger zone and slides in as a subpage.
+  await openRoomPage(page, 'danger')
   await page.locator('[data-action="open-room-transfer"]').click()
   const transferSubpage = page.getByRole('region', { name: 'Transfer ownership' })
   await expect(transferSubpage).toBeVisible()

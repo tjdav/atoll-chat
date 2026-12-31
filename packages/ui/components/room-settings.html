@@ -141,11 +141,16 @@
       new CustomEvent(name, { bubbles: true, composed: true, detail })
     )
 
-    refs('actionList').addEventListener('click', (event) => {
-      const button = event.target.closest?.('[data-action]')
-      if (!button) return
-      emit('room-settings-action', { action: button.dataset.action })
-    }, { signal })
+    const actionList = refs('actionList')
+    if (state.hideActions || host?.hasAttribute('hide-actions')) {
+      actionList.remove()
+    } else {
+      actionList.addEventListener('click', (event) => {
+        const button = event.target.closest?.('[data-action]')
+        if (!button) return
+        emit('room-settings-action', { action: button.dataset.action })
+      }, { signal })
+    }
     refs('modal').addEventListener('modal-confirm', () => emit('room-settings-done'), { signal })
 
     // Gallery variants: the demo page drives the fallback content through

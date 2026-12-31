@@ -15,16 +15,15 @@
     invite-label="{{ inviteLinks }}"
     nicknames-label="{{ nicknames }}"
     transfer-label="{{ transferOwnership }}"
+    hide-actions="{{ hideBuiltInActionsAttr }}"
   >
     <div slot="subpage" class="room-subpage-layer" ref="subpageLayer"></div>
     <img slot="avatar" class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
 
     <div class="c-stack c-stack--xs room-settings__menu" ref="roomMenu">
+      <p class="room-settings__menu-group" role="presentation">{{ chatGroupLabel }}</p>
       <button type="button" class="c-list-btn" data-room-page="customize">
         <ui-list-item density="compact" interactive="true" label="{{ customizeChat }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
-      </button>
-      <button type="button" class="c-list-btn" data-room-page="direct" hidden="{{ hideNotDirect }}">
-        <ui-list-item density="compact" interactive="true" label="{{ thisConversation }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
       </button>
       <button type="button" class="c-list-btn" data-room-page="notifications">
         <ui-list-item density="compact" interactive="true" label="{{ notificationsLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
@@ -35,6 +34,22 @@
       <button type="button" class="c-list-btn" data-room-page="media">
         <ui-list-item density="compact" interactive="true" label="{{ mediaStorage }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
       </button>
+
+      <p class="room-settings__menu-group" role="presentation">{{ peopleGroupLabel }}</p>
+      <button type="button" class="c-list-btn" data-action="open-room-members" hidden="{{ hideDirectMembers }}">
+        <ui-list-item density="compact" interactive="true" label="{{ members }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-action="open-room-invite" hidden="{{ hideDirectMembers }}">
+        <ui-list-item density="compact" interactive="true" label="{{ inviteLinks }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="direct" hidden="{{ hideNotDirect }}">
+        <ui-list-item density="compact" interactive="true" label="{{ thisConversation }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-action="open-room-nicknames">
+        <ui-list-item density="compact" interactive="true" label="{{ nicknames }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+
+      <p class="room-settings__menu-group" role="presentation" hidden="{{ hideManagementGroup }}">{{ managementGroupLabel }}</p>
       <button type="button" class="c-list-btn" data-room-page="retention" hidden="{{ hideRetention }}">
         <ui-list-item density="compact" interactive="true" label="{{ retentionLimits }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
       </button>
@@ -44,6 +59,8 @@
       <button type="button" class="c-list-btn" data-action="open-room-bots" hidden="{{ hideRoomBots }}">
         <ui-list-item density="compact" interactive="true" label="{{ roomBotsLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
       </button>
+
+      <div class="room-settings__menu-divider" role="separator"></div>
       <button type="button" class="c-list-btn settings-row--danger" data-room-page="danger">
         <ui-list-item density="compact" interactive="true" label="{{ dangerZoneLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
       </button>
@@ -276,6 +293,10 @@
     </div>
 
     <div class="room-page-source" data-room-page-source="danger" hidden>
+      <div class="c-setting-row" hidden="{{ hideTransfer }}">
+        <span class="c-setting-row__label">{{ transferOwnership }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="open-room-transfer">{{ transferOwnership }}</button>
+      </div>
       <div class="room-settings__danger">
         <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
       </div>
@@ -324,9 +345,13 @@
   .room-theme-preview__composer { position: absolute; bottom: 0; left: 0; right: 0; height: 18px; background: var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 72%, var(--color-surface-1))); border-top: 1px solid var(--color-divider); }
   .room-theme-option__label { padding: 0 2px 2px; }
   .room-page-source { display: none !important; }
-  .room-settings__menu .c-list-btn { width: 100%; }
+  .room-settings__menu { min-width: 0; max-width: 100%; }
+  .room-settings__menu-group { margin: var(--space-3) 0 0; padding: 0 var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
+  .room-settings__menu-group:first-child { margin-top: 0; }
+  .room-settings__menu-divider { height: 1px; margin: var(--space-3) 0 var(--space-1); background: var(--color-divider); }
+  .room-settings__menu .c-list-btn { width: 100%; max-width: 100%; min-width: 0; }
   .room-settings__menu .settings-row--danger { color: var(--color-danger-text); }
-  .room-page-content { display: flex; flex-direction: column; gap: var(--space-3); }
+  .room-page-content { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; max-width: 100%; }
   [hidden] { display: none !important; }
 </style>
 
@@ -456,6 +481,12 @@
     hideDirect: ({ state }) => !state.isDirect,
     hideDirectMembers: ({ state }) => state.isDirect,
     hideNotDirect: ({ state }) => !state.isDirect,
+    hideBuiltInActionsAttr: () => 'true',
+    hideManagementGroup: ({ state }) =>
+      !state.canChangeRetention && !state.canModerate && !(state.canManageBots && state.botsEnabled),
+    chatGroupLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.group.chat'),
+    peopleGroupLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.group.people'),
+    managementGroupLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.group.management'),
     customizeChat: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.customizeChat'),
     notificationsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.notifications'),
     privacyLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.privacy'),
