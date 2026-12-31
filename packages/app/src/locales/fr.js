@@ -1565,7 +1565,6 @@ export default Object.freeze({
   'bots.assetBound': 'Liée à {assetId} · {mimeType} · {size} octets',
   'bots.assetRequired': 'Requise',
   'bots.assetSessionScope': 'Session',
-  'bots.assetSessionUnavailable': 'Les images de session ne sont pas encore disponibles.',
   'bots.assetSessionSelect': 'Sélectionnez une session',
   'bots.capsuleSessionJoinRequired': 'Rejoignez la session pour charger l’état de cette surface.',
   'bots.assetRoomScope': 'Salon',

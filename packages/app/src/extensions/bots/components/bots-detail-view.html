@@ -44,7 +44,7 @@
     hideError: ({ state }) => !state.failed
   }
 
-  export async function client({ state, refs, router, bot, chat, i18n, signal }) {
+  export async function client({ state, refs, router, bot, chat, session, i18n, signal }) {
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
@@ -52,6 +52,7 @@
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
     const {
       assetSlotAccept,
+      buildSessionScopeOptions,
       defaultMimeTypeForSlot,
       findAssetBinding,
       normalizeAssetBindings,
@@ -281,14 +282,32 @@
             if (stale()) return
             const bindings = normalizeAssetBindings(bindingsRaw)
             const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
+            const sessionsByRoom = {}
+            if (assetSlots.some((slot) => slot.scope === 'session')) {
+              await Promise.all(rooms.map(async (room) => {
+                try {
+                  const rows = await session.list(room.id)
+                  sessionsByRoom[room.id] = Array.isArray(rows) ? rows : []
+                } catch {
+                  sessionsByRoom[room.id] = []
+                }
+              }))
+              if (stale()) return
+            }
+            const findSessionRoomId = (sessionId) => {
+              for (const [roomId, sessions] of Object.entries(sessionsByRoom)) {
+                if ((Array.isArray(sessions) ? sessions : []).some((entry) =>
+                  String(entry?.id ?? entry?.sessionId ?? '') === String(sessionId)
+                )) return roomId
+              }
+              return ''
+            }
             const assetList = document.createElement('div')
             assetList.className = 'bots-detail__prefs'
             for (const slot of assetSlots) {
               const assetCard = document.createElement('div')
               assetCard.className = 'bots-detail__asset'
               assetCard.dataset.slotId = slot.id
-              const sessionUnavailable = slot.scope === 'session'
-              if (sessionUnavailable) assetCard.dataset.unavailable = 'true'
               const title = document.createElement('p')
               title.className = 'bots-detail__asset-title'
               title.textContent = slot.label || slot.id
@@ -322,15 +341,6 @@
               renderBinding()
               assetCard.appendChild(bindingText)
 
-              if (sessionUnavailable) {
-                const note = document.createElement('p')
-                note.className = 'bots-detail__summary'
-                note.textContent = i18n.t('bots.assetSessionUnavailable')
-                assetCard.appendChild(note)
-                assetList.appendChild(assetCard)
-                continue
-              }
-
               let scopeControl = null
               if (slot.scope === 'room') {
                 if (rooms.length > 0) {
@@ -353,6 +363,35 @@
                   scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
                   scopeControl.setAttribute('aria-label', i18n.t('bots.assetRoomScope'))
                   scopeControl.value = currentBinding?.scopeKey ?? ''
+                }
+              } else if (slot.scope === 'session') {
+                const options = buildSessionScopeOptions({
+                  rooms,
+                  sessionsByRoom,
+                  currentScopeKey: currentBinding?.scopeKey ?? ''
+                })
+                scopeControl = document.createElement('select')
+                scopeControl.className = 'c-input'
+                scopeControl.setAttribute('aria-label', i18n.t('bots.assetSessionScope'))
+                if (options.length === 0) {
+                  const placeholder = document.createElement('option')
+                  placeholder.value = ''
+                  placeholder.textContent = i18n.t('bots.assetSessionSelect')
+                  scopeControl.appendChild(placeholder)
+                  scopeControl.disabled = true
+                } else {
+                  for (const entry of options) {
+                    const option = document.createElement('option')
+                    option.value = entry.value
+                    option.textContent = entry.label
+                    if (entry.roomId) option.dataset.roomId = entry.roomId
+                    scopeControl.appendChild(option)
+                  }
+                  if (currentBinding?.scopeKey && options.some((entry) => entry.value === currentBinding.scopeKey)) {
+                    scopeControl.value = currentBinding.scopeKey
+                  } else {
+                    scopeControl.value = options[0].value
+                  }
                 }
               }
               if (scopeControl) assetCard.appendChild(scopeControl)
@@ -399,11 +438,19 @@
                 if (scopeControl) scopeControl.disabled = true
                 setAssetStatus(i18n.t('bots.assetUploading'))
                 try {
+                  let scopeRoomId = ''
+                  if (slot.scope === 'room') {
+                    scopeRoomId = scopeKey
+                  } else if (slot.scope === 'session') {
+                    const selected = scopeControl?.selectedOptions?.[0]
+                    scopeRoomId = String(selected?.dataset?.roomId ?? '').trim() || findSessionRoomId(scopeKey)
+                  }
                   const bytes = new Uint8Array(await file.arrayBuffer())
                   const uploaded = await bot.uploadCapsuleAssetForSlot({
                     capsuleId: capsule.id,
                     scopeKind: slot.scope,
                     scopeKey,
+                    scopeRoomId,
                     fileBytes: bytes,
                     mimeType: defaultMimeTypeForSlot(slot, file.type)
                   })

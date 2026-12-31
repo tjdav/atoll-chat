@@ -51,22 +51,56 @@ async fn capsule_owner(pool: &SqlitePool, capsule_id: &str) -> Result<String, Ap
     owner.ok_or_else(|| ApiError::NotFound("capsule_not_found".to_string()))
 }
 
+/// Resolves the room that owns a room- or session-scoped asset. Session
+/// scope keys are session IDs; their room is looked up from `room_sessions`.
+async fn scope_room_id(
+    pool: &SqlitePool,
+    scope_kind: &str,
+    scope_key: &str,
+) -> Result<Option<String>, ApiError> {
+    match scope_kind {
+        "room" if !scope_key.is_empty() => Ok(Some(scope_key.to_string())),
+        "session" => {
+            let room_id: Option<String> = sqlx::query_scalar(
+                "SELECT room_id FROM room_sessions WHERE id = ?",
+            )
+            .bind(scope_key)
+            .fetch_optional(pool)
+            .await?;
+            room_id
+                .map(Some)
+                .ok_or_else(|| ApiError::NotFound("session_not_found".to_string()))
+        }
+        _ => Ok(None),
+    }
+}
+
 async fn authorized_uploader(
     pool: &SqlitePool,
     capsule_id: &str,
     user_id: &str,
     scope_kind: &str,
     scope_key: &str,
+    scope_room: Option<&str>,
 ) -> Result<(), ApiError> {
     let owner = capsule_owner(pool, capsule_id).await?;
     if owner == user_id {
         return Ok(());
     }
-    if scope_kind == "room" && !scope_key.is_empty() {
-        require_room_role(pool, scope_key, user_id, &["owner", "admin"]).await?;
-        return Ok(());
+    match scope_kind {
+        "room" if !scope_key.is_empty() => {
+            require_room_role(pool, scope_room.unwrap_or(scope_key), user_id, &["owner", "admin"])
+                .await?;
+            Ok(())
+        }
+        "session" => {
+            let room_id = scope_room
+                .ok_or_else(|| ApiError::Forbidden("not_asset_authorized".to_string()))?;
+            require_room_role(pool, room_id, user_id, &["owner", "admin"]).await?;
+            Ok(())
+        }
+        _ => Err(ApiError::Forbidden("not_asset_authorized".to_string())),
     }
-    Err(ApiError::Forbidden("not_asset_authorized".to_string()))
 }
 
 pub async fn upload_asset(
@@ -82,7 +116,23 @@ pub async fn upload_asset(
     if req.scope_kind != "user" && scope_key.is_empty() {
         return Err(ApiError::BadRequest("missing_scope_key".to_string()));
     }
-    authorized_uploader(&state.pool, capsule_id, user_id, &req.scope_kind, &scope_key).await?;
+    let scope_room = scope_room_id(&state.pool, &req.scope_kind, &scope_key).await?;
+    authorized_uploader(
+        &state.pool,
+        capsule_id,
+        user_id,
+        &req.scope_kind,
+        &scope_key,
+        scope_room.as_deref(),
+    )
+    .await?;
+    if let Some(room_id) = scope_room.as_deref() {
+        for wrap in &req.key_wraps {
+            if wrap.recipient_kind == "room-epoch" && wrap.recipient_id != room_id {
+                return Err(ApiError::BadRequest("asset_wrap_scope_mismatch".to_string()));
+            }
+        }
+    }
     if req.mime_type.is_empty() || req.mime_type.len() > 255 {
         return Err(ApiError::BadRequest("invalid_mime_type".to_string()));
     }
@@ -188,16 +238,30 @@ pub async fn get_asset_for_user(
 ) -> Result<AssetView, ApiError> {
     let owner = capsule_owner(&state.pool, capsule_id).await?;
     let asset = load_asset_view(&state.pool, capsule_id, asset_id, false).await?;
+    let room_id = match asset.scope_kind.as_str() {
+        "room" => Some(asset.scope_key.clone()),
+        "session" => {
+            let room: Option<String> = sqlx::query_scalar(
+                "SELECT room_id FROM room_sessions WHERE id = ?",
+            )
+            .bind(&asset.scope_key)
+            .fetch_optional(&state.pool)
+            .await?;
+            room
+        }
+        _ => None,
+    };
     let authorized = if owner == user_id {
         true
     } else if asset.scope_kind == "user" {
         asset.scope_key == user_id || asset.scope_key.is_empty()
-    } else {
-        // Room/session scope: grant active in room and user is room member.
+    } else if let Some(room_id) = room_id {
+        // Room scope: grant active in room and user is room member.
+        // Session scope additionally requires active participation in that session.
         let member: Option<i64> = sqlx::query_scalar(
             "SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?",
         )
-        .bind(&asset.scope_key)
+        .bind(&room_id)
         .bind(user_id)
         .fetch_optional(&state.pool)
         .await?;
@@ -208,13 +272,24 @@ pub async fn get_asset_for_user(
                 "SELECT 1 FROM room_bot_grants g JOIN bot_identities b ON b.id = g.bot_id WHERE g.capsule_id = ? AND g.room_id = ? AND g.status = 'active'",
             )
             .bind(capsule_id)
-            .bind(&asset.scope_key)
+            .bind(&room_id)
             .fetch_optional(&state.pool)
             .await?;
-            grant.is_some()
+            if grant.is_none() {
+                false
+            } else if asset.scope_kind == "session" {
+                state.occupancy.is_participant(&asset.scope_key, user_id).await
+            } else {
+                true
+            }
         }
+    } else {
+        false
     };
     if !authorized {
+        if asset.scope_kind == "session" {
+            return Err(ApiError::Forbidden("not_a_session_participant".to_string()));
+        }
         return Err(ApiError::Forbidden("asset_not_accessible".to_string()));
     }
     load_asset_view(&state.pool, capsule_id, asset_id, true).await
@@ -259,7 +334,16 @@ pub async fn bind_asset_slot(
         return Err(ApiError::BadRequest("asset_slot_scope_mismatch".to_string()));
     }
     let scope_key = req.scope_key.unwrap_or_default();
-    authorized_uploader(&state.pool, capsule_id, user_id, &scope_kind, &scope_key).await?;
+    let scope_room = scope_room_id(&state.pool, &scope_kind, &scope_key).await?;
+    authorized_uploader(
+        &state.pool,
+        capsule_id,
+        user_id,
+        &scope_kind,
+        &scope_key,
+        scope_room.as_deref(),
+    )
+    .await?;
     let asset_row = sqlx::query(
         "SELECT scope_kind, scope_key, mime_type, size_bytes FROM bot_assets WHERE id = ? AND capsule_id = ?",
     )
@@ -380,6 +464,28 @@ pub async fn add_asset_key_wrap(
     }
     if req.recipient_id.is_empty() || req.wrapped_key.is_empty() {
         return Err(ApiError::BadRequest("invalid_key_wrap".to_string()));
+    }
+    if req.recipient_kind == "room-epoch" {
+        match asset.scope_kind.as_str() {
+            "room" if req.recipient_id != asset.scope_key => {
+                return Err(ApiError::BadRequest("asset_wrap_scope_mismatch".to_string()));
+            }
+            "session" => {
+                let room_id: Option<String> = sqlx::query_scalar(
+                    "SELECT room_id FROM room_sessions WHERE id = ?",
+                )
+                .bind(&asset.scope_key)
+                .fetch_optional(&state.pool)
+                .await?;
+                if room_id.as_deref() != Some(req.recipient_id.as_str()) {
+                    return Err(ApiError::BadRequest("asset_wrap_scope_mismatch".to_string()));
+                }
+            }
+            "user" => {
+                return Err(ApiError::BadRequest("asset_wrap_scope_mismatch".to_string()));
+            }
+            _ => {}
+        }
     }
     let owner = capsule_owner(&state.pool, capsule_id).await?;
     let authorized = if owner == user_id {
