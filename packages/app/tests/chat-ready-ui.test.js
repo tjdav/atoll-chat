@@ -11,6 +11,8 @@ test('ui-spinner keeps animating under reduced motion instead of freezing', () =
   assert.match(source, /prefers-reduced-motion: reduce[\s\S]*animation-duration: 1\.6s !important/)
   assert.match(source, /prefers-reduced-motion: reduce[\s\S]*animation-iteration-count: infinite !important/)
   assert.doesNotMatch(source, /prefers-reduced-motion: reduce[\s\S]*animation:\s*none/)
+  const base = read('../ui/styles/base.css')
+  assert.match(base, /@keyframes ui-spinner-rotate \{[\s\S]*rotate\(360deg\)/)
 })
 
 test('chat detail room-ready banner uses the shared ui-spinner in pending state only', () => {

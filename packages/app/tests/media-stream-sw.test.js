@@ -118,19 +118,23 @@ test('a tail range fetches only the header and tail chunks needed for seeking', 
   assert.ok(calls[1].range.endsWith(String(chunkStart + 16384 + 16 - 1)))
 })
 
-test('streaming a bare GET pulls decrypted chunks lazily in bounded batches', async () => {
-  const { plaintext, calls, manager } = await createHarness({ size: 400_000 })
+test('streaming a bare GET pulls decrypted chunks lazily in large batches', async () => {
+  const { plaintext, calls, manager } = await createHarness({ size: 3_000_000 })
   const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_12345678'), 'client-1')
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('content-length'), String(plaintext.byteLength))
   const reader = response.body.getReader()
   const first = await reader.read()
   assert.equal(first.done, false)
-  // Sixteen C2SP chunks (256 KiB) per pull, not the whole encrypted attachment.
-  assert.equal(first.value.byteLength, 16 * 16384)
-  assert.deepEqual([...first.value], [...plaintext.slice(0, 16 * 16384)])
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].range, `bytes=0-${56 + 16 * 16400 - 1}`)
+  // The first response uses a small 512 KiB startup batch, not the whole file.
+  assert.equal(first.value.byteLength, 32 * 16384)
+  assert.deepEqual([...first.value], [...plaintext.slice(0, 32 * 16384)])
+  // Follow-up 2 MiB batches are prefetched concurrently in the background.
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  assert.equal(calls.length, 3)
+  assert.equal(calls[0].range, `bytes=0-${56 + 32 * 16400 - 1}`)
+  assert.equal(calls[1].range, `bytes=${56 + 32 * 16400}-${56 + 160 * 16400 - 1}`)
+  assert.equal(calls[2].range, `bytes=${56 + 160 * 16400}-${56 + 184 * 16400 - 1}`)
   await reader.cancel()
 })
 
