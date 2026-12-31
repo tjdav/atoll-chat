@@ -18,6 +18,7 @@ test('CDN headers harden the web deployment', () => {
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/)
   assert.match(headers, /\/secure-storage-swi\.js\n {2}Cache-Control: no-cache/)
   assert.match(headers, /\/notification-preview-sw\.js\n {2}Cache-Control: no-cache/)
+  assert.match(headers, /\/media-stream-sw\.js\n {2}Cache-Control: no-cache/)
 })
 
 test('CDN redirects keep the SPA fallback and route /licenses', () => {

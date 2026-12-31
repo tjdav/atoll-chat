@@ -1,0 +1,247 @@
+/**
+ * Browser-side client for encrypted video range streaming through the app
+ * service worker. Falls back to the regular blob-decrypt path whenever a
+ * service worker controller is unavailable or rejects the stream.
+ */
+
+const SW_URL = '/sw.js'
+const OPEN_TIMEOUT_MS = 2500
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export function isVideoStreamSupported() {
+  return typeof globalThis.navigator?.serviceWorker !== 'undefined' &&
+    typeof globalThis.MessageChannel === 'function' &&
+    typeof globalThis.Response === 'function'
+}
+
+const randomStreamId = () => {
+  const cryptoApi = globalThis.crypto
+  if (typeof cryptoApi?.randomUUID === 'function') {
+    return cryptoApi.randomUUID().replace(/-/g, '')
+  }
+  const bytes = new Uint8Array(16)
+  if (typeof cryptoApi?.getRandomValues === 'function') cryptoApi.getRandomValues(bytes)
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+const waitForController = (container, timeoutMs) => new Promise((resolve) => {
+  if (container.controller) {
+    resolve(container.controller)
+    return
+  }
+  let settled = false
+  const finish = () => {
+    if (settled) return
+    settled = true
+    container.removeEventListener('controllerchange', onChange)
+    clearTimeout(timer)
+    resolve(container.controller ?? null)
+  }
+  const onChange = () => {
+    if (container.controller) finish()
+  }
+  const timer = setTimeout(finish, timeoutMs)
+  container.addEventListener('controllerchange', onChange)
+})
+
+const controllerHasStreamSupport = (controller, timeoutMs = 600) => new Promise((resolve) => {
+  if (!controller) {
+    resolve(false)
+    return
+  }
+  const channel = new MessageChannel()
+  let settled = false
+  const finish = (value) => {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    channel.port1.onmessage = null
+    try { channel.port1.close() } catch {}
+    resolve(value)
+  }
+  const timer = setTimeout(() => finish(false), timeoutMs)
+  channel.port1.onmessage = (event) => {
+    if (event.data?.type === 'ATOLL_MEDIA_STREAM_PONG') finish(true)
+  }
+  try {
+    controller.postMessage({ type: 'ATOLL_MEDIA_STREAM_PING' }, [channel.port2])
+  } catch {
+    finish(false)
+  }
+})
+
+let controllerPromise = null
+
+const setupController = async () => {
+  if (!isVideoStreamSupported()) return null
+  const container = globalThis.navigator.serviceWorker
+  let registration = null
+  try {
+    registration = await container.register(SW_URL, { type: 'module' })
+  } catch {
+    return null
+  }
+  let controller = container.controller
+  if (!controller) {
+    const ready = await Promise.race([
+      Promise.resolve(container.ready).catch(() => registration),
+      delay(2000).then(() => registration)
+    ])
+    const active = ready?.active ?? registration?.active
+    if (!controller && active) {
+      try { active.postMessage({ type: 'CLAIM_CLIENTS' }) } catch {}
+    }
+    controller = await waitForController(container, 2200)
+    if (!controller) return null
+  }
+  if (await controllerHasStreamSupport(controller)) return controller
+
+  // An older worker may still control this page after an app update. Ask the
+  // browser to fetch the new worker, then wait for it to claim the client.
+  try {
+    if (registration?.waiting) {
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' })
+    }
+    await registration?.update?.()
+  } catch {}
+  const previous = controller
+  if (container.controller === previous && registration?.waiting) {
+    try { registration.waiting.postMessage({ type: 'SKIP_WAITING' }) } catch {}
+  }
+  const refreshed = await waitForController(container, 2500)
+  if (refreshed && refreshed !== previous && await controllerHasStreamSupport(refreshed)) return refreshed
+  if (refreshed && refreshed === previous) {
+    // skipWaiting/claim may replace the controller shortly after activation.
+    await delay(150)
+    let latest = container.controller
+    if (!latest || latest === previous) {
+      latest = await waitForController(container, 1200)
+    }
+    if (latest && latest !== previous && await controllerHasStreamSupport(latest)) return latest
+  }
+  return null
+}
+
+/** Registers/verifies the streaming service worker ahead of the first tap. */
+export function prewarmVideoStream() {
+  if (!isVideoStreamSupported()) return Promise.resolve(null)
+  if (!controllerPromise) {
+    const task = setupController()
+    controllerPromise = task
+    void task.then((controller) => {
+      if (!controller && controllerPromise === task) controllerPromise = null
+    }, () => {
+      if (controllerPromise === task) controllerPromise = null
+    })
+  }
+  return controllerPromise
+}
+
+const closeWorkerStream = (streamId, controller = null) => {
+  const container = globalThis.navigator?.serviceWorker
+  const targets = new Set([controller, container?.controller].filter(Boolean))
+  for (const target of targets) {
+    try { target.postMessage({ type: 'ATOLL_MEDIA_STREAM_CLOSE', streamId }) } catch {}
+  }
+}
+
+const openMessage = (controller, streamId, payload, token, signal) => new Promise((resolve) => {
+  const channel = new MessageChannel()
+  let settled = false
+  let aborted = false
+  const finish = (value) => {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    signal?.removeEventListener?.('abort', onAbort)
+    if (!value) closeWorkerStream(streamId, controller)
+    try { channel.port1.onmessage = null } catch {}
+    try { channel.port1.close() } catch {}
+    resolve(value)
+  }
+  const onAbort = () => {
+    aborted = true
+    finish(null)
+  }
+  const timer = setTimeout(() => finish(null), OPEN_TIMEOUT_MS)
+  if (signal?.aborted) {
+    aborted = true
+    finish(null)
+    return
+  }
+  signal?.addEventListener?.('abort', onAbort, { once: true })
+  channel.port1.onmessage = (event) => {
+    const data = event.data
+    if (data?.type !== 'ATOLL_MEDIA_STREAM_OPENED' || data.streamId !== streamId) return
+    if (aborted) {
+      finish(null)
+      return
+    }
+    if (!data.ok) {
+      finish(null)
+      return
+    }
+    finish({ url: data.url })
+  }
+  try {
+    controller.postMessage({
+      type: 'ATOLL_MEDIA_STREAM_OPEN',
+      streamId,
+      meta: payload,
+      token
+    }, [channel.port2])
+  } catch {
+    finish(null)
+  }
+})
+
+/**
+ * Opens a range-decrypt stream for a video attachment. Resolves null when
+ * streaming is unavailable so callers can fall back to full decryption.
+ */
+export async function openVideoStream(meta, options = {}) {
+  if (!isVideoStreamSupported()) return null
+  if (!meta?.serverAttachmentId || !meta?.inputKey) return null
+  const originalPlaintextSize = Number(meta.originalPlaintextSize ?? meta.size)
+  const paddedSize = Number(meta.paddedSize)
+  if (!Number.isSafeInteger(originalPlaintextSize) || originalPlaintextSize <= 0) return null
+  if (!Number.isSafeInteger(paddedSize) || paddedSize < originalPlaintextSize) return null
+  if (options.signal?.aborted) return null
+  try {
+    const prewarmed = await prewarmVideoStream()
+    const controller = globalThis.navigator?.serviceWorker?.controller ?? prewarmed
+    if (!controller || options.signal?.aborted) return null
+    const streamId = randomStreamId()
+    const payload = {
+      serverAttachmentId: String(meta.serverAttachmentId),
+      inputKey: String(meta.inputKey),
+      mimeType: String(meta.mimeType || 'application/octet-stream'),
+      purpose: String(meta.purpose || 'message'),
+      roomId: String(meta.roomId || ''),
+      originalPlaintextSize,
+      paddedSize,
+      encryptedSize: Number(meta.encryptedSize) || 0
+    }
+    const opened = await openMessage(controller, streamId, payload, options.token ?? null, options.signal)
+    if (!opened?.url) {
+      closeWorkerStream(streamId, controller)
+      return null
+    }
+    let closed = false
+    const handle = {
+      id: streamId,
+      url: opened.url,
+      close() {
+        if (closed) return
+        closed = true
+        closeWorkerStream(streamId, controller)
+      }
+    }
+    options.signal?.addEventListener?.('abort', () => handle.close(), { once: true })
+    return handle
+  } catch {
+    return null
+  }
+}

@@ -30,7 +30,9 @@ export default definePlugin({
         decryptAttachment,
         buildUploadForm,
         downloadRange,
-        bytesToBase64Url
+        bytesToBase64Url,
+        requiredEncryptedEnd,
+        selectAttachmentBuckets
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { derivePublisherKeyPair, openRoomMessageCiphertext } = await import('../lib/bot/publisher-keys.js')
@@ -3679,9 +3681,19 @@ export default definePlugin({
           return sent
         }
 
+        const resolveUploadBuckets = async (roomId) => {
+          const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
+          const limit = Number(roomLimits.get(roomId)?.effectiveMaxFileSizeBytes)
+          return selectAttachmentBuckets(
+            capabilities?.attachment_bucket_sizes,
+            Number.isFinite(limit) && limit > 0 ? limit : null
+          )
+        }
+
         /** Encrypts and uploads one blob; returns the server id (null when offline). */
         const uploadBlob = async (roomId, bytes, { name, type }, signal) => {
-          const encrypted = await encryptAttachment(bytes, { roomId })
+          const buckets = await resolveUploadBuckets(roomId)
+          const encrypted = await encryptAttachment(bytes, { roomId, buckets })
           const token = getToken()
           if (!token || typeof globalThis.fetch !== 'function') return { id: null, encrypted }
           const form = buildUploadForm(encrypted, { name, type })
@@ -3702,15 +3714,28 @@ export default definePlugin({
         }
 
         /** Fetches, decrypts and caches attachment bytes; never throws on a miss. */
-        const readAttachment = async (meta, opts = {}) => {          const token = getToken()
+        const readAttachment = async (meta, opts = {}) => {
+          const token = getToken()
           const cached = opts.forceRemote ? null : blobCache.get(meta?.id)
           if (cached) return { bytes: cached, status: 200, contentRange: null }
 
           if (meta?.serverAttachmentId && token && typeof globalThis.fetch === 'function') {
-            const endByte = Math.max(0, (meta.encryptedSize ?? 65536) - 1)
-            const res = await downloadRange(meta.serverAttachmentId, 0, endByte, token)
+            const { end: requiredEnd } = requiredEncryptedEnd(
+              meta.originalPlaintextSize,
+              meta.paddedSize,
+              meta.encryptedSize
+            )
+            const endByte = Math.max(0, requiredEnd)
+            const res = await downloadRange(
+              meta.serverAttachmentId,
+              0,
+              endByte,
+              token,
+              opts.signal ? { signal: opts.signal } : {}
+            )
             if (res.ok) {
-              const ciphertext = new Uint8Array(await res.arrayBuffer())
+              let ciphertext = new Uint8Array(await res.arrayBuffer())
+              if (ciphertext.byteLength > endByte + 1) ciphertext = ciphertext.subarray(0, endByte + 1)
               const bytes = meta.inputKey
                 ? await decryptAttachment(ciphertext, {
                     inputKey: meta.inputKey,
@@ -3727,6 +3752,8 @@ export default definePlugin({
           const fallback = blobCache.get(meta?.id)
           return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         }
+
+        const attachmentPreviewLoads = new Map()
 
         // Serialize per-room read-state writes so rapid scroll updates cannot
         // finish out of order and move the cursor backwards.
@@ -6887,16 +6914,25 @@ export default definePlugin({
         },
 
         /** Downloads and decrypts an attachment for inline rendering. */
-        async loadAttachmentPreview(meta) {
+        async loadAttachmentPreview(meta, opts = {}) {
           if (!meta?.id) return null
           const cached = blobCache.get(meta.id)
           if (cached) return blobCache.url(meta.id)
-          const { bytes } = await readAttachment(meta, {
-            forceRemote: Boolean(meta.serverAttachmentId)
+          const existing = attachmentPreviewLoads.get(meta.id)
+          if (existing) return existing
+          const task = (async () => {
+            const { bytes } = await readAttachment(meta, {
+              forceRemote: Boolean(meta.serverAttachmentId),
+              signal: opts.signal
+            })
+            if (!bytes) return null
+            blobCache.put(meta.id, bytes, meta.mimeType)
+            return blobCache.url(meta.id)
+          })().finally(() => {
+            if (attachmentPreviewLoads.get(meta.id) === task) attachmentPreviewLoads.delete(meta.id)
           })
-          if (!bytes) return null
-          blobCache.put(meta.id, bytes, meta.mimeType)
-          return blobCache.url(meta.id)
+          attachmentPreviewLoads.set(meta.id, task)
+          return task
         },
 
         /** Returns the small thumbnail image as a Blob with its real MIME type, or null. */
@@ -6917,10 +6953,12 @@ export default definePlugin({
           const token = getToken()
           if (!token || typeof globalThis.fetch !== 'function') return null
           const padded = meta.thumbnailPaddedSize ?? 65536
-          const endByte = Math.max(0, padded + 56 + 16 * Math.ceil(padded / 16384) - 1)
+          const { end: requiredEnd } = requiredEncryptedEnd(meta.thumbnailSize, padded)
+          const endByte = Math.max(0, requiredEnd)
           const res = await downloadRange(meta.thumbnailFileId, 0, endByte, token)
           if (!res.ok) return null
-          const ciphertext = new Uint8Array(await res.arrayBuffer())
+          let ciphertext = new Uint8Array(await res.arrayBuffer())
+          if (ciphertext.byteLength > endByte + 1) ciphertext = ciphertext.subarray(0, endByte + 1)
           const bytes = await decryptAttachment(ciphertext, {
             inputKey: meta.thumbnailKey,
             originalPlaintextSize: meta.thumbnailSize ?? 0,

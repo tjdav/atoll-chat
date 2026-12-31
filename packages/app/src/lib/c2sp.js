@@ -1,10 +1,10 @@
-const CHUNK_SIZE = 16384
-const TAG_SIZE = 16
-const HEADER_SIZE = 56
+export const CHUNK_SIZE = 16384
+export const TAG_SIZE = 16
+export const HEADER_SIZE = 56
 const encoder = new TextEncoder()
 
 export const DEFAULT_BUCKETS = Object.freeze([
-  65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728
+  65536, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728
 ])
 
 export const PURPOSE = Object.freeze({
@@ -28,7 +28,49 @@ export function padToBucket(size, buckets = DEFAULT_BUCKETS) {
   for (const bucket of buckets) {
     if (size <= bucket) return bucket
   }
-  throw new AttachmentTooLargeError(size, buckets[buckets.length - 1])
+  throw new AttachmentTooLargeError(size, buckets[buckets.length - 1] ?? 0)
+}
+
+/**
+ * Picks the upload padding ladder for a server: the capabilities list when
+ * advertised, otherwise the client defaults, filtered by the room's limit.
+ */
+export function selectAttachmentBuckets(advertised, maxFileSize = null) {
+  const source = Array.isArray(advertised)
+    ? advertised.map((value) => Number(value))
+    : []
+  const normalized = source
+    .filter((value) => Number.isSafeInteger(value) && value > 0)
+    .sort((a, b) => a - b)
+    .filter((value, index, list) => index === 0 || value !== list[index - 1])
+  const base = normalized.length > 0 ? normalized : [...DEFAULT_BUCKETS]
+  const limit = Number(maxFileSize)
+  if (!Number.isSafeInteger(limit) || limit <= 0) return base
+  // The room limit applies to the full encrypted payload, so include the
+  // C2SP header and per-chunk authentication tags when choosing a bucket.
+  return base.filter((value) => value + c2spOverhead(value) <= limit)
+}
+
+/** Inclusive encrypted end byte needed to decrypt the original plaintext. */
+export function requiredEncryptedEnd(originalPlaintextSize, paddedSize, encryptedSize) {
+  const original = Number(originalPlaintextSize)
+  const padded = Number(paddedSize)
+  const encrypted = Number(encryptedSize)
+  const plaintext = Number.isSafeInteger(original) && original > 0
+    ? original
+    : (Number.isSafeInteger(padded) && padded > 0 ? padded : null)
+  if (plaintext == null) {
+    return {
+      end: Number.isSafeInteger(encrypted) && encrypted > 0 ? encrypted - 1 : 0,
+      chunks: null
+    }
+  }
+  const chunks = Math.max(1, Math.ceil(plaintext / CHUNK_SIZE))
+  const computedEnd = HEADER_SIZE + chunks * (CHUNK_SIZE + TAG_SIZE) - 1
+  const end = Number.isSafeInteger(encrypted) && encrypted > 0
+    ? Math.min(computedEnd, encrypted - 1)
+    : computedEnd
+  return { end, chunks }
 }
 
 export function c2spOverhead(paddedSize) {
@@ -182,15 +224,20 @@ export async function decryptAttachment(ciphertext, options = {}) {
   const key = await crypto.subtle.importKey('raw', fileKey, 'AES-GCM', false, ['decrypt'])
   const encryptedChunkStride = CHUNK_SIZE + TAG_SIZE
   const body = bytes.slice(HEADER_SIZE)
-  const plainChunks = []
-  let index = 0
-  for (let offset = 0; offset < body.byteLength; offset += encryptedChunkStride) {
-    const slice = body.slice(offset, offset + encryptedChunkStride)
-    const plain = new Uint8Array(await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: xorNonce(baseNonce, index), tagLength: 128 }, key, slice
-    ))
-    plainChunks.push(plain)
-    index += 1
+  const chunkCount = Math.ceil(body.byteLength / encryptedChunkStride)
+  // WebCrypto dispatches decryption off the main thread; run a bounded batch
+  // in parallel so large videos finish without serialising every chunk.
+  const concurrency = 4
+  const plainChunks = new Array(chunkCount)
+  for (let batchStart = 0; batchStart < chunkCount; batchStart += concurrency) {
+    const batchEnd = Math.min(chunkCount, batchStart + concurrency)
+    await Promise.all(Array.from({ length: batchEnd - batchStart }, async (_, offset) => {
+      const index = batchStart + offset
+      const slice = body.slice(index * encryptedChunkStride, (index + 1) * encryptedChunkStride)
+      plainChunks[index] = new Uint8Array(await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: xorNonce(baseNonce, index), tagLength: 128 }, key, slice
+      ))
+    }))
   }
 
   const paddedPlaintext = concat(...plainChunks)
@@ -216,11 +263,12 @@ export function buildUploadForm(encrypted, file) {
 }
 
 /** V2-82 ranged download — returns the Response so callers can read Content-Range. */
-export function downloadRange(fileId, start, end, authToken) {
+export function downloadRange(fileId, start, end, authToken, options = {}) {
   return fetch(`/api/v1/attachments/${encodeURIComponent(fileId)}`, {
     headers: {
       Range: `bytes=${start}-${end}`,
       authorization: `Bearer ${authToken}`
-    }
+    },
+    ...(options.signal ? { signal: options.signal } : {})
   })
 }

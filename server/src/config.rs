@@ -1267,7 +1267,7 @@ impl Config {
         }
 
         let bucket_sizes_raw = env::var("ATTACHMENT_BUCKET_SIZES").unwrap_or_else(|_| {
-            "65536,524288,4194304,16777216,33554432,67108864,134217728".to_string()
+            "65536,524288,2097152,4194304,16777216,33554432,67108864,134217728".to_string()
         });
 
         let mut attachment_bucket_sizes = Vec::new();
@@ -1765,7 +1765,7 @@ impl Config {
             s3_presign_ttl_seconds: 600,
             attachment_chunk_size: 16384,
             attachment_bucket_sizes: vec![
-                65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728,
+                65536, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728,
             ],
             attachment_tolerance_bytes: 256,
             backup_enabled: true,
@@ -1796,8 +1796,8 @@ impl Config {
 mod attachment_limit_tests {
     use super::validate_attachment_limit;
 
-    const BUCKETS: [u64; 7] = [
-        65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728,
+    const BUCKETS: [u64; 8] = [
+        65536, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728,
     ];
     const CHUNK: u64 = 16384;
 

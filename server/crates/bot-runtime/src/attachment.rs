@@ -12,6 +12,7 @@ pub const CHUNK_SIZE: usize = 16384;
 pub const DEFAULT_BUCKETS: &[usize] = &[
     65_536,
     524_288,
+    2_097_152,
     4_194_304,
     16_777_216,
     33_554_432,
@@ -163,5 +164,17 @@ mod tests {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
         assert_eq!(enc.nonce_prefix_b64().len(), 10);
         assert!(encrypt_attachment(&[], "message", "room_1").is_err());
+    }
+
+    #[test]
+    fn pads_to_the_two_mib_bucket_before_the_four_mib_bucket() {
+        let two_mib = vec![3u8; 2 * 1024 * 1024];
+        let enc = encrypt_attachment(&two_mib, "message", "room_1").unwrap();
+        assert_eq!(enc.padded_size, 2_097_152);
+        assert_eq!(enc.chunk_count, 128);
+
+        let above = vec![3u8; 2 * 1024 * 1024 + 1];
+        let enc_above = encrypt_attachment(&above, "message", "room_1").unwrap();
+        assert_eq!(enc_above.padded_size, 4_194_304);
     }
 }

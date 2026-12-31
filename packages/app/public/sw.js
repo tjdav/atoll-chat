@@ -6,6 +6,22 @@ import {
   formatMessagePreview,
   previewIsFresh
 } from './notification-preview-sw.js'
+import { installMediaStreamWorker } from './media-stream-sw.js'
+
+self.addEventListener('install', () => {
+  self.skipWaiting()
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim())
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
+  if (event.data?.type === 'CLAIM_CLIENTS') event.waitUntil(self.clients.claim())
+})
+
+installMediaStreamWorker(self)
 
 const PREVIEW_KEY_PREFIX = 'notification_preview_key:'
 const PREVIEW_META_PREFIX = 'notification_preview_meta:'

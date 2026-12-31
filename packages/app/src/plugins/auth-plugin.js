@@ -349,10 +349,13 @@ export default definePlugin({
         /** Encrypts and uploads a square avatar; returns its attachment manifest. */
         async uploadAvatar(squareBlob, opts = {}) {
           const token = getSessionToken()
+          const { selectAttachmentBuckets } = await import('../lib/c2sp.js')
+          const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
           return uploadUserAvatar(squareBlob, {
             token,
             processAttachment: instanceContext.media.processAttachment,
-            signal: opts.signal
+            signal: opts.signal,
+            buckets: selectAttachmentBuckets(capabilities?.attachment_bucket_sizes)
           })
         },
         /** Removes the user's avatar reference server-side. */

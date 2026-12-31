@@ -1112,7 +1112,7 @@ Storage is selected at startup via `STORAGE_BACKEND`:
 
 To prevent metadata side-channel leaks about exact file sizes, uploaded file data must pad to one of the configured strictly increasing bucket sizes:
 ```env
-ATTACHMENT_BUCKET_SIZES=65536,524288,4194304,33554432,268435456
+ATTACHMENT_BUCKET_SIZES=65536,524288,2097152,4194304,16777216,33554432,67108864,134217728
 ```
 Each bucket size must be a positive multiple of 4096 bytes.
 
@@ -1209,7 +1209,7 @@ retention policy governs both.
   "attachment_accept_ranges": true,
   "attachment_format": "c2sp-chunked-aes256gcm-v1",
   "attachment_chunk_size": 16384,
-  "attachment_bucket_sizes": [65536, 524288, 4194304, 33554432, 268435456]
+  "attachment_bucket_sizes": [65536, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728]
 }
 ```
 

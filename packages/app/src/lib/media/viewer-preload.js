@@ -19,4 +19,7 @@ export function preloadMediaViewer() {
     if (globalThis.customElements?.get?.(tag)) continue
     void Promise.resolve(load(tag)).catch(() => {})
   }
+  void import('./video-stream.js')
+    .then(({ prewarmVideoStream }) => prewarmVideoStream())
+    .catch(() => {})
 }

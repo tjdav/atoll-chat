@@ -37,6 +37,11 @@
           <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
           <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
           <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
+          <button class="media-viewer__unmute" ref="unmuteBtn" type="button" hidden></button>
+          <div class="media-viewer__error" ref="errorEl" role="alert" hidden>
+            <p class="media-viewer__error-text" ref="errorMsg"></p>
+            <button class="media-viewer__retry" ref="retryBtn" type="button"></button>
+          </div>
         </div>
       </div>
       <div slot="strip" class="media-viewer__strip-list" ref="stripEl"></div>
@@ -99,8 +104,17 @@
   .media-viewer__delete-body { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); color: var(--color-text-muted); }
   .media-viewer__placeholder { position: absolute; inset: -24px; z-index: 0; background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(24px); transform: scale(1.08); opacity: 0.72; transition: opacity 160ms ease; pointer-events: none; }
   .media-viewer__placeholder[hidden] { display: none !important; }
-  .media-viewer__loading { position: absolute; z-index: 2; color: var(--color-call-text); pointer-events: none; }
+  .media-viewer__loading { position: absolute; top: 50%; left: 50%; z-index: 2; transform: translate(-50%, -50%); color: var(--color-call-text); pointer-events: none; }
   .media-viewer__loading[hidden] { display: none !important; }
+  .media-viewer__unmute { position: absolute; left: 50%; bottom: 72px; z-index: 4; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .media-viewer__unmute[hidden] { display: none !important; }
+  .media-viewer__unmute:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .media-viewer__unmute ui-icon { width: 18px; height: 18px; }
+  .media-viewer__error { position: absolute; left: 50%; top: 50%; z-index: 4; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); max-width: min(320px, calc(100% - 32px)); padding: var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); text-align: center; }
+  .media-viewer__error[hidden] { display: none !important; }
+  .media-viewer__error-text { margin: 0; font-size: var(--font-size-sm); }
+  .media-viewer__retry { padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .media-viewer__retry:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__preview { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease, opacity 160ms ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
   .media-viewer__preview[hidden] { display: none !important; }
   .media-viewer__preview--audio { width: min(420px, calc(100% - 104px)); height: 54px; max-height: none; background: transparent; }
@@ -209,6 +223,8 @@
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes, classifyAttachment, indexRoomAttachments } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
+    const { openVideoStream, prewarmVideoStream } = await import('../../../lib/media/video-stream.js')
+    void prewarmVideoStream()
     const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
     const surface = refs('surface')
     const docSurface = refs('docSurface')
@@ -217,12 +233,22 @@
     const previewImg = refs('previewImg')
     const previewVideo = refs('previewVideo')
     const previewAudio = refs('previewAudio')
+    const unmuteBtn = refs('unmuteBtn')
+    const errorEl = refs('errorEl')
+    const errorMsg = refs('errorMsg')
+    const retryBtn = refs('retryBtn')
     const docPreviewEl = refs('docPreviewEl')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
     const previewKit = refs('previewKit')
     const liveRegion = refs('liveRegion')
-    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio]
+    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio, unmuteBtn, errorEl]
+    const unmuteIcon = document.createElement('ui-icon')
+    unmuteIcon.setAttribute('name', 'volume-loud')
+    unmuteIcon.setAttribute('size', 'sm')
+    unmuteIcon.setAttribute('aria-hidden', 'true')
+    const unmuteLabel = document.createElement('span')
+    unmuteBtn.replaceChildren(unmuteIcon, unmuteLabel)
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
@@ -279,6 +305,11 @@
     let deleteBusy = false
     let deleteBackToken = null
     let deleteBackHandle = null
+    let videoToken = 0
+    let videoState = null
+    let videoBufferTimer = null
+    let videoAbort = null
+    let sessionSoundChosen = false
 
     const mimeOf = (item) => String(item?.mimeType || item?.type || '')
     const isImageItem = (item) => mimeOf(item).startsWith('image/')
@@ -428,6 +459,44 @@
       loadingEl.hidden = !loading
     }
 
+    const hideVideoError = () => {
+      errorEl.hidden = true
+    }
+    const hideUnmute = () => {
+      unmuteBtn.hidden = true
+    }
+    const showUnmute = () => {
+      const label = i18n.t('mediaviewerpanel.video.unmute')
+      unmuteLabel.textContent = label
+      unmuteBtn.setAttribute('aria-label', label)
+      unmuteBtn.hidden = false
+    }
+    const stopVideoPlayback = () => {
+      videoToken += 1
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      if (videoAbort) {
+        try { videoAbort.abort() } catch {}
+        videoAbort = null
+      }
+      const handle = videoState?.handle ?? null
+      videoState = null
+      if (handle) {
+        try { handle.close?.() } catch {}
+      }
+      hideUnmute()
+      hideVideoError()
+      previewVideo.pause?.()
+      previewVideo.removeAttribute('src')
+      previewVideo.load?.()
+      previewVideo.muted = false
+      previewVideo.defaultMuted = false
+      previewVideo.style.transform = ''
+      previewVideo.hidden = true
+    }
+
     const revokeBlob = () => {
       clearLongPressTimers()
       if (dismissTimer) {
@@ -458,11 +527,7 @@
       previewImg.style.transform = ''
       previewImg.style.opacity = ''
       previewImg.hidden = true
-      previewVideo.pause?.()
-      previewVideo.removeAttribute('src')
-      previewVideo.load?.()
-      previewVideo.style.transform = ''
-      previewVideo.hidden = true
+      stopVideoPlayback()
       previewAudio.pause?.()
       previewAudio.removeAttribute('src')
       previewAudio.load?.()
@@ -475,6 +540,7 @@
       endPointerDrag()
     }
     signal.addEventListener('abort', () => {
+      sessionSoundChosen = false
       revokeBlob()
       closeDeleteDialog({ restoreFocus: false })
       const entryFocus = viewerEntryFocus
@@ -492,6 +558,7 @@
     }, { once: true })
 
     const closeViewer = (options = {}) => {
+      sessionSoundChosen = false
       const route = router.getRoute()
       const replace = Boolean(options.replace)
       if (route.overlay === 'media-viewer') {
@@ -643,11 +710,11 @@
       if (connection.saveData) return false
       return !['slow-2g', '2g'].includes(String(connection.effectiveType || ''))
     }
-    const loadPreviewOnce = (item) => {
+    const loadPreviewOnce = (item, opts = {}) => {
       if (!item?.id) return Promise.resolve(null)
       const existing = prefetchInflight.get(item.id)
       if (existing) return existing
-      const request = Promise.resolve(chat.loadAttachmentPreview(item))
+      const request = Promise.resolve(chat.loadAttachmentPreview(item, opts))
         .catch(() => null)
         .finally(() => {
           if (prefetchInflight.get(item.id) === request) prefetchInflight.delete(item.id)
@@ -1062,7 +1129,9 @@
       }, 140)
     }, { signal })
 
-    const isMediaControlTarget = (target) => Boolean(target?.closest?.('video, audio'))
+    const isMediaControlTarget = (target) => Boolean(target?.closest?.(
+      'video, audio, .media-viewer__unmute, .media-viewer__error'
+    ))
     let lastTouchTapAt = 0
     const handleTap = (event) => {
       if (!isImageItem(currentItem) || event.pointerType === 'mouse') return
@@ -1835,15 +1904,13 @@
     docSurface.addEventListener('empty-action', backToList, { signal })
 
     const showCachedPreview = (item) => {
+      const mime = String(item.mimeType || '')
+      if (mime.startsWith('video/')) return false
       const url = chat.attachmentPreviewUrl(item) ?? null
       if (!url) return false
-      const mime = String(item.mimeType || '')
       hidePlaceholder()
       setLoading(false)
-      if (mime.startsWith('video/')) {
-        previewVideo.src = url
-        previewVideo.hidden = false
-      } else if (mime.startsWith('audio/')) {
+      if (mime.startsWith('audio/')) {
         previewAudio.src = url
         previewAudio.hidden = false
       } else {
@@ -1864,6 +1931,8 @@
       previewImg.hidden = true
       previewVideo.hidden = true
       previewAudio.hidden = true
+      hideUnmute()
+      hideVideoError()
       if (kind !== 'audio') {
         const thumb = chat.attachmentThumbnailPreviewUrl(item) ?? null
         if (thumb) {
@@ -1875,6 +1944,334 @@
       state.hasPreview = true
       applyTransform()
     }
+
+    const canStreamVideo = (item) => {
+      if (!String(item?.mimeType || '').startsWith('video/')) return false
+      const original = Number(item?.originalPlaintextSize ?? item?.size)
+      return Boolean(item?.serverAttachmentId && item?.inputKey) &&
+        Number.isSafeInteger(original) && original > 0 &&
+        Number(item?.paddedSize) >= original
+    }
+
+    const showVideoError = (item) => {
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      setLoading(false)
+      hideUnmute()
+      previewVideo.hidden = true
+      const thumb = chat.attachmentThumbnailPreviewUrl(item) ?? null
+      if (thumb) {
+        placeholderEl.style.backgroundImage = `url("${thumb}")`
+        placeholderEl.style.opacity = ''
+        placeholderEl.hidden = false
+      }
+      errorMsg.textContent = i18n.t('mediaviewerpanel.video.loadFailed')
+      retryBtn.textContent = i18n.t('mediaviewerpanel.video.retry')
+      errorEl.hidden = false
+      state.hasPreview = true
+    }
+
+    const revealVideo = (session) => {
+      if (!session || videoState?.token !== session.token || session.revealed) return
+      session.revealed = true
+      hidePlaceholder()
+      previewVideo.hidden = false
+      setLoading(false)
+      applyZoom()
+      state.hasPreview = true
+      if (session.mutedFallback && previewVideo.muted) showUnmute()
+      else hideUnmute()
+    }
+
+    const attemptVideoPlay = async (token) => {
+      const session = videoState
+      if (!session || session.token !== token || !session.resumePlayback) return
+      const video = previewVideo
+      video.muted = false
+      video.defaultMuted = false
+      if (sessionSoundChosen) video.volume = 1
+      try {
+        await video.play()
+        if (videoState?.token !== token) return
+        session.playbackStarted = true
+        if (session.mutedFallback && video.muted) showUnmute()
+        else hideUnmute()
+      } catch (error) {
+        if (videoState?.token !== token) return
+        if (error?.name === 'AbortError' || error?.name === 'NotSupportedError') return
+        // Autoplay with sound is often blocked when loading is async; start
+        // muted so playback still begins immediately and keep sound one tap away.
+        video.muted = true
+        try {
+          await video.play()
+          if (videoState?.token !== token) return
+          session.playbackStarted = true
+          session.mutedFallback = true
+          if (session.revealed || !video.paused) showUnmute()
+        } catch (error2) {
+          if (videoState?.token !== token) return
+          if (error2?.name === 'AbortError' || error2?.name === 'NotSupportedError') return
+        }
+      }
+    }
+
+    const prepareVideoSource = (item, seq, {
+      kind,
+      url,
+      handle = null,
+      startAt = 0,
+      resumePlayback = true
+    }) => {
+      const token = ++videoToken
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      const previousHandle = videoState?.handle ?? null
+      videoState = null
+      if (previousHandle && previousHandle !== handle) {
+        try { previousHandle.close?.() } catch {}
+      }
+      hideUnmute()
+      hideVideoError()
+      previewVideo.pause?.()
+      previewVideo.muted = false
+      previewVideo.defaultMuted = false
+      previewVideo.hidden = true
+      previewVideo.src = url
+      const session = {
+        token,
+        item,
+        seq,
+        kind,
+        handle,
+        startAt: Number(startAt) || 0,
+        resumePlayback: Boolean(resumePlayback),
+        revealed: false,
+        playbackStarted: false,
+        mutedFallback: false,
+        errorHandled: false
+      }
+      videoState = session
+      applyZoom()
+      state.hasPreview = true
+      try { previewVideo.load?.() } catch {}
+      if (session.startAt <= 0) void attemptVideoPlay(token)
+    }
+
+    const startVideoFallback = async (item, seq, { startAt = 0, resumePlayback = true } = {}) => {
+      if (!item?.id || item.id !== currentItem?.id) return
+      const token = ++videoToken
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      if (videoAbort) {
+        try { videoAbort.abort() } catch {}
+        videoAbort = null
+      }
+      const previousHandle = videoState?.handle ?? null
+      videoState = null
+      if (previousHandle) {
+        try { previousHandle.close?.() } catch {}
+      }
+      hideUnmute()
+      hideVideoError()
+      previewVideo.pause?.()
+      previewVideo.removeAttribute('src')
+      previewVideo.load?.()
+      previewVideo.hidden = true
+      videoState = {
+        token,
+        item,
+        seq,
+        kind: 'loading',
+        handle: null,
+        startAt: Number(startAt) || 0,
+        resumePlayback: Boolean(resumePlayback),
+        revealed: false,
+        playbackStarted: false,
+        mutedFallback: false,
+        errorHandled: false
+      }
+      showPendingPreview(item)
+      const controller = new AbortController()
+      videoAbort = controller
+      let url = null
+      try {
+        url = await loadPreviewOnce(item, { signal: controller.signal })
+      } catch {
+        url = null
+      }
+      if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id || controller.signal.aborted) return
+      if (!url) {
+        showVideoError(item)
+        return
+      }
+      prepareVideoSource(item, seq, {
+        kind: 'blob',
+        url,
+        startAt,
+        resumePlayback
+      })
+    }
+
+    const loadVideoPreview = async (item, seq) => {
+      const token = ++videoToken
+      if (videoAbort) {
+        try { videoAbort.abort() } catch {}
+        videoAbort = null
+      }
+      const controller = new AbortController()
+      videoAbort = controller
+      videoState = {
+        token,
+        item,
+        seq,
+        kind: 'opening',
+        handle: null,
+        startAt: 0,
+        resumePlayback: true,
+        revealed: false,
+        playbackStarted: false,
+        mutedFallback: false,
+        errorHandled: false
+      }
+      hideUnmute()
+      hideVideoError()
+      const cached = chat.attachmentPreviewUrl(item) ?? null
+      if (cached) {
+        prepareVideoSource(item, seq, { kind: 'blob', url: cached })
+        return
+      }
+      if (canStreamVideo(item)) {
+        const handle = await openVideoStream(item, {
+          token: auth.getToken() ?? null,
+          signal: controller.signal
+        })
+        if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id || controller.signal.aborted) {
+          handle?.close?.()
+          return
+        }
+        if (handle) {
+          prepareVideoSource(item, seq, { kind: 'stream', url: handle.url, handle })
+          return
+        }
+      }
+      if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id) return
+      void startVideoFallback(item, seq, { startAt: 0, resumePlayback: true })
+    }
+
+    const handleVideoError = () => {
+      const session = videoState
+      if (!session || session.errorHandled) return
+      if (!previewVideo.getAttribute('src')) return
+      session.errorHandled = true
+      const startAt = Number(previewVideo.currentTime) || session.startAt || 0
+      const resumePlayback = session.kind === 'stream' ? true : session.resumePlayback
+      if (session.kind === 'stream') {
+        void startVideoFallback(session.item, session.seq, { startAt, resumePlayback })
+        return
+      }
+      showVideoError(session.item)
+    }
+
+    const scheduleVideoBuffering = () => {
+      const session = videoState
+      if (!session || !session.revealed || previewVideo.paused || videoBufferTimer) return
+      const token = session.token
+      videoBufferTimer = setTimeout(() => {
+        videoBufferTimer = null
+        if (videoState?.token !== token || previewVideo.paused || previewVideo.ended) return
+        setLoading(true)
+      }, 200)
+    }
+
+    const endVideoBuffering = () => {
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      if (videoState?.revealed) setLoading(false)
+    }
+
+    previewVideo.addEventListener('loadedmetadata', () => {
+      const session = videoState
+      if (!session || session.startAt <= 0) return
+      const duration = Number(previewVideo.duration)
+      const target = Number.isFinite(duration) && duration > 0
+        ? Math.min(session.startAt, Math.max(0, duration - 0.05))
+        : session.startAt
+      try { previewVideo.currentTime = target } catch {}
+      void attemptVideoPlay(session.token)
+    }, { signal })
+    previewVideo.addEventListener('loadeddata', () => {
+      const session = videoState
+      if (!session) return
+      if (session.startAt > 0 && previewVideo.seeking) return
+      revealVideo(session)
+    }, { signal })
+    previewVideo.addEventListener('seeked', () => {
+      const session = videoState
+      if (!session) return
+      endVideoBuffering()
+      if (session.startAt > 0 && !session.revealed) revealVideo(session)
+    }, { signal })
+    previewVideo.addEventListener('canplay', () => {
+      if (!videoState) return
+      endVideoBuffering()
+    }, { signal })
+    previewVideo.addEventListener('playing', () => {
+      const session = videoState
+      if (!session) return
+      endVideoBuffering()
+      session.playbackStarted = true
+      if (session.mutedFallback && previewVideo.muted) showUnmute()
+      else if (!previewVideo.muted) hideUnmute()
+    }, { signal })
+    previewVideo.addEventListener('pause', () => {
+      if (!videoState) return
+      if (videoBufferTimer) {
+        clearTimeout(videoBufferTimer)
+        videoBufferTimer = null
+      }
+      if (videoState.revealed) setLoading(false)
+    }, { signal })
+    previewVideo.addEventListener('waiting', scheduleVideoBuffering, { signal })
+    previewVideo.addEventListener('stalled', scheduleVideoBuffering, { signal })
+    previewVideo.addEventListener('seeking', scheduleVideoBuffering, { signal })
+    previewVideo.addEventListener('error', handleVideoError, { signal })
+    previewVideo.addEventListener('volumechange', () => {
+      const session = videoState
+      if (!session) return
+      if (!previewVideo.muted) {
+        session.mutedFallback = false
+        hideUnmute()
+        if (session.playbackStarted) sessionSoundChosen = true
+      }
+    }, { signal })
+
+    unmuteBtn.addEventListener('click', () => {
+      if (!currentItem || state.isDocument) return
+      sessionSoundChosen = true
+      previewVideo.muted = false
+      previewVideo.defaultMuted = false
+      previewVideo.volume = 1
+      if (videoState) videoState.mutedFallback = false
+      hideUnmute()
+      if (!previewVideo.paused || !videoState?.playbackStarted) {
+        void previewVideo.play().catch(() => {})
+      }
+    }, { signal })
+    retryBtn.addEventListener('click', () => {
+      const item = currentItem
+      if (!item || state.isDocument) return
+      hideVideoError()
+      showPendingPreview(item)
+      void loadVideoPreview(item, renderSeq)
+    }, { signal })
 
     const decodeImage = async (url) => {
       if (typeof globalThis.Image !== 'function') return
@@ -2000,6 +2397,7 @@
     }
 
     const leaveViewer = (restore = true) => {
+      sessionSoundChosen = false
       clearAnnouncements()
       const entryFocus = viewerEntryFocus
       viewerReady = false
@@ -2172,16 +2570,23 @@
       syncSlides()
       syncStrip()
       if (!isDocument) alignActiveSlide(smoothReveal)
+      const isVideo = mimeOf(item).startsWith('video/')
       let needsFullPreview = false
       if (!isDocument) {
-        needsFullPreview = !showCachedPreview(item)
-        if (needsFullPreview) showPendingPreview(item)
+        if (isVideo) {
+          showPendingPreview(item)
+        } else {
+          needsFullPreview = !showCachedPreview(item)
+          if (needsFullPreview) showPendingPreview(item)
+        }
       }
       syncViewerForItem({ itemChanged: previousItemId !== null && previousItemId !== item.id, documentMode: isDocument })
       prefetchNeighbours()
       resolveOverlayReady()
       if (isDocument) {
         void loadDocumentPreview(item, seq)
+      } else if (isVideo) {
+        void loadVideoPreview(item, seq)
       } else if (needsFullPreview) {
         void loadFullPreview(item, seq)
       }

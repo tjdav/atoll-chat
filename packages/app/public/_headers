@@ -30,6 +30,9 @@
 /notification-preview-sw.js
   Cache-Control: no-cache
 
+/media-stream-sw.js
+  Cache-Control: no-cache
+
 /.well-known/*
   Content-Type: application/json
   Cache-Control: public, max-age=3600
