@@ -184,6 +184,7 @@ pub struct OperatorPayloadWrapInput {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EnqueueOperatorRequest {
     pub room_id: Option<String>,
+    pub requester_user_id: Option<String>,
     pub request_id: Option<String>,
     pub timeout_policy: Option<Value>,
     pub payload_wraps: Vec<OperatorPayloadWrapInput>,
@@ -244,6 +245,33 @@ pub async fn enqueue(
             return Err(ApiError::BadRequest("recipient_not_operator".to_string()));
         }
     }
+    let requester_user_id = req
+        .requester_user_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|uid| !uid.is_empty());
+    if let Some(requester) = requester_user_id {
+        let exists: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM users WHERE id = ?")
+                .bind(requester)
+                .fetch_optional(&state.pool)
+                .await?;
+        if exists.is_none() {
+            return Err(ApiError::BadRequest("invalid_requester".to_string()));
+        }
+        if let Some(ref room_id) = req.room_id {
+            let member: Option<i64> = sqlx::query_scalar(
+                "SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?",
+            )
+            .bind(room_id)
+            .bind(requester)
+            .fetch_optional(&state.pool)
+            .await?;
+            if member.is_none() {
+                return Err(ApiError::BadRequest("requester_not_in_room".to_string()));
+            }
+        }
+    }
     let (timeout_policy, expires_at) = parse_timeout(req.timeout_policy.clone())?;
     let entry_id = new_id("opq");
     let request_id = req.request_id.unwrap_or_else(|| entry_id.clone());
@@ -254,12 +282,13 @@ pub async fn enqueue(
         INSERT INTO bot_operator_queue
             (id, bot_id, room_id, requester_user_id, request_id, payload_wraps_json,
              status, timeout_policy, expires_at)
-        VALUES (?, ?, ?, NULL, ?, ?, 'pending', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
         "#,
     )
     .bind(&entry_id)
     .bind(bot_id)
     .bind(&req.room_id)
+    .bind(requester_user_id)
     .bind(&request_id)
     .bind(wraps_json.to_string())
     .bind(timeout_policy.to_string())

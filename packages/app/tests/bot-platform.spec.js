@@ -706,6 +706,116 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
   })
 })
 
+test('bot detail version activation keeps asset reattach warning visible @chat @a11y @responsive', async ({ page }) => {
+  await seedSession(page)
+  let activeVersion = '1.0.0'
+  const capsule = () => ({
+    id: 'cap-1',
+    bot_id: 'bot-1',
+    name: 'Asset Bot',
+    handle: 'asset-bot',
+    status: 'active',
+    active_version: activeVersion,
+    active_version_id: activeVersion === '1.0.0' ? 'ver-1' : 'ver-2',
+    owner_user_id: 'user-test'
+  })
+  const meta = {
+    ...BOT_META,
+    displayName: 'Asset Bot',
+    handle: 'asset-bot',
+    assetSlots: [
+      { id: 'cover.image', type: 'image', scope: 'room', required: false, label: 'Cover', mimeTypes: ['image/png'], maxBytes: 100000 }
+    ]
+  }
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ rooms: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([capsule()])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(capsule())
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([
+      { id: 'ver-1', version: '1.0.0', status: activeVersion === '1.0.0' ? 'active' : 'superseded' },
+      { id: 'ver-2', version: '1.1.0', status: activeVersion === '1.1.0' ? 'active' : 'pending' }
+    ])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.1\.0\/activate$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    activeVersion = '1.1.0'
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: '1.1.0', status: 'active' })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      bindings: [{ slotId: 'cover.image', scopeKind: 'room', scopeKey: 'room-1', assetId: 'asset-1', mimeType: 'image/png', sizeBytes: 82 }]
+    })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.1\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ bindings: [] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1\/(health|activity|tokens|operators)$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(route.request().url().endsWith('/tokens') || route.request().url().endsWith('/operators') ? [] : {})
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+
+  await openApp(page, '/app/?rail=core.bots&list=bots&detail=bot-detail&id=cap-1')
+  const detail = page.locator('bots-detail-view')
+  const versionRow = detail.locator('.bots-detail__row', { hasText: '1.1.0' })
+  await expect(versionRow).toContainText('pending')
+  await versionRow.locator('[data-action="activate-version"]').click()
+  await expect(versionRow).toContainText('active')
+  const status = detail.locator('.bots-detail__summary[role="status"]', {
+    hasText: 'from the previous version need to be attached again'
+  })
+  await expect(status).toBeVisible()
+  await expect(status).toContainText('1 asset(s)')
+  await audit(page, 'bot version activation')
+})
+
 test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   const botKeys = generateUserKeyPair()

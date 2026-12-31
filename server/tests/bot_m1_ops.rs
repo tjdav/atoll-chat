@@ -57,7 +57,7 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
         Method::POST,
         &format!("/api/v1/bots/{}/operators", bot.bot_id),
         Some(&operator_token),
-        Some(json!({ "user_id": owner_id })),
+        Some(json!({ "user_id": owner_id.clone() })),
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{forbidden}");
@@ -105,6 +105,7 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
         Some(&bot.bot_token),
         Some(json!({
             "room_id": room_id,
+            "requester_user_id": owner_id.clone(),
             "request_id": "q-1",
             "timeout_policy": "never",
             "payload_wraps": [{
@@ -116,6 +117,7 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{entry}");
     assert_eq!(entry["status"], "pending");
+    assert_eq!(entry["requester_user_id"], owner_id);
 
     let (status, queue) = request_json(
         &app,
@@ -127,6 +129,7 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
     .await;
     assert_eq!(status, StatusCode::OK, "{queue}");
     assert_eq!(queue.as_array().unwrap().len(), 1);
+    assert_eq!(queue[0]["requester_user_id"], owner_id);
     assert_eq!(queue[0]["payload_wraps"], json!([]));
     assert_eq!(queue[0]["operator_wrap"]["envelope"]["ciphertext"], "wrap");
 

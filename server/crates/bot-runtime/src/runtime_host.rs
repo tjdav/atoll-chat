@@ -817,6 +817,7 @@ impl Host for RuntimeHost {
             .map_err(|e| ExecError::Host(e.to_string()))?;
         let body = json!({
             "room_id": if self.room_id.is_empty() { Value::Null } else { json!(self.room_id) },
+            "requester_user_id": if self.actor_user_id.is_empty() { Value::Null } else { json!(self.actor_user_id) },
             "request_id": correlation_key,
             "timeout_policy": timeout,
             "payload_wraps": wraps,
