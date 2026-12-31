@@ -346,6 +346,81 @@ async fn state_timer_and_payload_quotas_reject_excess_and_release_on_delete() {
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{key_quota}");
+
+    // Transactions enforce the same quota and roll back all operations on failure.
+    let (status, txn_quota) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/state/transaction",
+        Some(&bot.bot_token),
+        Some(json!({
+            "operations": [
+                { "op": "put", "scope": "bot", "namespace": "ns", "key": "one", "value_ciphertext": b64(b"123") },
+                { "op": "put", "scope": "bot", "namespace": "ns", "key": "txn-new", "value_ciphertext": b64(b"x") }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{txn_quota}");
+    let (_, rolled_back) = request_json(&app, Method::GET, one, Some(&bot.bot_token), None).await;
+    assert_eq!(rolled_back["value_ciphertext"], b64(b"12345"));
+    let txn_row: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM bot_state WHERE bot_id = ? AND key = 'txn-new'")
+            .bind(&bot.bot_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(txn_row, 0);
+
+    // Migration cannot add keys or grow values beyond quotas.
+    let (status, migrate_keys) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/state/migrate",
+        Some(&bot.bot_token),
+        Some(json!({
+            "scope": "bot",
+            "namespace": "ns",
+            "from_version": 1,
+            "to_version": 2,
+            "values": { "one": b64(b"12345"), "mig-new": b64(b"x") }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{migrate_keys}");
+    let (status, migrate_bytes) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/state/migrate",
+        Some(&bot.bot_token),
+        Some(json!({
+            "scope": "bot",
+            "namespace": "ns",
+            "from_version": 1,
+            "to_version": 2,
+            "values": { "one": b64(&[1u8; 17]) }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{migrate_bytes}");
+    let (_, unchanged) = request_json(&app, Method::GET, one, Some(&bot.bot_token), None).await;
+    assert_eq!(unchanged["schema_version"], 1);
+    let (status, migrated) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/state/migrate",
+        Some(&bot.bot_token),
+        Some(json!({
+            "scope": "bot",
+            "namespace": "ns",
+            "from_version": 1,
+            "to_version": 2,
+            "values": { "one": b64(b"1234567890") }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{migrated}");
+
     let (status, byte_quota) = request_json(
         &app,
         Method::PUT,
@@ -439,6 +514,115 @@ async fn state_timer_and_payload_quotas_reject_excess_and_release_on_delete() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{replaced_timer}");
+}
+
+#[tokio::test]
+async fn concurrent_state_and_timer_writes_cannot_exceed_quotas() {
+    let (app, pool) = configure_bot_app(|cfg| {
+        cfg.bot.max_state_keys_per_bot = 1;
+        cfg.bot.max_state_bytes_per_bot = 64;
+        cfg.bot.max_timers_per_bot = 1;
+    })
+    .await;
+    let runtime_token = enroll_runtime(&app).await;
+    let (_owner_id, owner_token) = register_and_login(&app, "botquotaowner2").await;
+    let room_id = create_room(&app, &owner_token).await;
+    let bot = provision_bot(
+        &app,
+        &pool,
+        &owner_token,
+        &runtime_token,
+        "Quota Race Bot",
+        BotKeys::generate(185),
+        &["manage_state", "manage_schedules"],
+        json!([]),
+    )
+    .await;
+    grant_all(
+        &app,
+        &owner_token,
+        &room_id,
+        &bot.capsule_id,
+        &["manage_state", "manage_schedules"],
+    )
+    .await;
+
+    let state_uris: Vec<String> = (0..8)
+        .map(|index| format!("/api/v1/bots/me/state/bot/ns/key-{index}"))
+        .collect();
+    let state_responses = futures::future::join_all(state_uris.iter().map(|uri| {
+        request_json(
+            &app,
+            Method::PUT,
+            uri,
+            Some(&bot.bot_token),
+            Some(json!({ "value_ciphertext": b64(b"value") })),
+        )
+    }))
+    .await;
+    assert_eq!(
+        state_responses
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::OK)
+            .count(),
+        1,
+        "{state_responses:?}"
+    );
+    assert_eq!(
+        state_responses
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::PAYLOAD_TOO_LARGE)
+            .count(),
+        7,
+        "{state_responses:?}"
+    );
+    let state_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_state WHERE bot_id = ?")
+        .bind(&bot.bot_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state_rows, 1);
+
+    let future = chrono::Utc::now() + chrono::Duration::hours(1);
+    let timer_responses = futures::future::join_all((0..8).map(|index| {
+        request_json(
+            &app,
+            Method::POST,
+            "/api/v1/bots/me/timers",
+            Some(&bot.bot_token),
+            Some(json!({
+                "kind": "once",
+                "when": future.to_rfc3339(),
+                "scope": format!("room/{room_id}"),
+                "name": format!("race-timer-{index}")
+            })),
+        )
+    }))
+    .await;
+    assert_eq!(
+        timer_responses
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::CREATED)
+            .count(),
+        1,
+        "{timer_responses:?}"
+    );
+    assert_eq!(
+        timer_responses
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::CONFLICT)
+            .count(),
+        7,
+        "{timer_responses:?}"
+    );
+    let active_timers: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM bot_timers WHERE bot_id = ? AND status = 'active'",
+    )
+    .bind(&bot.bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(active_timers, 1);
 }
 
 #[tokio::test]

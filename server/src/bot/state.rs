@@ -205,7 +205,7 @@ pub async fn list_state(
 }
 
 async fn check_quota(
-    pool: &SqlitePool,
+    conn: &mut sqlx::SqliteConnection,
     bot_id: &str,
     limits: &crate::bot_config::BotConfig,
     new_bytes: i64,
@@ -213,13 +213,13 @@ async fn check_quota(
 ) -> Result<(), ApiError> {
     let current_keys: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_state WHERE bot_id = ?")
         .bind(bot_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await?;
     let current_bytes: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(LENGTH(value_ciphertext)), 0) FROM bot_state WHERE bot_id = ?",
     )
     .bind(bot_id)
-    .fetch_one(pool)
+    .fetch_one(&mut *conn)
     .await?;
     if current_keys + new_keys > limits.max_state_keys_per_bot as i64
         || current_bytes + new_bytes > limits.max_state_bytes_per_bot as i64
@@ -255,85 +255,108 @@ pub async fn put_state(
     if namespace.is_empty() || namespace.len() > 128 || key.is_empty() || key.len() > 512 {
         return Err(ApiError::BadRequest("invalid_state_key".to_string()));
     }
-    let existing = sqlx::query(
-        "SELECT record_version, schema_version, LENGTH(value_ciphertext) AS len FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
-    )
-    .bind(bot_id)
-    .bind(&scope.kind)
-    .bind(&scope.key)
-    .bind(namespace)
-    .bind(key)
-    .fetch_optional(&state.pool)
-    .await?;
-    let current_version: i64 = existing
-        .as_ref()
-        .map(|r| r.try_get::<i64, _>("record_version").unwrap_or(0))
-        .unwrap_or(0);
-    let current_schema: i64 = existing
-        .as_ref()
-        .map(|r| r.try_get::<i64, _>("schema_version").unwrap_or(1))
-        .unwrap_or(1);
-    let current_len: i64 = existing
-        .as_ref()
-        .map(|r| r.try_get::<i64, _>("len").unwrap_or(0))
-        .unwrap_or(0);
-    if let Some(expected) = req.if_version {
-        if expected != current_version {
-            return Err(ApiError::ConflictWithDetails(
-                "state_version_conflict".to_string(),
-                json!({ "currentVersion": current_version }),
-            ));
-        }
-    }
-    if let Some(ref expected) = req.if_match {
-        let expected_num = expected.trim_matches('"').parse::<i64>().ok();
-        if expected_num != Some(current_version) {
-            return Err(ApiError::ConflictWithDetails(
-                "state_etag_conflict".to_string(),
-                json!({ "currentVersion": current_version }),
-            ));
-        }
-    }
-    if existing.is_none() {
-        check_quota(&state.pool, bot_id, &state.config.bot, bytes.len() as i64, 1).await?;
-    } else if bytes.len() as i64 > current_len {
-        check_quota(
-            &state.pool,
-            bot_id,
-            &state.config.bot,
-            bytes.len() as i64 - current_len,
-            0,
+    let mut conn = state.pool.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+    let result: Result<(), ApiError> = async {
+        let existing = sqlx::query(
+            "SELECT record_version, schema_version, LENGTH(value_ciphertext) AS len FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
         )
+        .bind(bot_id)
+        .bind(&scope.kind)
+        .bind(&scope.key)
+        .bind(namespace)
+        .bind(key)
+        .fetch_optional(&mut *conn)
         .await?;
+        let current_version: i64 = existing
+            .as_ref()
+            .map(|r| r.try_get::<i64, _>("record_version").unwrap_or(0))
+            .unwrap_or(0);
+        let current_schema: i64 = existing
+            .as_ref()
+            .map(|r| r.try_get::<i64, _>("schema_version").unwrap_or(1))
+            .unwrap_or(1);
+        let current_len: i64 = existing
+            .as_ref()
+            .map(|r| r.try_get::<i64, _>("len").unwrap_or(0))
+            .unwrap_or(0);
+        if let Some(expected) = req.if_version {
+            if expected != current_version {
+                return Err(ApiError::ConflictWithDetails(
+                    "state_version_conflict".to_string(),
+                    json!({ "currentVersion": current_version }),
+                ));
+            }
+        }
+        if let Some(ref expected) = req.if_match {
+            let expected_num = expected.trim_matches('"').parse::<i64>().ok();
+            if expected_num != Some(current_version) {
+                return Err(ApiError::ConflictWithDetails(
+                    "state_etag_conflict".to_string(),
+                    json!({ "currentVersion": current_version }),
+                ));
+            }
+        }
+        if existing.is_none() {
+            check_quota(
+                &mut conn,
+                bot_id,
+                &state.config.bot,
+                bytes.len() as i64,
+                1,
+            )
+            .await?;
+        } else if bytes.len() as i64 > current_len {
+            check_quota(
+                &mut conn,
+                bot_id,
+                &state.config.bot,
+                bytes.len() as i64 - current_len,
+                0,
+            )
+            .await?;
+        }
+        let expires_at = req
+            .ttl_seconds
+            .map(|ttl| Utc::now() + Duration::seconds(ttl.max(1)));
+        let new_version = current_version + 1;
+        sqlx::query(
+            r#"
+            INSERT INTO bot_state
+                (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext,
+                 record_version, schema_version, expires_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(bot_id, scope_kind, scope_key, namespace, key) DO UPDATE SET
+                value_ciphertext = excluded.value_ciphertext,
+                record_version = excluded.record_version,
+                expires_at = excluded.expires_at,
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+        )
+        .bind(bot_id)
+        .bind(&scope.kind)
+        .bind(&scope.key)
+        .bind(namespace)
+        .bind(key)
+        .bind(&bytes)
+        .bind(new_version)
+        .bind(current_schema)
+        .bind(expires_at)
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
     }
-    let expires_at = req
-        .ttl_seconds
-        .map(|ttl| Utc::now() + Duration::seconds(ttl.max(1)));
-    let new_version = current_version + 1;
-    sqlx::query(
-        r#"
-        INSERT INTO bot_state
-            (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext,
-             record_version, schema_version, expires_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(bot_id, scope_kind, scope_key, namespace, key) DO UPDATE SET
-            value_ciphertext = excluded.value_ciphertext,
-            record_version = excluded.record_version,
-            expires_at = excluded.expires_at,
-            updated_at = CURRENT_TIMESTAMP
-        "#,
-    )
-    .bind(bot_id)
-    .bind(&scope.kind)
-    .bind(&scope.key)
-    .bind(namespace)
-    .bind(key)
-    .bind(&bytes)
-    .bind(new_version)
-    .bind(current_schema)
-    .bind(expires_at)
-    .execute(&state.pool)
-    .await?;
+    .await;
+    match result {
+        Ok(()) => {
+            sqlx::query("COMMIT").execute(&mut *conn).await?;
+        }
+        Err(err) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            return Err(err);
+        }
+    }
+    drop(conn);
     get_state(&state.pool, bot_id, scope, namespace, key).await
 }
 
@@ -423,79 +446,113 @@ pub async fn state_transaction(
         };
         validated.push((op, scope, bytes));
     }
-    let mut tx = state.pool.begin().await?;
-    let mut versions = Vec::new();
-    for (op, scope, bytes) in validated {
-        let current: Option<(i64, i64)> = sqlx::query_as(
-            "SELECT record_version, schema_version FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
-        )
-        .bind(bot_id)
-        .bind(&scope.kind)
-        .bind(&scope.key)
-        .bind(&op.namespace)
-        .bind(&op.key)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let current_version = current.map(|c| c.0).unwrap_or(0);
-        if let Some(expected) = op.if_version {
-            if expected != current_version {
-                return Err(ApiError::ConflictWithDetails(
-                    "state_version_conflict".to_string(),
-                    json!({
-                        "key": op.key,
-                        "namespace": op.namespace,
-                        "currentVersion": current_version
-                    }),
-                ));
-            }
-        }
-        if op.op == "put" {
-            let bytes = bytes.unwrap();
-            let schema_version = current.map(|c| c.1).unwrap_or(1);
-            let expires_at = op.ttl_seconds.map(|ttl| Utc::now() + Duration::seconds(ttl.max(1)));
-            sqlx::query(
-                r#"
-                INSERT INTO bot_state
-                    (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext,
-                     record_version, schema_version, expires_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(bot_id, scope_kind, scope_key, namespace, key) DO UPDATE SET
-                    value_ciphertext = excluded.value_ciphertext,
-                    record_version = excluded.record_version,
-                    expires_at = excluded.expires_at,
-                    updated_at = CURRENT_TIMESTAMP
-                "#,
+    let mut conn = state.pool.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+    let result: Result<Value, ApiError> = async {
+        let mut versions = Vec::new();
+        for (op, scope, bytes) in validated {
+            let current: Option<(i64, i64, i64)> = sqlx::query_as(
+                "SELECT record_version, schema_version, LENGTH(value_ciphertext) FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
             )
             .bind(bot_id)
             .bind(&scope.kind)
             .bind(&scope.key)
             .bind(&op.namespace)
             .bind(&op.key)
-            .bind(&bytes)
-            .bind(current_version + 1)
-            .bind(schema_version)
-            .bind(expires_at)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *conn)
             .await?;
-            versions.push(json!({ "key": op.key, "namespace": op.namespace, "version": current_version + 1 }));
-        } else {
-            if current.is_some() {
+            let current_version = current.map(|c| c.0).unwrap_or(0);
+            let current_len = current.map(|c| c.2).unwrap_or(0);
+            if let Some(expected) = op.if_version {
+                if expected != current_version {
+                    return Err(ApiError::ConflictWithDetails(
+                        "state_version_conflict".to_string(),
+                        json!({
+                            "key": op.key,
+                            "namespace": op.namespace,
+                            "currentVersion": current_version
+                        }),
+                    ));
+                }
+            }
+            if op.op == "put" {
+                let bytes = bytes.unwrap();
+                if current.is_none() {
+                    check_quota(
+                        &mut conn,
+                        bot_id,
+                        &state.config.bot,
+                        bytes.len() as i64,
+                        1,
+                    )
+                    .await?;
+                } else if bytes.len() as i64 > current_len {
+                    check_quota(
+                        &mut conn,
+                        bot_id,
+                        &state.config.bot,
+                        bytes.len() as i64 - current_len,
+                        0,
+                    )
+                    .await?;
+                }
+                let schema_version = current.map(|c| c.1).unwrap_or(1);
+                let expires_at =
+                    op.ttl_seconds.map(|ttl| Utc::now() + Duration::seconds(ttl.max(1)));
                 sqlx::query(
-                    "DELETE FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
+                    r#"
+                    INSERT INTO bot_state
+                        (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext,
+                         record_version, schema_version, expires_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(bot_id, scope_kind, scope_key, namespace, key) DO UPDATE SET
+                        value_ciphertext = excluded.value_ciphertext,
+                        record_version = excluded.record_version,
+                        expires_at = excluded.expires_at,
+                        updated_at = CURRENT_TIMESTAMP
+                    "#,
                 )
                 .bind(bot_id)
                 .bind(&scope.kind)
                 .bind(&scope.key)
                 .bind(&op.namespace)
                 .bind(&op.key)
-                .execute(&mut *tx)
+                .bind(&bytes)
+                .bind(current_version + 1)
+                .bind(schema_version)
+                .bind(expires_at)
+                .execute(&mut *conn)
                 .await?;
+                versions.push(json!({ "key": op.key, "namespace": op.namespace, "version": current_version + 1 }));
+            } else {
+                if current.is_some() {
+                    sqlx::query(
+                        "DELETE FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
+                    )
+                    .bind(bot_id)
+                    .bind(&scope.kind)
+                    .bind(&scope.key)
+                    .bind(&op.namespace)
+                    .bind(&op.key)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                versions.push(json!({ "key": op.key, "namespace": op.namespace, "deleted": true }));
             }
-            versions.push(json!({ "key": op.key, "namespace": op.namespace, "deleted": true }));
+        }
+        Ok(json!({ "results": versions }))
+    }
+    .await;
+    match result {
+        Ok(response) => {
+            sqlx::query("COMMIT").execute(&mut *conn).await?;
+            Ok(response)
+        }
+        Err(err) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(err)
         }
     }
-    tx.commit().await?;
-    Ok(json!({ "results": versions }))
 }
 
 pub async fn list_state_partitions(
@@ -541,83 +598,103 @@ pub async fn state_migrate(
     if req.to_version != req.from_version + 1 || req.from_version < 1 {
         return Err(ApiError::BadRequest("invalid_migration_version".to_string()));
     }
-    let mut tx = state.pool.begin().await?;
-    let rows = sqlx::query(
-        "SELECT key, record_version, schema_version FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ?",
-    )
-    .bind(bot_id)
-    .bind(&scope.kind)
-    .bind(&scope.key)
-    .bind(&req.namespace)
-    .fetch_all(&mut *tx)
-    .await?;
-    for row in rows {
-        let schema_version: i64 = row.try_get("schema_version")?;
-        if schema_version != req.from_version {
-            return Err(ApiError::Conflict("state_schema_version_mismatch".to_string()));
-        }
-    }
-    if let Some(values) = req.values {
-        let current_keys: Vec<String> = sqlx::query_scalar(
-            "SELECT key FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ?",
+    let mut conn = state.pool.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+    let result: Result<Value, ApiError> = async {
+        let rows = sqlx::query(
+            "SELECT key, record_version, schema_version, LENGTH(value_ciphertext) AS len FROM bot_state WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ?",
         )
         .bind(bot_id)
         .bind(&scope.kind)
         .bind(&scope.key)
         .bind(&req.namespace)
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *conn)
         .await?;
-        for (key, ct) in &values {
-            let bytes = decode_ciphertext(ct)?;
-            if current_keys.contains(key) {
-                sqlx::query(
-                    "UPDATE bot_state SET value_ciphertext = ?, schema_version = ?, record_version = record_version + 1, updated_at = CURRENT_TIMESTAMP WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
-                )
-                .bind(&bytes)
-                .bind(req.to_version)
-                .bind(bot_id)
-                .bind(&scope.kind)
-                .bind(&scope.key)
-                .bind(&req.namespace)
-                .bind(key)
-                .execute(&mut *tx)
-                .await?;
-            } else {
-                sqlx::query(
-                    "INSERT INTO bot_state (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext, record_version, schema_version) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
-                )
-                .bind(bot_id)
-                .bind(&scope.kind)
-                .bind(&scope.key)
-                .bind(&req.namespace)
-                .bind(key)
-                .bind(&bytes)
-                .bind(req.to_version)
-                .execute(&mut *tx)
-                .await?;
+        let mut current_lengths = std::collections::HashMap::new();
+        for row in rows {
+            let schema_version: i64 = row.try_get("schema_version")?;
+            if schema_version != req.from_version {
+                return Err(ApiError::Conflict("state_schema_version_mismatch".to_string()));
+            }
+            let key: String = row.try_get("key")?;
+            let len: i64 = row.try_get("len")?;
+            current_lengths.insert(key, len);
+        }
+        if let Some(values) = req.values {
+            for (key, ct) in &values {
+                let bytes = decode_ciphertext(ct)?;
+                if let Some(old_len) = current_lengths.get(key) {
+                    let delta = bytes.len() as i64 - *old_len;
+                    if delta > 0 {
+                        check_quota(&mut conn, bot_id, &state.config.bot, delta, 0).await?;
+                    }
+                    sqlx::query(
+                        "UPDATE bot_state SET value_ciphertext = ?, schema_version = ?, record_version = record_version + 1, updated_at = CURRENT_TIMESTAMP WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ? AND key = ?",
+                    )
+                    .bind(&bytes)
+                    .bind(req.to_version)
+                    .bind(bot_id)
+                    .bind(&scope.kind)
+                    .bind(&scope.key)
+                    .bind(&req.namespace)
+                    .bind(key)
+                    .execute(&mut *conn)
+                    .await?;
+                } else {
+                    check_quota(
+                        &mut conn,
+                        bot_id,
+                        &state.config.bot,
+                        bytes.len() as i64,
+                        1,
+                    )
+                    .await?;
+                    sqlx::query(
+                        "INSERT INTO bot_state (bot_id, scope_kind, scope_key, namespace, key, value_ciphertext, record_version, schema_version) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+                    )
+                    .bind(bot_id)
+                    .bind(&scope.kind)
+                    .bind(&scope.key)
+                    .bind(&req.namespace)
+                    .bind(key)
+                    .bind(&bytes)
+                    .bind(req.to_version)
+                    .execute(&mut *conn)
+                    .await?;
+                }
             }
         }
+        sqlx::query(
+            "UPDATE bot_state SET schema_version = ? WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ?",
+        )
+        .bind(req.to_version)
+        .bind(bot_id)
+        .bind(&scope.kind)
+        .bind(&scope.key)
+        .bind(&req.namespace)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "INSERT INTO bot_state_migrations (id, bot_id, namespace, capsule_version_id, from_version, to_version, status, completed_at) VALUES (?, ?, ?, NULL, ?, ?, 'completed', CURRENT_TIMESTAMP)",
+        )
+        .bind(new_id("mig"))
+        .bind(bot_id)
+        .bind(&req.namespace)
+        .bind(req.from_version)
+        .bind(req.to_version)
+        .execute(&mut *conn)
+        .await?;
+        Ok(json!({ "status": "completed", "fromVersion": req.from_version, "toVersion": req.to_version }))
     }
-    sqlx::query(
-        "UPDATE bot_state SET schema_version = ? WHERE bot_id = ? AND scope_kind = ? AND scope_key = ? AND namespace = ?",
-    )
-    .bind(req.to_version)
-    .bind(bot_id)
-    .bind(&scope.kind)
-    .bind(&scope.key)
-    .bind(&req.namespace)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO bot_state_migrations (id, bot_id, namespace, capsule_version_id, from_version, to_version, status, completed_at) VALUES (?, ?, ?, NULL, ?, ?, 'completed', CURRENT_TIMESTAMP)",
-    )
-    .bind(new_id("mig"))
-    .bind(bot_id)
-    .bind(&req.namespace)
-    .bind(req.from_version)
-    .bind(req.to_version)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(json!({ "status": "completed", "fromVersion": req.from_version, "toVersion": req.to_version }))
+    .await;
+    match result {
+        Ok(response) => {
+            sqlx::query("COMMIT").execute(&mut *conn).await?;
+            Ok(response)
+        }
+        Err(err) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(err)
+        }
+    }
 }
