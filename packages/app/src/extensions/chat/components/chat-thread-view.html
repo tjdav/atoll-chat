@@ -202,11 +202,9 @@
   .chat-msg__send-error { flex: 1 1 100%; color: var(--color-danger-text); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
   .chat-msg__state[data-send-state="preparing"] ui-icon { animation: chat-send-bob 1.1s ease-in-out infinite alternate; }
   .chat-msg__state[data-send-state="sending"] ui-icon { animation: chat-send-glide 0.9s ease-in-out infinite alternate; }
-  .chat-msg__state[data-send-state="reconnecting"] ui-icon { animation: chat-send-spin 1.2s linear infinite; }
   .chat-msg__state[data-send-state="sent"] ui-icon { animation: chat-send-pop 220ms var(--motion-ease-out, ease-out); }
   @keyframes chat-send-bob { from { transform: translateY(-1px); } to { transform: translateY(1px); } }
   @keyframes chat-send-glide { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
-  @keyframes chat-send-spin { to { transform: rotate(360deg); } }
   @keyframes chat-send-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
     .chat-msg__state ui-icon { animation: none !important; }
@@ -387,15 +385,20 @@
       stateEl.setAttribute('role', sendState === 'failed' ? 'alert' : 'status')
       stateEl.setAttribute('aria-live', sendState === 'failed' ? 'assertive' : 'polite')
       stateEl.setAttribute('aria-atomic', 'true')
+      const paintStateIcon = (icon) => {
+        icon.setAttribute('name', SEND_STATE_ICONS[sendState])
+        if (sendState === 'reconnecting') icon.setAttribute('animate', 'spin')
+        else icon.removeAttribute('animate')
+      }
       const currentIcon = stateEl.querySelector('ui-icon')
       if (currentIcon) {
-        currentIcon.setAttribute('name', SEND_STATE_ICONS[sendState])
+        paintStateIcon(currentIcon)
       } else {
         const stateIcon = document.createElement('ui-icon')
-        stateIcon.setAttribute('name', SEND_STATE_ICONS[sendState])
         stateIcon.setAttribute('size', 'xs')
         stateIcon.setAttribute('variant', 'line-duotone')
         stateIcon.setAttribute('aria-hidden', 'true')
+        paintStateIcon(stateIcon)
         stateEl.prepend(stateIcon)
       }
       let progressEl = stateEl.querySelector('.chat-msg__state-progress')

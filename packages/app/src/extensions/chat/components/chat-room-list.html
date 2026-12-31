@@ -178,6 +178,8 @@
       if (outbound) {
         const outboundState = item.outboundState ?? ''
         outbound.hidden = !outboundState
+        if (outboundState === 'reconnecting') outbound.setAttribute('animate', 'spin')
+        else outbound.removeAttribute('animate')
         if (outboundState) {
           const label = i18n.t(`sendState.${outboundState}`)
           outbound.setAttribute('name', OUTBOUND_ROOM_ICONS[outboundState] ?? 'clock-circle')
