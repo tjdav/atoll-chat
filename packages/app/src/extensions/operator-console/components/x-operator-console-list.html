@@ -95,8 +95,9 @@
     const relativeTime = (value) => {
       const ts = Date.parse(String(value ?? ''))
       if (!Number.isFinite(ts)) return ''
+      const seconds = Math.round((ts - Date.now()) / 1000)
+      if (Math.abs(seconds) < 60) return i18n.formatRelativeTime(seconds, 'second', { numeric: 'auto' })
       const minutes = Math.round((ts - Date.now()) / 60000)
-      if (Math.abs(minutes) < 1) return i18n.formatRelativeTime(0, 'minute')
       if (Math.abs(minutes) < 60) return i18n.formatRelativeTime(minutes, 'minute')
       const hours = Math.round(minutes / 60)
       if (Math.abs(hours) < 24) return i18n.formatRelativeTime(hours, 'hour')

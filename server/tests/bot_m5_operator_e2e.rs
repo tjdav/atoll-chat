@@ -46,7 +46,7 @@ async fn echo_operator_match_deploy_queue_respond_and_pinned_continuation_result
     let server_app = app.clone();
     tokio::spawn(async move { let _ = axum::serve(server_listener, server_app).await; });
 
-    let (_owner_id, owner_token) = register_and_login(&app, "botoperatore2eowner").await;
+    let (owner_id, owner_token) = register_and_login(&app, "botoperatore2eowner").await;
     let (operator_id, operator_token) = register_extra_user(&app, &pool, "botoperatore2eop").await;
     let room_id = create_room(&app, &owner_token).await;
     let user_secret = x25519_dalek::StaticSecret::from([23u8; 32]);
@@ -124,6 +124,7 @@ async fn echo_operator_match_deploy_queue_respond_and_pinned_continuation_result
     let (status, queue) = request_json(&app, Method::GET, &format!("/api/v1/bots/{bot_id}/operator-queue?status=pending"), Some(&operator_token), None).await;
     assert_eq!(status, StatusCode::OK, "{queue}");
     let entry = queue.as_array().unwrap().first().expect("pending operator queue entry");
+    assert_eq!(entry["requester_user_id"], owner_id);
     let request_id = entry["request_id"].as_str().unwrap().to_string();
     let (status, detail) = request_json(&app, Method::GET, &format!("/api/v1/bots/{bot_id}/operator-queue/{request_id}"), Some(&operator_token), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");

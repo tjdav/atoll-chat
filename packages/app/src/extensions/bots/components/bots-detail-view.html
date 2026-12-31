@@ -48,6 +48,7 @@
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
+    let versionNotice = null
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
     const {
       assetSlotAccept,
@@ -81,11 +82,15 @@
     }
 
     const renderCapsule = async (capsuleId) => {
+      const renderSeq = seq
+      const stale = () => renderSeq !== seq || signal.aborted
       const capsule = await bot.getCapsule(capsuleId)
+      if (stale()) return
       const [meta, versionsRaw] = await Promise.all([
         capsule.bot_id ? bot.getBot(capsule.bot_id).catch(() => null) : Promise.resolve(null),
         bot.listVersions(capsule.id).catch(() => [])
       ])
+      if (stale()) return
       clear()
       const dl = document.createElement('dl')
       dl.className = 'bots-detail__rows'
@@ -183,6 +188,9 @@
         if (error) versionStatus.dataset.error = 'true'
         else delete versionStatus.dataset.error
       }
+      if (versionNotice?.routeId === capsule.id) {
+        setVersionStatus(versionNotice.text, versionNotice.error)
+      }
       const versions = normalizeVersions(versionsRaw)
       if (versions.length === 0) {
         const empty = document.createElement('p')
@@ -221,9 +229,9 @@
                 const nextSlots = new Set(nextBindings.map((binding) => binding.slotId))
                 const missingSlots = [...new Set(previousBindings.map((binding) => binding.slotId))].filter((slotId) => !nextSlots.has(slotId))
                 if (missingSlots.length > 0) {
-                  setVersionStatus(i18n.t('bots.assetReattachNeeded', { count: missingSlots.length }), true)
+                  versionNotice = { routeId: capsule.id, text: i18n.t('bots.assetReattachNeeded', { count: missingSlots.length }), error: true }
                 } else {
-                  setVersionStatus(i18n.t('bots.versionActivated'))
+                  versionNotice = { routeId: capsule.id, text: i18n.t('bots.versionActivated'), error: false }
                 }
                 await sync()
               } catch (err) {
@@ -270,7 +278,7 @@
               bot.listCapsuleAssetBindings(capsule.id, activeVersion).catch(() => []),
               chat.listRooms().catch(() => [])
             ])
-            if (signal.aborted) return
+            if (stale()) return
             const bindings = normalizeAssetBindings(bindingsRaw)
             const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
             const assetList = document.createElement('div')
@@ -476,6 +484,7 @@
           bot.listBotTokens(botId).catch(() => []),
           bot.listOperators(botId).catch(() => [])
         ])
+        if (stale()) return
         const sectionTitle = (key) => {
           const title = document.createElement('p')
           title.className = 'bots-detail__section-title'

@@ -37,6 +37,7 @@
     const statusEl = refs('statusEl')
     let seq = 0
     let busy = false
+    let answeredNoticeKey = null
 
     const setStatus = (message, error = false) => {
       state.statusText = message
@@ -77,8 +78,9 @@
     const relativeTime = (value) => {
       const ts = Date.parse(String(value ?? ''))
       if (!Number.isFinite(ts)) return ''
+      const seconds = Math.round((ts - Date.now()) / 1000)
+      if (Math.abs(seconds) < 60) return i18n.formatRelativeTime(seconds, 'second', { numeric: 'auto' })
       const minutes = Math.round((ts - Date.now()) / 60000)
-      if (Math.abs(minutes) < 1) return i18n.formatRelativeTime(0, 'minute')
       if (Math.abs(minutes) < 60) return i18n.formatRelativeTime(minutes, 'minute')
       const hours = Math.round(minutes / 60)
       if (Math.abs(hours) < 24) return i18n.formatRelativeTime(hours, 'hour')
@@ -164,13 +166,15 @@
             requestId,
             response: { body: text }
           })
+          answeredNoticeKey = `${botId}:${requestId}`
           await load({ preserveStatus: true })
           setStatus(i18n.t('operatorConsole.answered'))
           busy = false
         } catch (err) {
           if (err?.status === 409 || err?.status === 410) {
-            setStatus(i18n.t('operatorConsole.conflict'), true)
+            answeredNoticeKey = null
             await load()
+            setStatus(i18n.t('operatorConsole.conflict'), true)
           } else {
             setStatus(err?.message ?? String(err), true)
           }
@@ -198,7 +202,10 @@
         content.replaceChildren()
         return
       }
-      if (!preserveStatus) setStatus(i18n.t('operatorConsole.loading'))
+      const noticeKey = `${botId}:${requestId}`
+      if (answeredNoticeKey && answeredNoticeKey !== noticeKey) answeredNoticeKey = null
+      const keepAnsweredNotice = answeredNoticeKey === noticeKey
+      if (!preserveStatus && !keepAnsweredNotice) setStatus(i18n.t('operatorConsole.loading'))
       try {
         const [entry, meta, userKey] = await Promise.all([
           bot.getQueueEntry(botId, requestId),
@@ -215,7 +222,8 @@
         }
         if (current !== seq || signal.aborted) return
         renderEntry({ botId, requestId, entry, meta, payload, decryptError, requester })
-        if (!preserveStatus) setStatus('')
+        if (keepAnsweredNotice) setStatus(i18n.t('operatorConsole.answered'))
+        else if (!preserveStatus) setStatus('')
       } catch (err) {
         if (current !== seq || signal.aborted) return
         content.replaceChildren()
