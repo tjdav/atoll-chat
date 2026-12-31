@@ -777,3 +777,178 @@ test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y',
   await expect(modal.locator('button[data-surface-id="main"]')).toBeVisible()
   await expect(modal.locator('button[data-surface-id="header-widget"]')).toHaveCount(0)
 })
+
+test('capsule rail, list and detail surfaces dock into native shell regions @chat @a11y @responsive', async ({ page }, testInfo) => {
+  await seedSession(page)
+  const botKeys = generateUserKeyPair()
+  let commandBody = null
+  const source = '<template><div class="dock-widget"><ui-text token="label"></ui-text><ui-button action="ping">Ping</ui-button></div></template><script type="module">export const getters = { label: ({ state }) => state.label ?? "Docked Widget" }</script>'
+  const meta = {
+    ...BOT_META,
+    displayName: 'Dock Bot',
+    handle: 'dock-bot',
+    surfaces: [
+      { id: 'main', kind: 'modal', scope: 'room', label: 'Main Modal' },
+      { id: 'rail-board', kind: 'rail', scope: 'room', label: 'Rail Board' },
+      { id: 'list-board', kind: 'list', scope: 'room', label: 'List Board' },
+      { id: 'detail-board', kind: 'detail', scope: 'room', label: 'Detail Board' }
+    ],
+    actions: [{ name: 'ping', description: 'Ping', argsSchema: { type: 'object', properties: {} } }],
+    keyBundle: { version: 1, botCommandPubkey: botKeys.publicKey }
+  }
+  const grant = {
+    ...GRANT,
+    room_id: 'room-dock-1',
+    capsule_name: 'Dock Bot',
+    capsule_handle: 'dock-bot'
+  }
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/encryption-key$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'encryption_key_not_registered' }) })
+  })
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'room-dock-1', name: 'Dock Room' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        rooms: [{ id: 'room-dock-1', name: 'Dock Room', current_user_role: 'owner', metadata_version: 1 }]
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-dock-1\/bots$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ grants: [grant] })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-dock-1\/surfaces$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-dock-1\/sessions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ sessions: [] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/manifest$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      capsuleId: 'cap-1',
+      version: '1.0.0',
+      handle: 'dock-bot',
+      actions: meta.actions,
+      ui: { componentTag: 'x-dock-widget', source }
+    })
+  }))
+  await page.route(/\/api\/v1\/surfaces\/[^/]+\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-dock-1\/bot-commands$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    commandBody = route.request().postDataJSON()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ command_id: 'cmd-1', state: 'queued' })
+    })
+  })
+  await page.route(/\/api\/v1\/users\/me\/commands\/cmd-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'cmd-1', state: 'completed', result_ciphertext: null })
+  }))
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Dock Room')
+  expect(roomId).toBe('room-dock-1')
+
+  const viewport = page.viewportSize()
+  const compact = testInfo.project.name === 'mobile'
+  const openCatalog = async () => {
+    await page.locator('chat-room-header [data-action="open-capsule-surfaces"]').click()
+    const modal = page.locator('bots-capsule-surfaces-modal')
+    await expect(modal).toBeVisible()
+    return modal
+  }
+
+  let modal = await openCatalog()
+  await expect(modal.locator('button[data-surface-id="main"]')).toBeVisible()
+  await modal.locator('button[data-surface-id="list-board"]').click()
+  await expect(modal).toHaveCount(0)
+  const listDock = page.locator('.surface-host__dock--list capsule-surface-host[surface-id="list-board"]')
+  await expect(listDock).toBeVisible()
+  await expect(listDock.locator('.capsule-surface[data-kind="list"][data-docked="true"]')).toBeVisible()
+  await expect(listDock.locator('.dock-widget')).toContainText('Docked Widget')
+  const listPaneBox = await page.locator('.surface-host__list').boundingBox()
+  const listDockBox = await listDock.boundingBox()
+  expect(Math.abs(listDockBox.width - listPaneBox.width)).toBeLessThanOrEqual(2)
+  expect(Math.abs(listDockBox.height - listPaneBox.height)).toBeLessThanOrEqual(2)
+  if (compact) await expect(page.locator('.surface-host__detail')).toBeHidden()
+  await audit(page, 'docked capsule list surface')
+  await listDock.locator('.capsule-surface__close').click()
+  await expect(listDock).toHaveCount(0)
+  if (compact) await expect(page.locator('.surface-host__detail')).toBeVisible()
+
+  modal = await openCatalog()
+  await modal.locator('button[data-surface-id="detail-board"]').click()
+  await expect(modal).toHaveCount(0)
+  const detailDock = page.locator('.surface-host__dock--detail capsule-surface-host[surface-id="detail-board"]')
+  await expect(detailDock).toBeVisible()
+  await expect(detailDock.locator('.capsule-surface[data-kind="detail"][data-docked="true"]')).toBeVisible()
+  await audit(page, 'docked capsule detail surface')
+  await detailDock.locator('ui-button').click()
+  await expect.poll(() => commandBody).toBeTruthy()
+  expect(commandBody.bot_id).toBe('bot-1')
+  expect(commandBody.action).toBe('ping')
+  expect(commandBody.origin.capsule_id).toBe('cap-1')
+  await detailDock.locator('.capsule-surface__close').click()
+  await expect(detailDock).toHaveCount(0)
+
+  modal = await openCatalog()
+  await modal.locator('button[data-surface-id="rail-board"]').click()
+  await expect(modal).toHaveCount(0)
+  const railDock = page.locator('.surface-host__rail-dock capsule-surface-host[surface-id="rail-board"]')
+  await expect(railDock).toBeVisible()
+  await expect(railDock.locator('.capsule-surface[data-kind="rail"][data-docked="true"]')).toBeVisible()
+  await expect(page.locator('[data-testid="surface-host"]')).toHaveAttribute('data-rail-dock', 'true')
+  const railDockBox = await page.locator('.surface-host__rail-dock').boundingBox()
+  if (compact) {
+    expect(Math.abs(railDockBox.width - viewport.width)).toBeLessThanOrEqual(1)
+    await expect(page.locator('.surface-host__list')).toBeHidden()
+    await expect(page.locator('.surface-host__detail')).toBeHidden()
+  } else {
+    expect(railDockBox.width).toBeGreaterThanOrEqual(239)
+  }
+  await audit(page, 'docked capsule rail surface')
+  await page.keyboard.press('Escape')
+  await expect(railDock).toHaveCount(0)
+  await expect(page.locator('[data-testid="surface-host"]')).toHaveAttribute('data-rail-dock', 'false')
+  await expect(page.locator('.surface-host__detail-body chat-detail-view')).toBeVisible()
+})

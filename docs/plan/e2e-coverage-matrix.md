@@ -156,9 +156,9 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Operator console payload decrypt + encrypted response | app | `bot-operator-console.spec.js:19` | covered | Mocked queue APIs; verifies response envelope with bot key; axe audit. |
 | Capsule builder match/compose/preview/dry-run UI/deploy | app | `bot-platform.spec.js:345` | covered | Mocked builder APIs; validates preview mount and deploy payload; axe audit. |
 | Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:493` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; axe audit. |
-| Embedded surface shell docking and full mobile/a11y surface matrix | - | - | gap | Modal/host presentation exists; true shell docking for rail/list/detail/slot pending. |
-
 | Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:659` | covered | Docks into chat header slot, sends command, hides from modal catalog; axe audit. |
+| Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:781` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
+| Full modal/floating/sheet/popover mobile/a11y surface matrix | - | - | gap | Overlay hosts exist; full cross-viewport interaction/a11y matrix pending. |
 
 ### security
 

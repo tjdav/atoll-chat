@@ -27,6 +27,7 @@ export function createCapsuleSurfaceSession ({
   roomId,
   model,
   signal,
+  docked = false,
   onClose = null,
   onStatus = () => {}
 } = {}) {
@@ -43,6 +44,7 @@ export function createCapsuleSurfaceSession ({
   host.setAttribute('surface-id', model.surface.id)
   host.setAttribute('kind', model.surface.kind)
   host.setAttribute('label', model.surface.label || model.surface.id)
+  if (docked) host.setAttribute('docked', '')
 
   if (onClose) {
     host.addEventListener('capsule-surface-close', onClose, { signal: sessionSignal })

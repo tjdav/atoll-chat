@@ -1,10 +1,21 @@
 <template id="surface-host">
-  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-immersive="{{ immersiveAttr }}" data-testid="surface-host" ref="rootEl">
-    <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
+  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-immersive="{{ immersiveAttr }}" data-rail-dock="{{ railDockAttr }}" data-testid="surface-host" ref="rootEl">
+    <aside class="surface-host__rail-dock" ref="railDock" hidden="{{ hideRailDock }}" aria-label="{{ railDockLabel }}">
+      <div class="surface-host__dock-body" ref="railDockBody"></div>
+    </aside>
+    <section class="surface-host__list" hidden="{{ hideList }}" aria-label="{{ listPanel }}">
+      <div class="surface-host__list-body" ref="listPane"></div>
+      <div class="surface-host__dock surface-host__dock--list" ref="listDock" hidden="{{ hideListDock }}" role="region" aria-label="{{ listDockLabel }}">
+        <div class="surface-host__dock-body" ref="listDockBody"></div>
+      </div>
+    </section>
     <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
     <section class="surface-host__detail" role="{{ detailRoleAttr }}" aria-modal="{{ detailModalAttr }}" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
       <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="alt-arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
+      <div class="surface-host__dock surface-host__dock--detail" ref="detailDock" hidden="{{ hideDetailDock }}" role="region" aria-label="{{ detailDockLabel }}">
+        <div class="surface-host__dock-body" ref="detailDockBody"></div>
+      </div>
     </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay" data-presentation="{{ overlayPresentation }}">
       <div class="surface-host__overlay-card" role="{{ overlayRole }}" aria-modal="{{ overlayModalAttr }}" aria-label="{{ overlayLabelAttr }}" data-presentation="{{ overlayPresentation }}" data-self-chrome="{{ selfChrome }}">
@@ -52,14 +63,41 @@
     min-height: 0;
     width: 100%;
   }
-  .surface-host__list {
-    width: clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
-    flex: 0 0 clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
-    overflow-y: auto;
+  .surface-host__rail-dock {
+    width: clamp(240px, 25vw, 280px);
+    flex: 0 0 clamp(240px, 25vw, 280px);
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-panel);
     background: var(--color-surface-0);
   }
+  .surface-host__rail-dock[hidden] { display: none; }
+  .surface-host__list {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
+    flex: 0 0 clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+    background: var(--color-surface-0);
+  }
+  .surface-host__list-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .surface-host__dock {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--color-surface-0);
+  }
+  .surface-host__dock[hidden] { display: none; }
+  .surface-host__dock-body { flex: 1; min-width: 0; min-height: 0; display: flex; }
+  .surface-host__dock-body > capsule-surface-host { flex: 1; min-width: 0; min-height: 0; }
   .surface-host__resizer { position: absolute; inset-block: 0; inset-inline-start: calc(clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max)) + var(--space-1)); width: var(--space-2); cursor: col-resize; z-index: 6; }
   .surface-host__resizer::after { content: ''; position: absolute; inset-block: 12px; inset-inline-start: 3px; width: 2px; border-radius: var(--radius-pill); background: transparent; transition: background var(--motion-duration-fast) var(--motion-ease-out); }
   .surface-host__resizer:hover::after, .surface-host__resizer:focus-visible::after { background: var(--color-accent-500); }
@@ -127,6 +165,7 @@
   }
   @media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) {
     .surface-host { gap: 0; }
+    .surface-host__rail-dock,
     .surface-host__list,
     .surface-host__detail {
       width: 100%;
@@ -134,6 +173,8 @@
       border-radius: 0;
       box-shadow: none;
     }
+    .surface-host[data-rail-dock="true"] .surface-host__list,
+    .surface-host[data-rail-dock="true"] .surface-host__detail { display: none; }
     .surface-host[data-immersive="true"] .surface-host__detail {
       padding: 0;
       background: var(--color-call-bg);
@@ -313,7 +354,8 @@
       compact: false,
       gate: false,
       locked: false,
-      biometricUnlock: false
+      biometricUnlock: false,
+      dockKind: ''
     }
   }
 
@@ -322,9 +364,16 @@
     immersiveAttr: ({ state }) => String(Boolean(state.immersive)),
     detailRoleAttr: ({ state }) => (state.immersive ? 'dialog' : null),
     detailModalAttr: ({ state }) => (state.immersive ? 'true' : null),
-    hideList: ({ state }) => !state.hasList,
-    mobileView: ({ state }) => (!state.hasList || state.hasDetailId ? 'detail' : 'list'),
-    hideMobileBack: ({ state }) => !state.compact || !state.hasList || !state.hasDetailId,
+    railDockAttr: ({ state }) => String(state.dockKind === 'rail'),
+    hideRailDock: ({ state }) => state.dockKind !== 'rail',
+    hideListDock: ({ state }) => state.dockKind !== 'list',
+    hideDetailDock: ({ state }) => state.dockKind !== 'detail',
+    hideList: ({ state }) => !state.hasList && state.dockKind !== 'list',
+    mobileView: ({ state }) => {
+      if (state.dockKind === 'list') return 'list'
+      return !state.hasList || state.hasDetailId ? 'detail' : 'list'
+    },
+    hideMobileBack: ({ state }) => !state.compact || !state.hasList || !state.hasDetailId || state.dockKind === 'detail',
     backAttr: ({ state }) => (state.hasList && state.hasDetailId ? 'true' : null),
     hideOverlay: ({ state }) => !state.modalTitle,
     overlayTitle: ({ state }) => state.modalTitle,
@@ -336,6 +385,9 @@
     overlayLabelAttr: ({ state }) => (state.selfChrome ? null : state.modalTitle),
     listPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.listPanel'),
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
+    railDockLabel: ({ i18n }) => i18n.t('surfacehost.arialabel.railDock'),
+    listDockLabel: ({ i18n }) => i18n.t('surfacehost.arialabel.listDock'),
+    detailDockLabel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailDock'),
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
     resizeList: ({ i18n }) => i18n.t('surfacehost.arialabel.resizeList'),
@@ -354,10 +406,11 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal, push }) {
+  export async function client({ state, refs, extensions, router, auth, chat, bot, capsule, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal, push }) {
     push.init()
     const { initBootScreen } = await import('../../lib/boot-screen.js')
     const bootScreen = initBootScreen({ i18n, signal })
+    const { createCapsuleSurfaceSession } = await import('../../lib/bot/capsule-surface-session.js')
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
     if (redirectToNativeOnboardingIfNeeded()) return
     // A generated username must be saved before the app opens; the save
@@ -371,6 +424,13 @@
     const rootEl = refs('rootEl')
     const resizer = refs('resizer')
     const detailPane = refs('detailPane')
+    const dockBodies = {
+      rail: refs('railDockBody'),
+      list: refs('listDockBody'),
+      detail: refs('detailDockBody')
+    }
+    let dockSession = null
+    let dockRoomId = ''
     const compactQuery = globalThis.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
     const syncCompact = () => { state.compact = Boolean(compactQuery?.matches) }
     syncCompact()
@@ -471,6 +531,65 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && mountedOverlayRoute && !state.selfChrome) router.dismiss()
     }, { signal })
+
+    const closeDock = () => {
+      const session = dockSession
+      dockSession = null
+      dockRoomId = ''
+      if (session) session.destroy()
+      for (const body of Object.values(dockBodies)) body.replaceChildren()
+      if (state.dockKind) state.dockKind = ''
+    }
+
+    const showDock = (request) => {
+      if (!request) {
+        closeDock()
+        return
+      }
+      const body = dockBodies[request.kind]
+      if (!body || !request.roomId || !request.model?.surface) {
+        closeDock()
+        return
+      }
+      closeDock()
+      dockRoomId = request.roomId
+      state.dockKind = request.kind
+      const session = createCapsuleSurfaceSession({
+        capsule,
+        bot,
+        i18n,
+        roomId: request.roomId,
+        model: request.model,
+        signal,
+        docked: true,
+        onClose: () => { storeActions.set('capsuleDock', null) },
+        onStatus: (text, error = false) => {
+          if (error && text) storeActions.set('toast', { message: text, kind: 'error' })
+        }
+      })
+      dockSession = session
+      body.appendChild(session.host)
+      let attempts = 0
+      const focusDock = () => {
+        if (dockSession !== session) return
+        const target = body.querySelector('.capsule-surface')
+        if (target) {
+          target.focus?.()
+          return
+        }
+        if (attempts++ < 40) setTimeout(focusDock, 25)
+      }
+      focusDock()
+    }
+
+    storeActions.subscribe('capsuleDock', showDock, signal)
+    showDock(storeActions.get('capsuleDock'))
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || state.modalTitle || router.getRoute().overlay || !state.dockKind) return
+      event.preventDefault()
+      storeActions.set('capsuleDock', null)
+    }, { signal })
+    signal.addEventListener('abort', closeDock, { once: true })
 
     mobileBackBtn.addEventListener('click', () => {
       const ext = extensions.get(state.extId)
@@ -779,6 +898,8 @@
     }
 
     router.subscribe((route) => {
+      const routeRoomId = route.params?.roomId ?? route.id ?? ''
+      if (dockRoomId && routeRoomId !== dockRoomId) storeActions.set('capsuleDock', null)
       enqueueSync(route)
       if (realtimeStarted && route.rail === 'core.chat' && route.id) {
         socket.subscribeRoom(route.id)

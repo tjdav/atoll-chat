@@ -1,7 +1,7 @@
 <template id="capsule-surface-host">
-  <section class="capsule-surface" tabindex="-1" data-testid="capsule-surface-host" data-kind="{{ surfaceKind }}" data-mode="{{ surfaceMode }}" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ labelText }}" ref="rootEl">
+  <section class="capsule-surface" tabindex="-1" data-testid="capsule-surface-host" data-kind="{{ surfaceKind }}" data-mode="{{ surfaceMode }}" data-docked="{{ dockedAttr }}" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ labelText }}" ref="rootEl">
     <header class="capsule-surface__header" ref="headerEl">
-      <h2 class="capsule-surface__title">{{ labelText }}</h2>
+      <h2 class="capsule-surface__title" aria-level="{{ titleLevel }}">{{ labelText }}</h2>
       <button type="button" class="c-btn--icon capsule-surface__close" ref="closeBtn" aria-label="{{ closeLabel }}">
         <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
       </button>
@@ -20,6 +20,8 @@
   .capsule-surface[data-kind="list"] { width: min(360px, 100%); }
   .capsule-surface[data-kind="detail"] { width: min(560px, 100%); }
   .capsule-surface[data-kind="slot"] { width: auto; max-height: none; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .capsule-surface[data-docked="true"] { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .capsule-surface[data-docked="true"] .capsule-surface__body { flex: 1; }
   .capsule-surface__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--header-height); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
   .capsule-surface[data-kind="slot"] .capsule-surface__header { display: none; }
   .capsule-surface[data-kind="floating"] .capsule-surface__header { cursor: grab; touch-action: none; }
@@ -37,7 +39,8 @@
     botId: { type: String, default: '' },
     surfaceId: { type: String, default: '' },
     kind: { type: String, default: 'detail' },
-    label: { type: String, default: '' }
+    label: { type: String, default: '' },
+    docked: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -48,12 +51,15 @@
       botId: '',
       surfaceId: '',
       kind: 'detail',
-      label: ''
+      label: '',
+      docked: false
     }
   }
 
   export const getters = {
     surfaceKind: ({ state }) => state.kind || 'detail',
+    dockedAttr: ({ state }) => String(Boolean(state.docked)),
+    titleLevel: ({ state }) => (state.docked ? '1' : null),
     surfaceMode: ({ state }) => ['modal', 'sheet'].includes(state.kind) ? state.kind : (['floating', 'popover'].includes(state.kind) ? state.kind : 'embedded'),
     surfaceRole: ({ state }) => ['modal', 'sheet', 'floating', 'popover'].includes(state.kind) ? 'dialog' : 'region',
     ariaModalAttr: ({ state }) => ['modal', 'sheet'].includes(state.kind) ? 'true' : 'false',

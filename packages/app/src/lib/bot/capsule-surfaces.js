@@ -7,6 +7,12 @@ export const CAPSULE_SURFACE_KINDS = Object.freeze([
   'modal', 'floating', 'sheet', 'popover', 'rail', 'list', 'detail', 'slot'
 ])
 
+export const SHELL_DOCKED_SURFACE_KINDS = Object.freeze(['rail', 'list', 'detail'])
+
+export function isShellDockedSurfaceKind (kind) {
+  return SHELL_DOCKED_SURFACE_KINDS.includes(String(kind ?? ''))
+}
+
 const SURFACE_ID_RE = /^[a-z][a-z0-9-]*$/
 const ROLE_RANK = Object.freeze({ member: 1, moderator: 2, admin: 2, owner: 3 })
 
