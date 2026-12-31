@@ -35,11 +35,13 @@ test('members normalize users, bots, unknown roles and duplicates', () => {
   const weird = normalizeMember({ user_id: 'u-bob', role: 'admin' })
   assert.equal(weird.role, 'member')
 
-  const bot = normalizeMember({ type: 'bot', bot_id: 'b-1', display_name: 'Helper' })
+  const bot = normalizeMember({ type: 'bot', bot_id: 'b-1', display_name: 'Helper', handle: 'helper' })
   assert.equal(bot.key, 'bot:b-1')
   assert.equal(bot.role, 'bot')
   assert.equal(bot.isBot, true)
+  assert.equal(bot.handle, 'helper')
   assert.equal(bot.displayName, 'Helper')
+  assert.equal(normalizeMember({ user_id: 'u-handle', handle: 'ignored' }).handle, '')
 
   // A missing id still yields a stable, unique key per position.
   assert.equal(normalizeMember({}, 3).key, 'user:unknown-3')

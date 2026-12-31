@@ -266,6 +266,10 @@
       profile.setAttribute('name', item.name)
       profile.setAttribute('avatar', String(item.name ?? '').slice(0, 2).toUpperCase())
       profile.setAttribute('size', 'sm')
+      if (item.isBot) {
+        profile.dataset.bot = 'true'
+        if (item.handle) profile.setAttribute('subtitle', `@${item.handle}`)
+      }
       if (item.userId && !item.isBot) {
         profile.dataset.userId = item.userId
         void refreshProfileAvatar(profile, item.userId)
