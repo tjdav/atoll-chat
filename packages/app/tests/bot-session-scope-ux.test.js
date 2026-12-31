@@ -32,5 +32,9 @@ test('asset detail and surface modal wire session selectors and runtime session 
   assert.match(modal, /runtimeSurfaceFor/)
   assert.match(modal, /bot\.listRoomSurfaces\(roomId\)/)
   assert.match(modal, /session\.list\(roomId\)/)
-  assert.match(modal, /bots\.capsuleSessionJoinRequired/)
+
+  const session = readFileSync(new URL('../src/lib/bot/capsule-surface-session.js', import.meta.url), 'utf8')
+  assert.match(session, /bots\.capsuleSessionJoinRequired/)
+  assert.match(session, /bot\.onSurfaceUpdated/)
+  assert.match(session, /createActionBridge/)
 })

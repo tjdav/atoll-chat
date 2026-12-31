@@ -47,14 +47,13 @@
       normalizeDisabledSurfaceKeys,
       runtimeSurfaceFor
     } = await import('../../../lib/bot/capsule-surfaces.js')
+    const { createCapsuleSurfaceSession } = await import('../../../lib/bot/capsule-surface-session.js')
     const listEl = refs('listEl')
     const surfaceEl = refs('surfaceEl')
     const roomId = router.getRoute().params?.roomId ?? router.getRoute().id ?? ''
     let models = []
-    let activeBridge = null
+    let activeSession = null
     let stateGeneration = 0
-    let activeSequence = -1
-    let surfaceSyncOff = null
 
     const setStatus = (text, error = false) => {
       state.statusText = text
@@ -64,10 +63,8 @@
     const showList = () => {
       state.mode = 'list'
       stateGeneration += 1
-      activeBridge = null
-      activeSequence = -1
-      surfaceSyncOff?.()
-      surfaceSyncOff = null
+      if (activeSession) activeSession.destroy()
+      activeSession = null
       surfaceEl.replaceChildren()
       setStatus('')
       renderList()
@@ -119,128 +116,35 @@
       }
     }
 
-    const applyStateToHost = (value, surfaceGeneration) => {
-      let attempts = 0
-      const apply = () => {
-        if (surfaceGeneration !== stateGeneration || signal.aborted) return
-        const innerHost = surfaceEl.querySelector('capsule-host')
-        if (innerHost) {
-          innerHost.state = value ?? {}
-          return
-        }
-        if (attempts++ < 40) setTimeout(apply, 25)
-      }
-      apply()
-    }
-
-    const refreshSurfaceState = async (model, surfaceGeneration, { eventSequence = null } = {}) => {
-      try {
-        const hinted = Number(eventSequence)
-        if (Number.isFinite(hinted) && hinted > 0 && hinted <= activeSequence) return
-        const snapshot = await capsule.fetchSurfaceState(model.surface.id)
-        if (surfaceGeneration !== stateGeneration || signal.aborted) return
-        if (snapshot?.bot_id && snapshot.bot_id !== model.botId) return
-        const sequence = Number(snapshot?.sequence ?? 0)
-        if (Number.isFinite(sequence) && sequence > 0 && sequence <= activeSequence) return
-        const decrypted = await bot.decryptSurfaceState({ roomId, snapshot })
-        if (surfaceGeneration !== stateGeneration || signal.aborted) return
-        if (Number.isFinite(sequence) && sequence > 0) activeSequence = sequence
-        applyStateToHost(decrypted.state ?? {}, surfaceGeneration)
-        if (state.mode === 'surface') setStatus('')
-      } catch {
-        // Surface state is optional; the Capsule still mounts with empty state.
-        if (surfaceGeneration === stateGeneration && model.surface.scope === 'session' && !signal.aborted) {
-          setStatus(i18n.t('bots.capsuleSessionJoinRequired'))
-        }
-      }
-    }
-
     const openSurface = (model) => {
       state.mode = 'surface'
-      stateGeneration += 1
-      const surfaceGeneration = stateGeneration
-      activeSequence = -1
-      surfaceSyncOff?.()
-      surfaceSyncOff = null
+      const surfaceGeneration = ++stateGeneration
+      if (activeSession) activeSession.destroy()
+      activeSession = null
       listEl.replaceChildren()
       surfaceEl.replaceChildren()
       setStatus('')
-      const surfaceHost = document.createElement('capsule-surface-host')
-      surfaceHost.setAttribute('capsule-id', model.capsuleId ?? '')
-      surfaceHost.setAttribute('version', model.version ?? '')
-      surfaceHost.setAttribute('room-id', roomId)
-      surfaceHost.setAttribute('bot-id', model.botId ?? '')
-      surfaceHost.setAttribute('surface-id', model.surface.id)
-      surfaceHost.setAttribute('kind', model.surface.kind)
-      surfaceHost.setAttribute('label', model.surface.label || model.surface.id)
-      surfaceHost.addEventListener('capsule-surface-close', () => showList(), { signal })
-      surfaceHost.addEventListener('capsule-action', (event) => {
-        if (!activeBridge || !event?.detail) return
-        void activeBridge.emit(event.detail)
-      }, { signal })
-      surfaceEl.appendChild(surfaceHost)
-
-      surfaceSyncOff = bot.onSurfaceUpdated((payload) => {
-        if (surfaceGeneration !== stateGeneration || signal.aborted) return
-        const surfaceId = payload?.surfaceId ?? payload?.surface_id
-        if (surfaceId && surfaceId !== model.surface.id) return
-        const botId = payload?.botId ?? payload?.bot_id
-        if (botId && botId !== model.botId) return
-        const sequence = Number(payload?.sequence)
-        void refreshSurfaceState(model, surfaceGeneration, {
-          eventSequence: Number.isFinite(sequence) ? sequence : null
-        })
-      }, signal)
-
-      activeBridge = capsule.createActionBridge({
-        manifest: {
-          capsuleId: model.capsuleId,
-          version: model.version,
-          actions: Array.isArray(model.meta?.actions) ? model.meta.actions : []
-        },
-        botId: model.botId,
+      activeSession = createCapsuleSurfaceSession({
+        capsule,
+        bot,
+        i18n,
         roomId,
-        capsuleId: model.capsuleId,
-        capsuleVersion: model.version,
-        waitForResult: async (commandId) => {
-          try {
-            const key = await bot.ensureUserEncryptionKey()
-            return await bot.waitForBotCommandResult({
-              commandId,
-              userSecret: key.secretKey ?? key,
-              timeoutMs: 15_000,
-              pollMs: 500,
-              signal
-            })
-          } catch {
-            return { result: null }
-          }
-        },
-        onPending: (pending) => {
-          setStatus(i18n.t('bots.capsuleActionPending', { commandId: pending?.commandId ?? '' }))
-        },
-        onResult: async (resolved) => {
+        model,
+        signal,
+        onClose: () => showList(),
+        onStatus: (text, error = false) => {
           if (surfaceGeneration !== stateGeneration) return
-          const { formatBotCommandResult } = await import('../../../lib/bot/command-result.js')
-          const text = formatBotCommandResult(resolved?.result)
-          setStatus(text
-            ? i18n.t('bots.capsuleActionResult', { text })
-            : i18n.t('bots.capsuleActionCompleted'))
-        },
-        onError: (failure) => {
-          if (surfaceGeneration !== stateGeneration) return
-          const message = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('bots.capsuleActionFailed')
-          setStatus(message, true)
+          setStatus(text, error)
         }
       })
-      void refreshSurfaceState(model, surfaceGeneration)
+      surfaceEl.appendChild(activeSession.host)
     }
 
     refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('backBtn').addEventListener('click', () => showList(), { signal })
     signal.addEventListener('abort', () => {
-      surfaceSyncOff?.()
-      surfaceSyncOff = null
+      if (activeSession) activeSession.destroy()
+      activeSession = null
     }, { once: true })
 
     if (!roomId) {
@@ -277,7 +181,7 @@
         metas,
         role,
         disabledKeys: normalizeDisabledSurfaceKeys(metadata)
-      }).map((model) => {
+      }).filter((model) => model.surface.kind !== 'slot').map((model) => {
         const runtime = runtimeSurfaceFor(runtimeSurfaces, {
           botId: model.botId,
           surfaceId: model.surface.id

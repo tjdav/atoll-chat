@@ -24,16 +24,24 @@
     slotName: ({ state }) => state.name
   }
 
-  export function client({ state, refs, extensions, router, signal }) {
+  export async function client({ state, refs, extensions, router, chat, bot, capsule, i18n, signal }) {
     const container = refs('container')
     const host = container.parentElement
     // The shell mounts this element from static markup; read the declaration
     // from the element itself rather than relying on attribute-to-state binding.
     const slotName = () => state.name || host?.getAttribute?.('name') || ''
     const scopeRoomId = () => state.roomId || host?.getAttribute?.('roomId') || host?.getAttribute?.('room-id') || ''
+    const {
+      collectRoomCapsuleSurfaces,
+      normalizeDisabledSurfaceKeys
+    } = await import('../../lib/bot/capsule-surfaces.js')
+    const { createCapsuleSurfaceSession } = await import('../../lib/bot/capsule-surface-session.js')
 
-    let mountedSignature = null
+    let extensionSignature = null
     let mountedFillers = []
+    let capsuleSignature = null
+    let capsuleSessions = []
+    let capsuleGeneration = 0
 
     const renderFillers = () => {
       const name = slotName()
@@ -51,7 +59,7 @@
       // Route changes update the scope; reuse the same mounted components
       // instead of tearing down and recreating every header/banner filler on
       // each navigation.
-      if (signature === mountedSignature && mountedFillers.length === fillers.length) {
+      if (signature === extensionSignature && mountedFillers.length === fillers.length) {
         for (let index = 0; index < mountedFillers.length; index += 1) {
           const el = mountedFillers[index]
           if (el?.parentNode !== container) continue
@@ -60,9 +68,12 @@
         return
       }
 
-      mountedSignature = signature
+      extensionSignature = signature
+      for (const el of mountedFillers) {
+        if (el.parentNode === container) el.remove()
+      }
       mountedFillers = []
-      container.replaceChildren()
+      const anchor = container.firstChild
       for (const filler of fillers) {
         const el = document.createElement(filler.component)
         extensions.registerMount(el, {
@@ -71,12 +82,89 @@
           slot: name,
           scope
         })
-        container.appendChild(el)
+        if (anchor) container.insertBefore(el, anchor)
+        else container.appendChild(el)
         mountedFillers.push(el)
       }
     }
 
-    router.subscribe(renderFillers, signal)
+    const currentRoomId = () => {
+      const route = router.getRoute()
+      return scopeRoomId() ||
+        route.params?.roomId ||
+        ((route.detail === 'chat' || route.list === 'chats') ? route.id : null) ||
+        null
+    }
+
+    const mountCapsuleSlots = (generation, models, roomId) => {
+      if (generation !== capsuleGeneration || signal.aborted) return
+      const signature = `${roomId ?? ''}|${models
+        .map((model) => `${model.botId}:${model.capsuleId}:${model.version ?? ''}:${model.surface.slot}`)
+        .join('|')}`
+      if (signature === capsuleSignature) return
+      capsuleSignature = signature
+      for (const session of capsuleSessions) session.destroy()
+      capsuleSessions = []
+      for (const model of models) {
+        const session = createCapsuleSurfaceSession({
+          capsule,
+          bot,
+          i18n,
+          roomId,
+          model,
+          signal,
+          onStatus: () => {}
+        })
+        container.appendChild(session.host)
+        capsuleSessions.push(session)
+      }
+    }
+
+    const syncCapsuleSlots = async () => {
+      const generation = ++capsuleGeneration
+      const name = slotName()
+      const roomId = currentRoomId()
+      if (!name || !roomId || roomId === 'default' || !(await capsule.enabled())) {
+        mountCapsuleSlots(generation, [], null)
+        return
+      }
+      let models = []
+      try {
+        const grantsRaw = await bot.listRoomBots(roomId)
+        const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
+        const active = grants.filter((grant) => !grant?.status || grant.status === 'active')
+        const metas = await Promise.all(active.map((grant) => {
+          const botId = grant.bot_id ?? grant.botId
+          return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+        }))
+        const metadata = await chat.roomMetadata(roomId).catch(() => null)
+        const role = chat.roomRole(roomId)
+        models = collectRoomCapsuleSurfaces({
+          grants: active,
+          metas,
+          role,
+          disabledKeys: normalizeDisabledSurfaceKeys(metadata)
+        }).filter((model) =>
+          model.surface.kind === 'slot' &&
+          model.surface.slot === name &&
+          model.surface.scope !== 'session'
+        )
+      } catch {}
+      mountCapsuleSlots(generation, models, roomId)
+    }
+
+    router.subscribe(() => {
+      renderFillers()
+      void syncCapsuleSlots()
+    }, signal)
+    chat.onRoomsChange(() => {
+      void syncCapsuleSlots()
+    }, signal)
+    signal.addEventListener('abort', () => {
+      for (const session of capsuleSessions) session.destroy()
+      capsuleSessions = []
+    }, { once: true })
     renderFillers()
+    void syncCapsuleSlots()
   }
 </script>
