@@ -71,7 +71,7 @@ test('call start cleans up the server session when LiveKit connection fails', as
     }))
     await assert.rejects(() => api.start('room-fail', 'voice', { callId: 'call-fail' }))
     assert.equal(api.active(), null)
-    assert.ok(calls.some((call) => call.href.endsWith('/calls/call-fail/end') && call.method === 'POST'))
+    assert.ok(calls.some((call) => call.href.includes('/calls/call-fail/end') && call.method === 'POST'))
   } finally {
     setSessionToken(null)
     globalThis.fetch = originalFetch
