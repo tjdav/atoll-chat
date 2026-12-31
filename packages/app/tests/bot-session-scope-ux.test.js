@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+import { resolveHostServices } from '../src/lib/extensions/host-services.js'
+
+test('host services expose room surface listings to extension components', async () => {
+  const calls = []
+  const services = resolveHostServices({
+    bot: {
+      listRoomSurfaces: async (roomId) => {
+        calls.push(roomId)
+        return [{ surface_id: 'main', bot_id: 'bot_1' }]
+      }
+    }
+  })
+  assert.equal(typeof services.botExtensionApi.listRoomSurfaces, 'function')
+  const rows = await services.botExtensionApi.listRoomSurfaces('room_1')
+  assert.equal(rows[0].surface_id, 'main')
+  assert.deepEqual(calls, ['room_1'])
+})
+
+test('asset detail and surface modal wire session selectors and runtime session hints', () => {
+  const detail = readFileSync(new URL('../src/extensions/bots/components/bots-detail-view.html', import.meta.url), 'utf8')
+  assert.match(detail, /buildSessionScopeOptions/)
+  assert.match(detail, /session\.list\(room\.id\)/)
+  assert.match(detail, /bots\.assetSessionScope/)
+  assert.match(detail, /bots\.assetSessionSelect/)
+
+  const modal = readFileSync(new URL('../src/extensions/bots/components/bots-capsule-surfaces-modal.html', import.meta.url), 'utf8')
+  assert.match(modal, /runtimeSurfaceFor/)
+  assert.match(modal, /bot\.listRoomSurfaces\(roomId\)/)
+  assert.match(modal, /session\.list\(roomId\)/)
+  assert.match(modal, /bots\.capsuleSessionJoinRequired/)
+})

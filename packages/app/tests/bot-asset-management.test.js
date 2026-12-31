@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   assetSlotAccept,
+  buildSessionScopeOptions,
   defaultMimeTypeForSlot,
   findAssetBinding,
   normalizeAssetBindings,
@@ -71,4 +72,37 @@ test('asset file validation and accept hints follow slot constraints', () => {
     validateAssetFileForSlot({ maxBytes: 10, mimeTypes: ['image/png'] }, { size: 4, mimeType: 'image/png' }),
     { valid: true, code: null }
   )
+})
+
+test('session scope options list room sessions, dedupe ids and preserve existing bindings', () => {
+  const options = buildSessionScopeOptions({
+    rooms: [
+      { id: 'r1', name: 'Lounge' },
+      { id: 'r2', name: 'Studio' },
+      { name: 'no-id' }
+    ],
+    sessionsByRoom: {
+      r1: [
+        { id: 's1', name: 'Game night' },
+        { id: 's2', title: 'Planning' },
+        { id: 's1', name: 'Duplicate' },
+        { name: 'missing id' }
+      ],
+      r2: [{ id: 's3', name: 'Retro' }]
+    },
+    currentScopeKey: 'legacy-session'
+  })
+  assert.deepEqual(options, [
+    { value: 'legacy-session', label: 'legacy-session', roomId: null, sessionName: '' },
+    { value: 's1', label: 'Lounge · Game night', roomId: 'r1', sessionName: 'Game night' },
+    { value: 's2', label: 'Lounge · Planning', roomId: 'r1', sessionName: 'Planning' },
+    { value: 's3', label: 'Studio · Retro', roomId: 'r2', sessionName: 'Retro' }
+  ])
+  const fallback = buildSessionScopeOptions({
+    rooms: [{ id: 'r1', name: 'Lounge' }],
+    sessionsByRoom: new Map([['r1', [{ id: 's1', name: 'Game night' }]]]),
+    currentScopeKey: 's1'
+  })
+  assert.deepEqual(fallback.map((entry) => entry.value), ['s1'])
+  assert.equal(fallback[0].label, 'Lounge · Game night')
 })
