@@ -153,15 +153,6 @@ pub async fn create_timer(
 ) -> Result<TimerView, ApiError> {
     let scope = parse_scope_string(&req.scope)?;
     authorize_state_access(&state.pool, bot_id, &scope, "manage_schedules").await?;
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM bot_timers WHERE bot_id = ? AND status = 'active'",
-    )
-    .bind(bot_id)
-    .fetch_one(&state.pool)
-    .await?;
-    if count >= state.config.bot.max_timers_per_bot as i64 {
-        return Err(ApiError::Conflict("timer_limit_reached".to_string()));
-    }
     let catchup = req.catchup.unwrap_or_else(|| "skip".to_string());
     if !matches!(catchup.as_str(), "skip" | "coalesce" | "run-all" | "fire-once-if-still-relevant") {
         return Err(ApiError::BadRequest("invalid_catchup_policy".to_string()));
@@ -177,39 +168,63 @@ pub async fn create_timer(
         None => None,
     };
     let timer_id = req.id.unwrap_or_else(|| new_id("tmr"));
-    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM bot_timers WHERE id = ?")
-        .bind(&timer_id)
-        .fetch_optional(&state.pool)
+    let mut conn = state.pool.acquire().await?;
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+    let result: Result<sqlx::sqlite::SqliteRow, ApiError> = async {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM bot_timers WHERE bot_id = ? AND status = 'active'",
+        )
+        .bind(bot_id)
+        .fetch_one(&mut *conn)
         .await?;
-    if exists.is_some() {
-        return Err(ApiError::Conflict("timer_id_exists".to_string()));
+        if count >= state.config.bot.max_timers_per_bot as i64 {
+            return Err(ApiError::Conflict("timer_limit_reached".to_string()));
+        }
+        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM bot_timers WHERE id = ?")
+            .bind(&timer_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if exists.is_some() {
+            return Err(ApiError::Conflict("timer_id_exists".to_string()));
+        }
+        sqlx::query(
+            r#"
+            INSERT INTO bot_timers
+                (id, bot_id, name, kind, schedule_when, timezone, scope_kind, scope_key,
+                 catchup, payload_ciphertext, status, next_fire_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            "#,
+        )
+        .bind(&timer_id)
+        .bind(bot_id)
+        .bind(&req.name)
+        .bind(&req.kind)
+        .bind(&req.when)
+        .bind(&timezone)
+        .bind(&scope.kind)
+        .bind(&scope.key)
+        .bind(&catchup)
+        .bind(&payload_bytes)
+        .bind(next_fire_at)
+        .execute(&mut *conn)
+        .await?;
+        let row = sqlx::query("SELECT * FROM bot_timers WHERE id = ?")
+            .bind(&timer_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        Ok(row)
     }
-    sqlx::query(
-        r#"
-        INSERT INTO bot_timers
-            (id, bot_id, name, kind, schedule_when, timezone, scope_kind, scope_key,
-             catchup, payload_ciphertext, status, next_fire_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-        "#,
-    )
-    .bind(&timer_id)
-    .bind(bot_id)
-    .bind(&req.name)
-    .bind(&req.kind)
-    .bind(&req.when)
-    .bind(&timezone)
-    .bind(&scope.kind)
-    .bind(&scope.key)
-    .bind(&catchup)
-    .bind(&payload_bytes)
-    .bind(next_fire_at)
-    .execute(&state.pool)
-    .await?;
-    let row = sqlx::query("SELECT * FROM bot_timers WHERE id = ?")
-        .bind(&timer_id)
-        .fetch_one(&state.pool)
-        .await?;
-    timer_from_row(&row)
+    .await;
+    match result {
+        Ok(row) => {
+            sqlx::query("COMMIT").execute(&mut *conn).await?;
+            timer_from_row(&row)
+        }
+        Err(err) => {
+            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+            Err(err)
+        }
+    }
 }
 
 pub async fn list_timers(pool: &SqlitePool, bot_id: &str) -> Result<Vec<TimerView>, ApiError> {

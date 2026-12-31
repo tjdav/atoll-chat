@@ -11,7 +11,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Capsule lifecycle, immutable versions, builder mediation | `server/src/bot/capsules.rs`, `bobtail-engine`, `server/crates/bot-proto` | `bot_m1_core`, `bot_m1_engine`, `bot_m1_engine_telemetry`, `bot_m5_e2e`, `bot_m5_operator_e2e` |
 | Keys, KT, provisioning, rotation | `server/src/bot/auth.rs`, `capsules.rs`, `server/src/key_transparency/` | `bot_m1_core`, `bot_m1_ops`, `bot_m2_runtime`, `bot_m5_e2e` |
 | Grants, roles, reapproval, MLS triggers | `server/src/bot/grants.rs`, `server/src/routes/bot_grants.rs` | `bot_m1_ops`, `bot_m5_lifecycle_cascades`, `bot_m5_upgrade_e2e` |
-| State scopes, CAS, transactions, TTL, migrations | `server/src/bot/state.rs`, `bot-runtime/src/engine.rs` | `bot_m1_features`, `bot_m5_upgrade_e2e`, `bot_m5_ops_maintenance` |
+| State scopes, CAS, transactions, TTL, migrations | `server/src/bot/state.rs`, `bot-runtime/src/engine.rs` | `bot_m1_features`, `bot_m5_upgrade_e2e`, `bot_m5_ops_maintenance`, `bot_m5_security_limits` |
 | Settings scopes and encryption boundaries | `server/src/bot/settings.rs`, `server/src/routes/bot_user.rs` | `bot_m1_features`, `bot_m5_e2e`, client settings tests |
 | Commands, durable events, runtime results | `server/src/bot/commands.rs`, `events.rs`, `failures.rs`, `bot-runtime` | `bot_m1_core`, `bot_m2_runtime`, `bot_m5_e2e`, `bot_m5_runtime_failures`, `bot_m5_command_concurrency` |
 | Room messages, attachments, reactions, edits/deletes | `server/src/bot/messages.rs`, `attachments.rs`, `bot-runtime/src/runtime_host.rs` | `bot_m1_social`, `bot_m5_post_attachment`, `bot_m5_history_filters` |

@@ -33,7 +33,9 @@ numeric values fall back to the documented defaults.
 | `BOT_PROXY_ALLOW_PRIVATE_IPS` | `false` | Never enable in production; SSRF guard otherwise blocks private ranges |
 
 Keep engine service tokens, runtime enrollment tokens, and the signing key out of source control
-and logs. Advertised limits are read by the client/runtime from `/api/v1/capabilities`.
+and logs. Advertised limits are read by the client/runtime from `/api/v1/capabilities`. State and
+timer quotas are enforced atomically across direct writes, transactions, migrations and concurrent
+requests.
 
 ## Runtime and engine operations
 
