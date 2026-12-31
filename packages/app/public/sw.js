@@ -1,4 +1,64 @@
-import { readSessionToken } from './secure-storage-swi.js'
+import { readSecret, readSessionToken } from './secure-storage-swi.js'
+import {
+  decryptNotificationPreview,
+  fallbackNotificationCopy,
+  formatCallPreview,
+  formatMessagePreview,
+  previewIsFresh
+} from './notification-preview-sw.js'
+
+const PREVIEW_KEY_PREFIX = 'notification_preview_key:'
+const PREVIEW_META_PREFIX = 'notification_preview_meta:'
+
+async function notificationPreviewCopy(payload) {
+  const kind = payload?.type === 'message'
+    ? 'message'
+    : payload?.type === 'call'
+      ? 'call'
+      : null
+  if (!kind) return null
+  const mode = typeof payload.mode === 'string' ? payload.mode : 'voice'
+  const subscriptionId = typeof payload.subscription_id === 'string' ? payload.subscription_id : ''
+  const roomId = typeof payload.room_id === 'string' ? payload.room_id : ''
+  let meta = null
+  if (subscriptionId) {
+    const rawMeta = await readSecret(`${PREVIEW_META_PREFIX}${subscriptionId}`)
+    if (rawMeta) {
+      try { meta = JSON.parse(rawMeta) } catch { meta = null }
+    }
+  }
+  const locale = meta?.locale ?? globalThis.navigator?.language ?? 'en'
+  const fallback = fallbackNotificationCopy(kind, { mode, locale })
+  const generic = { title: fallback.title, body: fallback.body }
+  if (meta?.enabled !== true || !subscriptionId || !roomId) return generic
+  const encrypted = typeof payload.encrypted_payload === 'string' ? payload.encrypted_payload : ''
+  if (!encrypted) return generic
+  const targetId = kind === 'message'
+    ? (typeof payload.preview_id === 'string' ? payload.preview_id : '')
+    : (typeof payload.call_id === 'string' ? payload.call_id : '')
+  if (!targetId) return generic
+  try {
+    const rawKey = await readSecret(`${PREVIEW_KEY_PREFIX}${subscriptionId}`)
+    if (!rawKey) return generic
+    const record = JSON.parse(rawKey)
+    if (!record?.privateJwk) return generic
+    const preview = await decryptNotificationPreview(record.privateJwk, encrypted, {
+      kind,
+      subscriptionId,
+      targetId,
+      roomId,
+      mode: kind === 'call' ? mode : ''
+    })
+    if (!preview || !previewIsFresh(preview)) return generic
+    const formatted = kind === 'message'
+      ? formatMessagePreview(preview, locale)
+      : formatCallPreview(preview, { mode, locale })
+    if (!formatted.applied) return generic
+    return { title: formatted.title, body: formatted.body }
+  } catch {
+    return generic
+  }
+}
 
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'MARK_AS_READ') return
@@ -37,23 +97,26 @@ self.addEventListener('push', (event) => {
     : roomId
       ? [{ action: 'mark-read', title: 'Mark as read' }]
       : []
-  const options = {
-    body: payload.body ?? '',
-    icon: payload.icon ?? '/android-chrome-192x192.png',
-    badge: payload.badge ?? '/notification-badge.png',
-    tag: payload.tag ?? payload.notification_id ?? undefined,
-    renotify: Boolean(payload.tag),
-    data: {
-      url: payload.url ?? (roomId ? `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}` : '/app/'),
-      roomId,
-      callId: payload.call_id ?? null,
-      type: payload.type ?? 'message'
-    },
-    ...(isCall ? { requireInteraction: true } : {}),
-    ...(actions.length > 0 ? { actions } : {})
-  }
-
-  event.waitUntil(self.registration.showNotification(payload.title ?? 'Atoll Chat', options))
+  event.waitUntil((async () => {
+    const previewCopy = await notificationPreviewCopy(payload)
+    const title = previewCopy?.title ?? payload.title ?? 'Atoll Chat'
+    const options = {
+      body: previewCopy?.body ?? payload.body ?? '',
+      icon: payload.icon ?? '/android-chrome-192x192.png',
+      badge: payload.badge ?? '/notification-badge.png',
+      tag: payload.tag ?? payload.notification_id ?? undefined,
+      renotify: Boolean(payload.tag),
+      data: {
+        url: payload.url ?? (roomId ? `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}` : '/app/'),
+        roomId,
+        callId: payload.call_id ?? null,
+        type: payload.type ?? 'message'
+      },
+      ...(isCall ? { requireInteraction: true } : {}),
+      ...(actions.length > 0 ? { actions } : {})
+    }
+    await self.registration.showNotification(title, options)
+  })())
 })
 
 self.addEventListener('notificationclick', (event) => {

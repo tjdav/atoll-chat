@@ -134,9 +134,11 @@ impl DeliveryCoordinator {
                 r#"
                 SELECT ps.id, ps.user_id, ps.device_id, ps.platform, ps.browser_id,
                        ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.notification_preview_key,
-                       ps.notification_previews_enabled, ps.voip_token, ps.user_agent,
+                       COALESCE(u.notification_previews_enabled, ps.notification_previews_enabled) AS notification_previews_enabled,
+                       ps.voip_token, ps.user_agent,
                        ps.created_at, ps.last_used_at, ps.revoked_at
                 FROM push_subscriptions ps
+                JOIN users u ON u.id = ps.user_id
                 WHERE ps.revoked_at IS NULL AND ps.user_id IN (
                 "#,
             );
@@ -371,9 +373,11 @@ impl DeliveryCoordinator {
                 r#"
                 SELECT ps.id, ps.user_id, ps.device_id, ps.platform, ps.browser_id,
                        ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.notification_preview_key,
-                       ps.notification_previews_enabled, ps.voip_token, ps.user_agent,
+                       COALESCE(u.notification_previews_enabled, ps.notification_previews_enabled) AS notification_previews_enabled,
+                       ps.voip_token, ps.user_agent,
                        ps.created_at, ps.last_used_at, ps.revoked_at
                 FROM push_subscriptions ps
+                JOIN users u ON u.id = ps.user_id
                 WHERE ps.revoked_at IS NULL AND ps.user_id IN (
                 "#,
             );

@@ -24,6 +24,12 @@
 /sw.js
   Cache-Control: no-cache
 
+/secure-storage-swi.js
+  Cache-Control: no-cache
+
+/notification-preview-sw.js
+  Cache-Control: no-cache
+
 /.well-known/*
   Content-Type: application/json
   Cache-Control: public, max-age=3600

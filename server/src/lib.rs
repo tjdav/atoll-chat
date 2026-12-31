@@ -430,6 +430,10 @@ pub fn build_app(state: AppState) -> Router {
         .route("/devices/link/{id}/approve", post(routes::device_links::approve_link))
         .route("/devices/link/{id}/bundle", post(routes::device_links::upload_bundle))
         .route(
+            "/users/me/notification-previews",
+            patch(routes::push_subscriptions::set_notification_previews),
+        )
+        .route(
             "/users/me/push-subscriptions",
             get(routes::push_subscriptions::list).post(routes::push_subscriptions::register),
         )

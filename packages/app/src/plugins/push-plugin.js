@@ -26,6 +26,16 @@ export default definePlugin({
         getVoipToken,
         resetNotificationPreviewKey
       } = await import('../lib/calls/call-ui.js')
+      const {
+        createPreviewKeyRecord,
+        deletePreviewKeyRecord,
+        deletePreviewMeta,
+        loadPreviewKeyRecord,
+        loadPreviewMeta,
+        previewAccountRecordId,
+        savePreviewKeyRecord,
+        savePreviewMeta
+      } = await import('../lib/notifications/web-preview.js')
       const BROWSER_ID_KEY = 'atoll_browser_id'
       const PUSH_OPT_OUT_KEY = 'atoll_push_disabled'
       const decodeBase64Url = (value) => {
@@ -149,6 +159,172 @@ export default definePlugin({
             p256dh: json.keys?.p256dh ?? subscription?.getKey?.('p256dh') ?? null,
             auth: json.keys?.auth ?? subscription?.getKey?.('auth') ?? null
           }
+        }
+
+        let currentPreviewUserId = null
+        let currentWebPreviewSubscriptionId = null
+        let previewPreferenceInitialized = false
+        let previewPreferenceLast = true
+
+        const currentUserId = () => instanceContext.auth.session()?.user_id ?? null
+        const currentPreviewPreference = () =>
+          instanceContext.preferences.get('app:notificationPreviews') !== false
+        const currentPreviewLocale = () => instanceContext.i18n.getLocale()
+
+        const getAccountSubscriptionId = async (userId) => {
+          if (!userId) return null
+          const raw = await instanceContext.secureStorage.get(previewAccountRecordId(userId))
+          return typeof raw === 'string' && raw ? raw : null
+        }
+
+        const listWebSubscription = async () => {
+          if (!instanceContext.auth.getToken() && !token) return { confirmed: false, id: null }
+          try {
+            const response = await fetch('/api/v1/users/me/push-subscriptions', {
+              headers: authHeaders()
+            })
+            if (!response.ok) return { confirmed: false, id: null }
+            const body = await response.json().catch(() => ({}))
+            const rows = Array.isArray(body?.subscriptions) ? body.subscriptions : []
+            const currentBrowser = browserId()
+            const match = rows.find((row) =>
+              (row?.platform === 'web' || row?.platform === 'desktop') &&
+              row?.browser_id === currentBrowser
+            )
+            return { confirmed: true, id: match?.id ?? null }
+          } catch {
+            return { confirmed: false, id: null }
+          }
+        }
+
+        const updateLocalPreviewMeta = async (patch) => {
+          const userId = currentPreviewUserId ?? currentUserId()
+          const subscriptionId = currentWebPreviewSubscriptionId ??
+            (userId ? await getAccountSubscriptionId(userId) : null)
+          if (!subscriptionId) return
+          const current = await loadPreviewMeta(instanceContext.secureStorage, subscriptionId)
+          await savePreviewMeta(instanceContext.secureStorage, subscriptionId, {
+            enabled: patch.enabled ?? current?.enabled ?? currentPreviewPreference(),
+            locale: patch.locale ?? current?.locale ?? currentPreviewLocale()
+          })
+        }
+
+        const cleanupAccountPreview = async (userId) => {
+          if (!userId) return
+          const subscriptionId = await getAccountSubscriptionId(userId)
+          if (subscriptionId) {
+            await deletePreviewKeyRecord(instanceContext.secureStorage, subscriptionId)
+            await deletePreviewMeta(instanceContext.secureStorage, subscriptionId)
+            if (currentWebPreviewSubscriptionId === subscriptionId) {
+              currentWebPreviewSubscriptionId = null
+            }
+          }
+          await instanceContext.secureStorage.delete(previewAccountRecordId(userId))
+        }
+
+        const registerWebSubscription = async (subscription) => {
+          const keys = subscriptionKeys(subscription)
+          const userId = currentUserId()
+          const browser = browserId()
+          let existingId = userId ? await getAccountSubscriptionId(userId) : null
+          const listed = await listWebSubscription()
+          if (listed.confirmed) existingId = listed.id
+          let keyRecord = existingId
+            ? await loadPreviewKeyRecord(instanceContext.secureStorage, existingId)
+            : null
+          if (!keyRecord) keyRecord = await createPreviewKeyRecord()
+          const enabled = currentPreviewPreference()
+          const body = {
+            platform: 'web',
+            endpoint: keys.endpoint,
+            p256dh: keys.p256dh,
+            auth: keys.auth,
+            browser_id: browser,
+            user_agent: globalThis.navigator?.userAgent ?? null,
+            device_id: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+            notification_preview_key: keyRecord.publicKey
+          }
+          // Existing subscriptions keep their legacy per-device preview flag
+          // until the user changes the account-wide setting.
+          if (!existingId) body.notification_previews_enabled = enabled
+          const response = await fetch('/api/v1/users/me/push-subscriptions', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', ...authHeaders() },
+            body: JSON.stringify(body)
+          })
+          if (!response.ok) {
+            const failureBody = await response.json().catch(() => ({}))
+            const failure = new Error(
+              failureBody?.error || `Push subscription failed with ${response.status}`
+            )
+            failure.status = response.status
+            throw failure
+          }
+          const row = await response.json().catch(() => ({}))
+          const subscriptionId = row?.id ?? null
+          if (!subscriptionId) throw new Error('Push subscription response missing id')
+          if (existingId && existingId !== subscriptionId) {
+            await deletePreviewKeyRecord(instanceContext.secureStorage, existingId)
+            await deletePreviewMeta(instanceContext.secureStorage, existingId)
+          }
+          await savePreviewKeyRecord(instanceContext.secureStorage, subscriptionId, keyRecord)
+          await savePreviewMeta(instanceContext.secureStorage, subscriptionId, {
+            enabled,
+            locale: currentPreviewLocale()
+          })
+          if (userId) {
+            await instanceContext.secureStorage.set(
+              previewAccountRecordId(userId),
+              subscriptionId
+            )
+          }
+          currentWebPreviewSubscriptionId = subscriptionId
+          return row
+        }
+
+        const reconcileWebPush = async () => {
+          if (nativeTarget()) return
+          if (!webPushSupported()) return
+          const userId = currentUserId()
+          if (!userId || readOptOut()) return
+          if (webPermission() !== 'granted') return
+          const container = globalThis.navigator?.serviceWorker
+          if (typeof container?.getRegistration !== 'function') return
+          const existingRegistration = await container.getRegistration()
+          if (!existingRegistration?.pushManager) return
+          const subscription = await existingRegistration.pushManager.getSubscription()
+          if (!subscription) return
+          await instanceContext.preferences.ready()
+          if (currentUserId() !== userId) return
+          await registerWebSubscription(subscription)
+        }
+
+        let previewSyncGeneration = 0
+        const initializeAccountPreviewSync = async (session) => {
+          const generation = ++previewSyncGeneration
+          const userId = session?.user_id ?? null
+          const previous = currentPreviewUserId
+          if (previous && previous !== userId) {
+            previewPreferenceInitialized = false
+            try {
+              await cleanupAccountPreview(previous)
+            } catch (error) {
+              console.warn('Failed to clear notification preview key', error)
+            }
+          }
+          currentPreviewUserId = userId
+          if (!userId) {
+            previewPreferenceInitialized = false
+            currentWebPreviewSubscriptionId = null
+            return
+          }
+          await instanceContext.preferences.ready()
+          if (generation !== previewSyncGeneration) return
+          previewPreferenceLast = currentPreviewPreference()
+          previewPreferenceInitialized = true
+          void reconcileWebPush().catch((error) => {
+            console.warn('Failed to reconcile notification preview key', error)
+          })
         }
 
         const providerStatus = async () => {
@@ -325,29 +501,10 @@ export default definePlugin({
                   userVisibleOnly: true,
                   applicationServerKey: decodeBase64Url(applicationServerKey)
                 })
-              const keys = subscriptionKeys(subscription)
-              const response = await fetch('/api/v1/users/me/push-subscriptions', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', ...authHeaders() },
-                body: JSON.stringify({
-                  platform: 'web',
-                  endpoint: keys.endpoint,
-                  p256dh: keys.p256dh,
-                  auth: keys.auth,
-                  browser_id: browserId(),
-                  user_agent: globalThis.navigator?.userAgent ?? null,
-                  device_id: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null
-                })
-              })
-              if (!response.ok) {
-                const body = await response.json().catch(() => ({}))
-                const failure = new Error(body?.error || `Push subscription failed with ${response.status}`)
-                failure.status = response.status
-                throw failure
-              }
+              const row = await registerWebSubscription(subscription)
               lastError = null
               notifyStatus()
-              return response.json().catch(() => ({}))
+              return row
             } catch (error) {
               lastError = String(error?.message || error || 'push_subscription_failed')
               notifyStatus()
@@ -398,6 +555,14 @@ export default definePlugin({
               }
             } catch {}
             const result = await subscription.unsubscribe()
+            const userId = currentUserId()
+            if (userId) {
+              try {
+                await cleanupAccountPreview(userId)
+              } catch (error) {
+                console.warn('Failed to clear notification preview key', error)
+              }
+            }
             notifyStatus()
             return result
           },
@@ -440,6 +605,36 @@ export default definePlugin({
             return unsub
           }
         }
+
+        instanceContext.preferences.subscribe('app:notificationPreviews', (value) => {
+          if (!previewPreferenceInitialized) return
+          const enabled = value !== false
+          if (enabled === previewPreferenceLast) return
+          previewPreferenceLast = enabled
+          void updateLocalPreviewMeta({ enabled }).catch((error) => {
+            console.warn('Failed to store notification preview preference', error)
+          })
+          if (!instanceContext.auth.getToken() && !token) return
+          void fetch('/api/v1/users/me/notification-previews', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ enabled })
+          }).catch((error) => {
+            console.warn('Failed to sync notification preview preference', error)
+          })
+        })
+
+        instanceContext.i18n.subscribe(() => {
+          void updateLocalPreviewMeta({ locale: currentPreviewLocale() }).catch((error) => {
+            console.warn('Failed to store notification preview language', error)
+          })
+        })
+
+        const initialSession = instanceContext.auth.session()
+        void initializeAccountPreviewSync(initialSession)
+        instanceContext.auth.onSessionChange((session) => {
+          void initializeAccountPreviewSync(session)
+        })
 
         // Native mobile: automatically request permission and register the
         // push subscription once a session exists, unless the user disabled

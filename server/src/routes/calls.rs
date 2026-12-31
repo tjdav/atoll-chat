@@ -363,7 +363,7 @@ pub struct NotificationPreviewKeysResponse {
     path = "/api/v1/rooms/{id}/notification-preview-keys",
     tag = "Calls",
     summary = "List notification preview public keys for room members",
-    description = "Returns active mobile push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
+    description = "Returns active push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
     security(("bearer_auth" = [])),
     params(("id" = String, Path, description = "Room ID")),
     responses(
@@ -386,11 +386,12 @@ pub async fn notification_preview_keys_handler(
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         r#"SELECT ps.id, ps.user_id, ps.notification_preview_key
            FROM push_subscriptions ps
+           JOIN users u ON u.id = ps.user_id
            JOIN room_members rm ON rm.user_id = ps.user_id AND rm.room_id = ?
            WHERE ps.revoked_at IS NULL
              AND ps.user_id != ?
-             AND ps.platform IN ('android', 'ios')
-             AND ps.notification_previews_enabled = 1
+             AND ps.platform IN ('android', 'ios', 'web', 'desktop')
+             AND COALESCE(u.notification_previews_enabled, ps.notification_previews_enabled) = 1
              AND ps.notification_preview_key IS NOT NULL
              AND ps.notification_preview_key != ''"#,
     )
