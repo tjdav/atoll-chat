@@ -19,6 +19,7 @@ export default definePlugin({
       // Serialized context: event names are imported at runtime (no outer scope).
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { createRingtoneController } = await import('../lib/calls/ringtone-controller.js')
       const { getClientId } = await import('../lib/auth/client-id.js')
       const { acquireLocalMedia, canSwitchCamera, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
@@ -126,10 +127,8 @@ export default definePlugin({
 
       return (instanceContext) => {
         const getMyUserId = () => instanceContext.auth.session()?.user_id ?? 'local'
-        let ringtone = null
-        let ringtoneGeneration = 0
-        let preview = null
-        let previewGeneration = 0
+        let ringtoneController = null
+        let previewController = null
 
         // User preferences (settings UI) drive the initial draft and ringtone.
         const defaultMode = instanceContext.preferences.get('app:defaultCallMode')
@@ -208,75 +207,49 @@ export default definePlugin({
           currentPlatform()
         )
 
+        const ensureRingtoneControllers = () => {
+          if (!ringtoneController) {
+            ringtoneController = createRingtoneController({
+              startNative: startNativeIncomingRingtone,
+              stopNative: stopNativeIncomingRingtone,
+              playWeb: playWebRingtone,
+              stopWeb: stopWebRingtone
+            })
+          }
+          if (!previewController) {
+            previewController = createRingtoneController({
+              startNative: startNativeIncomingRingtone,
+              stopNative: stopNativeIncomingRingtone,
+              playWeb: playWebRingtone,
+              stopWeb: stopWebRingtone
+            })
+          }
+        }
+
         const stopPreview = () => {
-          previewGeneration += 1
-          const current = preview
-          preview = null
-          if (current?.audio) stopWebRingtone(current.audio)
-          if (current?.native) void stopNativeIncomingRingtone()
+          ensureRingtoneControllers()
+          return previewController.stop()
         }
 
         const stopRingtone = () => {
-          ringtoneGeneration += 1
-          const current = ringtone
-          ringtone = null
-          if (current?.audio) stopWebRingtone(current.audio)
-          void stopNativeIncomingRingtone()
+          ensureRingtoneControllers()
+          return ringtoneController.stop()
         }
 
         const startRingtone = () => {
-          stopRingtone()
-          stopPreview()
-          const generation = ++ringtoneGeneration
+          ensureRingtoneControllers()
+          void ringtoneController.stop()
           const sound = selectedRingtoneSound()
-          const ringtoneEnabled = instanceContext.preferences.get('app:ringtoneEnabled') !== false
-          void (async () => {
-            const native = await startNativeIncomingRingtone({ sound, preview: false })
-            if (generation !== ringtoneGeneration) {
-              if (native && ringtoneGeneration === generation + 1 && !ringtone) void stopNativeIncomingRingtone()
-              return
-            }
-            if (native) {
-              ringtone = { generation, native: true }
-              return
-            }
-            if (!ringtoneEnabled) return
-            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: true })
-            if (generation !== ringtoneGeneration) {
-              stopWebRingtone(audio)
-              return
-            }
-            if (audio) ringtone = { generation, audio, native: false }
-          })()
+          const enabled = instanceContext.preferences.get('app:ringtoneEnabled') !== false
+          void ringtoneController.start({ sound, preview: false, enabled, loop: true })
         }
 
         const previewRingtone = (soundValue = selectedRingtoneSound()) => {
-          stopPreview()
-          const generation = ++previewGeneration
+          ensureRingtoneControllers()
+          void previewController.stop()
           const platform = currentPlatform()
           const sound = normalizeRingtoneSound(soundValue, platform)
-          return (async () => {
-            const native = await startNativeIncomingRingtone({ sound, preview: true })
-            if (generation !== previewGeneration) {
-              if (native && previewGeneration === generation + 1 && !preview) void stopNativeIncomingRingtone()
-              return false
-            }
-            if (native) {
-              preview = { generation, native: true }
-              return true
-            }
-            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: false })
-            if (generation !== previewGeneration) {
-              stopWebRingtone(audio)
-              return false
-            }
-            if (!audio) return false
-            preview = { generation, audio, native: false }
-            audio.addEventListener?.('ended', () => {
-              if (preview?.audio === audio) preview = null
-            }, { once: true })
-            return true
-          })()
+          return previewController.start({ sound, preview: true, enabled: true, loop: false })
         }
 
         const api = {
@@ -931,6 +904,17 @@ export default definePlugin({
             peerManager?.closeAll()
             peerManager = null
 
+            const endedAt = Date.now()
+            const durationSec = Math.max(0, Math.round((endedAt - (ended.startedAt ?? endedAt)) / 1000))
+            const idx = callHistory.findIndex((c) => c.callId === ended.callId)
+            if (idx !== -1) {
+              callHistory[idx] = { ...callHistory[idx], mode: ended.mode, status: 'ended', endedAt, durationSec }
+            }
+            // Clear the active call and notify immediately so UI media elements
+            // are torn down before any network round-trip.
+            active = null
+            notify()
+
             const token = getSessionToken()
             if (typeof globalThis.fetch === 'function') {
               try {
@@ -953,14 +937,6 @@ export default definePlugin({
                 }
               } catch {}
             }
-            const endedAt = Date.now()
-            const durationSec = Math.max(0, Math.round((endedAt - (ended.startedAt ?? endedAt)) / 1000))
-            const idx = callHistory.findIndex((c) => c.callId === ended.callId)
-            if (idx !== -1) {
-              callHistory[idx] = { ...callHistory[idx], mode: ended.mode, status: 'ended', endedAt, durationSec }
-            }
-            active = null
-            notify()
           }
         }
 

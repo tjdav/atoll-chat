@@ -100,6 +100,7 @@
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
     const {
       attachCallAudioStream,
+      detachCallAudioStream,
       isCallAudioFallbackActive,
       resumeCallAudio
     } = await import('../../../lib/calls/call-audio.js')
@@ -119,8 +120,8 @@
     globalThis.addEventListener?.('pointerdown', resumeCallPlayback, { signal, passive: true })
     globalThis.addEventListener?.('keydown', resumeCallPlayback, { signal })
 
-    const playCallMedia = ({ el, stream, remote }) => {
-      if (!el) return
+    const playCallMedia = ({ el, stream, remote, signal: playbackSignal = null }) => {
+      if (!el || playbackSignal?.aborted) return
       const isVideo = String(el.tagName || '').toLowerCase() === 'video'
       if (remote && !isVideo && isCallAudioFallbackActive(stream)) {
         el.muted = true
@@ -129,7 +130,8 @@
       const started = el.play?.()
       if (!started || typeof started.catch !== 'function') return
       started.catch(() => {
-        const attached = remote ? attachCallAudioStream(stream) : false
+        if (playbackSignal?.aborted) return
+        const attached = remote ? attachCallAudioStream(stream, { signal: playbackSignal }) : false
         if (attached) {
           el.muted = true
           if (isVideo) {
@@ -158,6 +160,7 @@
     const releaseMedia = (root) => {
       if (!root?.querySelectorAll) return
       for (const media of root.querySelectorAll('audio, video')) {
+        try { if (media.srcObject) detachCallAudioStream(media.srcObject) } catch {}
         try { media.pause?.() } catch {}
         try { media.srcObject = null } catch {}
         try { media.removeAttribute?.('src') } catch {}
@@ -547,7 +550,7 @@
       // re-applies after each change).
       void routeCallAudio(incall, isPhone ? active.speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       bodyEl.appendChild(incall)
-      for (const entry of mediaEntries) playCallMedia(entry)
+      for (const entry of mediaEntries) playCallMedia({ ...entry, signal: renderAbort.signal })
     }
 
     call.onChange(render, signal)

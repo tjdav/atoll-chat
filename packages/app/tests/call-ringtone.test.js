@@ -277,3 +277,72 @@ test('incoming call events are ignored while a call is active and start stops a 
     globalThis.localStorage = originalLocalStorage
   }
 })
+
+test('pending native ringtone start is stopped when the call is cancelled multiple times', async () => {
+  const events = []
+  let resolveStart
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async () => {},
+    startIncomingRingtone: () => new Promise((resolve) => { resolveStart = resolve }),
+    stopIncomingRingtone: async () => { events.push('stop') }
+  }
+  await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+    const { socket, handlers } = makeSocket()
+    const preferences = makePreferences({
+      'app:ringtoneEnabled': true,
+      'app:ringtoneSound': 'default',
+      'app:notificationSound': true,
+      'app:notificationVibration': true
+    })
+    const api = await createApi({ preferences, socket })
+    handlers.get('call.started')({ call_id: 'c-race', room_id: 'r1', initiator_id: 'u2' })
+    await tick()
+    const stopsBefore = events.length
+    handlers.get('call.ended')({ call_id: 'c-race', room_id: 'r1' })
+    await tick()
+    // Simulate several late transitions while native start was still pending.
+    handlers.get('call.started')({ call_id: 'c-race-2', room_id: 'r1', initiator_id: 'u2' })
+    handlers.get('call.ended')({ call_id: 'c-race-2', room_id: 'r1' })
+    await tick()
+    resolveStart?.({ handled: true })
+    await tick()
+    await tick()
+    assert.ok(events.length > stopsBefore)
+  })
+})
+
+test('end clears the active call synchronously before /end finishes', async () => {
+  const originalFetch = globalThis.fetch
+  let resolveEnd
+  const endGate = new Promise((resolve) => { resolveEnd = resolve })
+  globalThis.fetch = async (url) => {
+    const href = String(url)
+    if (href.includes('/calls/') && href.includes('/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u1'],
+          participant_clients: [{ user_id: 'u1', client_ids: ['client_self_123456'] }]
+        })
+      }
+    }
+    if (href.includes('/end')) return endGate
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const { socket } = makeSocket()
+    const api = await createApi({ socket })
+    await api.start('r1', 'voice', { callId: 'slow-end' })
+    assert.equal(api.active()?.callId, 'slow-end')
+    const ending = api.end()
+    // Must be torn down before the network response arrives.
+    assert.equal(api.active(), null)
+    resolveEnd({ ok: true, status: 200, json: async () => ({}) })
+    await ending
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

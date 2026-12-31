@@ -118,3 +118,23 @@ test('setCallAudioOutput applies the selected sink to the fallback context', asy
     resetCallAudio()
   }
 })
+
+test('attachCallAudioStream ignores aborted signals and detach removes a stream', async () => {
+  const { detachCallAudioStream } = await import('../src/lib/calls/call-audio.js')
+  const disconnected = []
+  class FakeAudioContext {
+    constructor () { this.state = 'running' }
+    createMediaStreamSource () { return { connect () {}, disconnect () { disconnected.push(true) } } }
+  }
+  const controller = new AbortController()
+  controller.abort()
+  const stream = { getAudioTracks: () => [{ id: 't1' }] }
+  assert.equal(attachCallAudioStream(stream, { AudioContextImpl: FakeAudioContext, signal: controller.signal }), false)
+  const live = new AbortController()
+  assert.equal(attachCallAudioStream(stream, { AudioContextImpl: FakeAudioContext, signal: live.signal }), true)
+  assert.equal(isCallAudioFallbackActive(stream), true)
+  assert.equal(detachCallAudioStream(stream), true)
+  assert.equal(isCallAudioFallbackActive(stream), false)
+  assert.ok(disconnected.length > 0)
+  resetCallAudio()
+})
