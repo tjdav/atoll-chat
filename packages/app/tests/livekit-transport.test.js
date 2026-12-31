@@ -21,6 +21,10 @@ class FakeMediaStream {
   getTracks () {
     return this.tracks
   }
+
+  getVideoTracks () {
+    return this.tracks.filter((t) => t.kind === 'video')
+  }
 }
 
 function fakeRoom () {
@@ -142,4 +146,51 @@ test('publishes local tracks, receives remote tracks, and mirrors the peer-manag
   assert.equal(room.disconnected, true)
   // Idempotent.
   transport.closeAll()
+})
+
+test('LiveKit transport switches camera atomically and rolls back on replacement failure', async () => {
+  const room = fakeRoom()
+  const oldTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'a', width: 480, height: 640 }) }
+  const newTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'b', width: 480, height: 640 }) }
+  const thirdTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'b', width: 480, height: 640 }) }
+  const localStream = new FakeMediaStream()
+  localStream.addTrack(oldTrack)
+  let publication = null
+  let failNext = false
+  room.localParticipant.publishTrack = async (track, opts) => {
+    publication = {
+      track,
+      opts,
+      async replaceTrack (replacement) {
+        if (failNext) {
+          failNext = false
+          throw new Error('replace failed')
+        }
+        publication.track = replacement
+      }
+    }
+    room.published.push(publication)
+    return publication
+  }
+  const transport = createLiveKitTransport({ room, localStream, MediaStreamCtor: FakeMediaStream })
+  await transport.connect('wss://rtc.atoll.chat', 'jwt')
+  const mediaDevices = {
+    enumerateDevices: async () => [
+      { kind: 'videoinput', deviceId: 'a' },
+      { kind: 'videoinput', deviceId: 'b' }
+    ],
+    getUserMedia: async () => ({ getTracks: () => [newTrack], getVideoTracks: () => [newTrack] })
+  }
+  failNext = true
+  assert.equal(await transport.switchCamera({ mediaDevices }), false)
+  assert.equal(transport.getLocalStream().getVideoTracks()[0], oldTrack)
+  assert.equal(newTrack.stopped, true)
+  assert.equal(oldTrack.stopped, false)
+  assert.equal(publication.track, oldTrack)
+
+  mediaDevices.getUserMedia = async () => ({ getTracks: () => [thirdTrack], getVideoTracks: () => [thirdTrack] })
+  assert.equal(await transport.switchCamera({ mediaDevices }), true)
+  assert.equal(transport.getLocalStream().getVideoTracks()[0], thirdTrack)
+  assert.equal(publication.track, thirdTrack)
+  assert.equal(oldTrack.stopped, true)
 })

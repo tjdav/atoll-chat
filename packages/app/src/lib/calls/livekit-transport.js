@@ -1,5 +1,5 @@
 import { RoomEvent, Track } from 'livekit-client'
-import { acquireNextVideoTrack } from '../realtime/webrtc-media.js'
+import { acquireNextVideoTrack, replaceVideoTrack } from '../realtime/webrtc-media.js'
 
 /**
  * LiveKit call transport.
@@ -112,24 +112,32 @@ export function createLiveKitTransport ({
         }
       }
     },
-    async switchCamera () {
-      const next = await acquireNextVideoTrack({ localStream })
+    async switchCamera ({ mediaDevices, probeTrack } = {}) {
+      const next = await acquireNextVideoTrack({ localStream, mediaDevices, probeTrack })
       if (!next) return false
-      const previous = localStream?.getVideoTracks?.()?.[0] ?? null
-      for (const entry of published) {
-        if (entry.track?.kind !== 'video') continue
-        const publication = entry.publication
-        if (typeof publication?.track?.replaceTrack === 'function') {
-          await publication.track.replaceTrack(next).catch(() => null)
-        } else if (typeof publication?.replaceTrack === 'function') {
-          await publication.replaceTrack(next).catch(() => null)
+      return replaceVideoTrack({
+        localStream,
+        next,
+        replaceOnTargets: async (replacement, previous, rollback) => {
+          for (const entry of published) {
+            if (entry.track?.kind !== 'video') continue
+            const publication = entry.publication
+            const replace = typeof publication?.track?.replaceTrack === 'function'
+              ? (track) => publication.track.replaceTrack(track)
+              : typeof publication?.replaceTrack === 'function'
+                ? (track) => publication.replaceTrack(track)
+                : null
+            if (!replace) throw new Error('replaceTrack unavailable')
+            const oldEntryTrack = entry.track
+            await replace(replacement)
+            entry.track = replacement
+            rollback.push(async (track) => {
+              await replace(track)
+              entry.track = oldEntryTrack
+            })
+          }
         }
-        entry.track = next
-      }
-      if (localStream && previous) localStream.removeTrack?.(previous)
-      localStream?.addTrack?.(next)
-      try { previous?.stop?.() } catch {}
-      return true
+      })
     },
     closeAll () {
       if (closed) {
