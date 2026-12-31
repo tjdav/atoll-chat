@@ -10,7 +10,7 @@
       </div>
     </section>
     <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
-    <section class="surface-host__detail" role="{{ detailRoleAttr }}" aria-modal="{{ detailModalAttr }}" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
+    <section class="surface-host__detail" ref="detailSectionEl" role="{{ detailRoleAttr }}" aria-modal="{{ detailModalAttr }}" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
       <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="alt-arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
       <div class="surface-host__dock surface-host__dock--detail" ref="detailDock" hidden="{{ hideDetailDock }}" role="region" aria-label="{{ detailDockLabel }}">
@@ -192,6 +192,11 @@
     .surface-host__detail[data-back="true"] .surface-host__back-btn { display: inline-flex; }
     .surface-host[data-mobile-view="detail"] .surface-host__detail {
       animation: surface-detail-push var(--motion-duration-slow) var(--motion-ease-out) both;
+      touch-action: pan-y;
+    }
+    .surface-host[data-mobile-view="detail"] .surface-host__detail[data-swiping="true"] {
+      animation: none;
+      transition: none;
     }
     .surface-host[data-mobile-view="list"] .surface-host__list {
       animation: surface-list-pop var(--motion-duration-slow) var(--motion-ease-out) both;
@@ -516,6 +521,7 @@
     const overlayBody = refs('overlayBody')
     const overlayCloseBtn = refs('overlayCloseBtn')
     const mobileBackBtn = refs('mobileBackBtn')
+    const detailSectionEl = refs('detailSectionEl')
 
     overlayCloseBtn.addEventListener('click', () => {
       router.dismiss()
@@ -592,7 +598,7 @@
     }, { signal })
     signal.addEventListener('abort', closeDock, { once: true })
 
-    mobileBackBtn.addEventListener('click', () => {
+    const goBackMobile = () => {
       const ext = extensions.get(state.extId)
       if (!ext) return
       router.navigate({
@@ -601,7 +607,81 @@
         detail: ext.detail?.route ?? null,
         id: null
       })
-    }, { signal })
+    }
+    mobileBackBtn.addEventListener('click', goBackMobile, { signal })
+
+    // Compact list→detail pages participate in the same swipe-back gesture as
+    // inline nested subpages.
+    let detailSwipe = null
+    let detailSwipeClick = false
+    const detailSwipeBlocked = (target) => {
+      if (!(target instanceof Element)) return false
+      return Boolean(target.closest('input, textarea, select, [role="slider"], [contenteditable="true"], [data-no-swipe], [data-swipe-ignore]'))
+    }
+    detailSectionEl.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' || event.button !== 0) return
+      if (!state.compact || !state.hasList || !state.hasDetailId || state.dockKind === 'detail') return
+      if (event.target instanceof Element && event.target.closest('ui-modal[presentation="subpage"], .settings-detail__subpage')) return
+      if (detailSwipe || detailSwipeBlocked(event.target)) return
+      const direction = getComputedStyle(detailSectionEl).direction === 'rtl' ? -1 : 1
+      detailSwipe = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocity: 0,
+        locked: false,
+        ignored: false,
+        direction,
+        width: Math.max(1, detailSectionEl.getBoundingClientRect().width)
+      }
+    }, { signal, passive: true })
+    detailSectionEl.addEventListener('pointermove', (event) => {
+      if (!detailSwipe || detailSwipe.id !== event.pointerId || detailSwipe.ignored) return
+      const dx = (event.clientX - detailSwipe.startX) * detailSwipe.direction
+      const dy = event.clientY - detailSwipe.startY
+      if (!detailSwipe.locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (Math.abs(dy) > Math.abs(dx) * 1.15 || dx <= 0) {
+          detailSwipe.ignored = true
+          return
+        }
+        detailSwipe.locked = true
+        detailSectionEl.setAttribute('data-swiping', 'true')
+        try { detailSectionEl.setPointerCapture?.(event.pointerId) } catch {}
+      }
+      const now = performance.now()
+      const elapsed = Math.max(1, now - detailSwipe.lastTime)
+      detailSwipe.velocity = (event.clientX - detailSwipe.lastX) * detailSwipe.direction / elapsed
+      detailSwipe.lastX = event.clientX
+      detailSwipe.lastTime = now
+      const offset = Math.max(0, Math.min(detailSwipe.width, dx))
+      detailSectionEl.style.translate = `${offset * detailSwipe.direction}px 0`
+    }, { signal, passive: true })
+    const finishDetailSwipe = (event, cancelled = false) => {
+      if (!detailSwipe || detailSwipe.id !== event.pointerId) return
+      const current = detailSwipe
+      if (!current.locked) {
+        detailSwipe = null
+        return
+      }
+      const dx = (event.clientX - current.startX) * current.direction
+      const pop = !cancelled && (dx >= current.width * 0.25 || (dx > 32 && current.velocity > 0.5))
+      detailSwipeClick = true
+      setTimeout(() => { detailSwipeClick = false }, 80)
+      detailSwipe = null
+      detailSectionEl.removeAttribute('data-swiping')
+      detailSectionEl.style.translate = ''
+      if (pop) goBackMobile()
+    }
+    detailSectionEl.addEventListener('pointerup', (event) => finishDetailSwipe(event, false), { signal })
+    detailSectionEl.addEventListener('pointercancel', (event) => finishDetailSwipe(event, true), { signal })
+    detailSectionEl.addEventListener('click', (event) => {
+      if (!detailSwipeClick) return
+      event.preventDefault()
+      event.stopPropagation()
+    }, { capture: true, signal })
 
     let mountedExtId = null
     let mountedListEl = null

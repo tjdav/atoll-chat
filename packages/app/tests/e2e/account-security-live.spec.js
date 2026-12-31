@@ -12,7 +12,7 @@ test('recovery codes regenerate from the account settings @security @slow', asyn
   await recovery.getByRole('button', { name: 'Generate new codes' }).click()
   await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8, { timeout: 15_000 })
   await expect(page.locator('settings-recovery-modal .code-grid li ui-copy-field input').first()).toHaveValue(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/)
-  await recovery.getByRole('button', { name: 'Done' }).click()
+  await recovery.getByRole('button', { name: 'Back' }).click()
 })
 
 test('a throwaway account deletes itself from the account settings @security @slow', async ({ page, browser }) => {

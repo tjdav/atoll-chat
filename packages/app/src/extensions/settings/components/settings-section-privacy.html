@@ -30,23 +30,26 @@
         <option value="60">{{ oneHour }}</option>
       </select>
     </label>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ passkeysLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="passkeysBtn" data-action="open-passkeys">{{ managePasskeysLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ emergencyWipeLabel }}</span>
-      <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
+    <button type="button" class="c-list-btn" ref="passkeysBtn" data-action="open-passkeys">
+      <ui-list-item density="compact" interactive="true" label="{{ passkeysLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
+    <button type="button" class="c-list-btn" ref="blockedBtn" data-action="open-blocked">
+      <ui-list-item density="compact" interactive="true" label="{{ blockedUsersLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
+    <button type="button" class="c-list-btn settings-row--danger" ref="wipeBtn" data-action="open-wipe">
+      <ui-list-item density="compact" interactive="true" label="{{ emergencyWipeLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
   </div>
 </template>
 
 <style>
-  .settings-row__chevron { color: currentColor; opacity: 0.75; }
+  .settings-row--danger { color: var(--color-danger-text); }
 </style>
 
 <script type="module">

@@ -155,7 +155,7 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await audit(page, 'devices loading')
   releaseDevices()
   await expect(devicesSubpage.locator('ui-skeleton').first()).toBeHidden()
-  await devicesSubpage.getByRole('button', { name: 'Done' }).click()
+  await devicesSubpage.getByRole('button', { name: 'Back' }).click()
   await expect(devicesSubpage).toHaveCount(0)
 })
 

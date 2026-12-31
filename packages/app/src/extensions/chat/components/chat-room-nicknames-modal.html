@@ -9,6 +9,10 @@
     no-members-label="{{ noMembers }}"
     status-text="{{ statusText }}"
     has-members="{{ hasMembersAttr }}"
+    discard-title="{{ discardTitle }}"
+    discard-body="{{ discardBody }}"
+    discard-confirm-label="{{ discardConfirm }}"
+    discard-cancel-label="{{ discardCancel }}"
   >
     <div slot="members" ref="listEl"></div>
   </room-nicknames>
@@ -36,7 +40,11 @@
     setAnEncryptedLocalNicknameForThisRoom: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.setAnEncryptedLocalNicknameForThisRoom'),
     noMembers: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.noMembers'),
     back: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.back'),
-    saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname')
+    saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname'),
+    discardTitle: ({ i18n }) => i18n.t('common.discardChangesTitle'),
+    discardBody: ({ i18n }) => i18n.t('common.discardChangesBody'),
+    discardConfirm: ({ i18n }) => i18n.t('common.discardChanges'),
+    discardCancel: ({ i18n }) => i18n.t('common.keepEditing')
   }
 
   export async function client({ state, refs, chat, auth, router, i18n, signal }) {
@@ -92,6 +100,16 @@
       listEl.appendChild(row)
     }
 
+    const initialValues = new Map(
+      [...listEl.querySelectorAll('input[name="nickname"]')].map((input) => [input, input.value])
+    )
+    const syncDirty = () => {
+      const dirty = [...listEl.querySelectorAll('input[name="nickname"]')]
+        .some((input) => input.value !== initialValues.get(input))
+      refs('surface').setDirty(dirty)
+    }
+    listEl.addEventListener('input', syncDirty, { signal })
+
     const save = async () => {
       let saved = 0
       for (const input of listEl.querySelectorAll('input[name="nickname"]')) {
@@ -105,6 +123,7 @@
           await chat.removeNickname(roomId, userId)
         }
       }
+      refs('surface').setDirty(false)
       state.statusMsg = saved > 0 ? `Saved ${saved} nickname(s).` : 'Nicknames cleared.'
     }
 

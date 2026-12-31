@@ -112,10 +112,15 @@
     resetLabel: ({ i18n }) => i18n.t('instance.reset')
   }
 
-  export async function client({ root, refs, router, auth, secureStorage, capabilities, signal, i18n }) {
+  export async function client({ root, state, refs, router, auth, secureStorage, capabilities, signal, i18n }) {
     const clearSession = async () => {
       auth.setSession(null)
       await secureStorage.delete('session_token')
+    }
+    const inline = state.presentation === 'subpage'
+    const leave = () => {
+      if (inline) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'instance' })
+      else router.dismiss()
     }
     const picker = setupInstancePicker({
       root,
@@ -124,13 +129,15 @@
       capabilities,
       onSwitched: async ({ sameOrigin }) => {
         if (!sameOrigin) await clearSession()
-        router.dismiss()
+        leave()
       },
       onReset: async () => {
         await clearSession()
-        router.dismiss()
+        leave()
       }
     })
     refs('modal').addEventListener('modal-confirm', () => { void picker.connect() }, { signal })
+    refs('modal').addEventListener('subpage-cancel', leave, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (inline) leave() }, { signal })
   }
 </script>

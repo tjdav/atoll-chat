@@ -6,6 +6,10 @@
     variant="form"
     confirm-label="{{ saveProfile }}"
     cancel-label="{{ cancel }}"
+    discard-title="{{ discardTitle }}"
+    discard-body="{{ discardBody }}"
+    discard-confirm-label="{{ discardConfirm }}"
+    discard-cancel-label="{{ discardCancel }}"
   >
     <div class="profile-edit">
       <div class="profile-edit__avatar-row">
@@ -76,7 +80,11 @@
     avatarZoom: ({ i18n }) => i18n.t('profileeditview.text.avatarZoom'),
     cropApply: ({ i18n }) => i18n.t('profileeditview.text.avatarApply'),
     hideError: ({ state }) => !state.errorMessage,
-    errorText: ({ state }) => state.errorMessage
+    errorText: ({ state }) => state.errorMessage,
+    discardTitle: ({ i18n }) => i18n.t('common.discardChangesTitle'),
+    discardBody: ({ i18n }) => i18n.t('common.discardChangesBody'),
+    discardConfirm: ({ i18n }) => i18n.t('common.discardChanges'),
+    discardCancel: ({ i18n }) => i18n.t('common.keepEditing')
   }
 
   export async function client({ state, refs, auth, chat, storeActions, router, i18n, signal }) {
@@ -103,6 +111,12 @@
     let avatarDirty = false
     let busy = false
     let avatarGeneration = 0
+    const initialName = nameInput.value
+    const syncDirty = () => {
+      const dirty = nameInput.value.trim() !== initialName.trim() ||
+        Boolean(pendingAvatarBlob) || pendingRemoval
+      modal.setDirty(dirty)
+    }
 
     const setError = (key) => {
       state.errorMessage = key ? i18n.t(key) : ''
@@ -182,6 +196,7 @@
         pendingAvatarBlob = null
         uploadedAvatarMeta = null
         uploadedForBlob = null
+        modal.setDirty(false)
         revokePreview()
         if (inline) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
         else router.dismiss()
@@ -205,6 +220,7 @@
       uploadedForBlob = null
       avatarDirty = true
       setError('')
+      syncDirty()
       revokePreview()
       state.avatarPreviewSrc = ''
     }, { signal })
@@ -248,6 +264,7 @@
       if (!square) return
       pendingAvatarBlob = square
       pendingRemoval = false
+      syncDirty()
       uploadedAvatarMeta = null
       uploadedForBlob = null
       avatarDirty = true
@@ -260,6 +277,7 @@
     nameInput.addEventListener('input', () => {
       state.avatarInitialsText = initialsOf(nameInput.value)
       setError('')
+      syncDirty()
     }, { signal })
 
     formEl.addEventListener('submit', (e) => {

@@ -19,15 +19,47 @@
     <div slot="subpage" class="room-subpage-layer" ref="subpageLayer"></div>
     <img slot="avatar" class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
 
-    <div class="c-field room-settings__direct" hidden="{{ hideDirect }}">
-      <span class="c-field__label">{{ thisConversation }}</span>
-      <p class="c-meta" data-direct-peer="true">{{ peerNameText }}</p>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ blockUser }}</span>
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="blockBtn" data-action="block-peer">{{ blockActionLabel }}</button>
+    <div class="c-stack c-stack--xs room-settings__menu" ref="roomMenu">
+      <button type="button" class="c-list-btn" data-room-page="customize">
+        <ui-list-item density="compact" interactive="true" label="{{ customizeChat }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="direct" hidden="{{ hideNotDirect }}">
+        <ui-list-item density="compact" interactive="true" label="{{ thisConversation }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="notifications">
+        <ui-list-item density="compact" interactive="true" label="{{ notificationsLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="privacy">
+        <ui-list-item density="compact" interactive="true" label="{{ privacyLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="media">
+        <ui-list-item density="compact" interactive="true" label="{{ mediaStorage }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="retention" hidden="{{ hideRetention }}">
+        <ui-list-item density="compact" interactive="true" label="{{ retentionLimits }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-room-page="moderation" hidden="{{ hideModeration }}">
+        <ui-list-item density="compact" interactive="true" label="{{ moderation }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn" data-action="open-room-bots" hidden="{{ hideRoomBots }}">
+        <ui-list-item density="compact" interactive="true" label="{{ roomBotsLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+      <button type="button" class="c-list-btn settings-row--danger" data-room-page="danger">
+        <ui-list-item density="compact" interactive="true" label="{{ dangerZoneLabel }}"><span slot="trailing" class="c-meta" aria-hidden="true">›</span></ui-list-item>
+      </button>
+    </div>
+
+    <div class="room-page-source" data-room-page-source="direct" hidden>
+      <div class="c-field room-settings__direct">
+        <p class="c-meta" data-direct-peer="true">{{ peerNameText }}</p>
+        <div class="c-setting-row">
+          <span class="c-setting-row__label">{{ blockUser }}</span>
+          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="blockBtn" data-action="block-peer">{{ blockActionLabel }}</button>
+        </div>
       </div>
     </div>
 
+    <div class="room-page-source" data-room-page-source="customize" hidden>
     <section class="room-theme-picker" aria-labelledby="room-theme-label">
       <div class="room-theme-picker__heading">
         <p class="c-field__label" id="room-theme-label">{{ chatThemeLabel }}</p>
@@ -133,33 +165,37 @@
         error-label="{{ avatarInvalidLabel }}"
       ></chat-room-avatar-picker>
     </div>
-
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ muteNotifications }}</span>
-      <ui-switch ref="muteToggle" label="{{ muteNotifications }}" data-action="mute-room"></ui-switch>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ previewsLabel }}</span>
-      <ui-switch ref="previewsToggle" label="{{ previewsLabel }}" data-action="room-previews"></ui-switch>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ autoReadLabel }}</span>
-      <ui-switch ref="readAloudToggle" label="{{ autoReadLabel }}" data-action="room-read-aloud" disabled="{{ readAloudDisabled }}"></ui-switch>
-    </div>
-    <p class="c-meta room-settings__hint" role="status" hidden="{{ hideReadAloudUnavailable }}">{{ readAloudUnavailableHint }}</p>
-
-    <p class="c-field__label room-settings__section">{{ privacy }}</p>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ readReceipts }}</span>
-      <ui-switch ref="readReceiptsToggle" label="{{ readReceipts }}" data-action="room-read-receipts"></ui-switch>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ typingIndicators }}</span>
-      <ui-switch ref="typingIndicatorsToggle" label="{{ typingIndicators }}" data-action="room-typing-indicators"></ui-switch>
     </div>
 
-    <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="media" aria-expanded="{{ mediaExpanded }}">{{ mediaStorage }}</button>
-    <div class="room-settings__section-body" hidden="{{ hideMediaSection }}">
+    <div class="room-page-source" data-room-page-source="notifications" hidden>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ muteNotifications }}</span>
+        <ui-switch ref="muteToggle" label="{{ muteNotifications }}" data-action="mute-room"></ui-switch>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ previewsLabel }}</span>
+        <ui-switch ref="previewsToggle" label="{{ previewsLabel }}" data-action="room-previews"></ui-switch>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ autoReadLabel }}</span>
+        <ui-switch ref="readAloudToggle" label="{{ autoReadLabel }}" data-action="room-read-aloud" disabled="{{ readAloudDisabled }}"></ui-switch>
+      </div>
+      <p class="c-meta room-settings__hint" role="status" hidden="{{ hideReadAloudUnavailable }}">{{ readAloudUnavailableHint }}</p>
+    </div>
+
+    <div class="room-page-source" data-room-page-source="privacy" hidden>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ readReceipts }}</span>
+        <ui-switch ref="readReceiptsToggle" label="{{ readReceipts }}" data-action="room-read-receipts"></ui-switch>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ typingIndicators }}</span>
+        <ui-switch ref="typingIndicatorsToggle" label="{{ typingIndicators }}" data-action="room-typing-indicators"></ui-switch>
+      </div>
+    </div>
+
+    <div class="room-page-source" data-room-page-source="media" hidden>
+    <div class="room-settings__section-body">
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadPhotos }}</span>
       <ui-switch ref="autoPhotosToggle" label="{{ autoDownloadPhotos }}" data-action="auto-download" data-kind="photos"></ui-switch>
@@ -178,7 +214,9 @@
     </div>
     <p class="c-meta" role="status" hidden="{{ hideCacheStatus }}">{{ cacheStatusText }}</p>
     </div>
+    </div>
 
+    <div class="room-page-source" data-room-page-source="retention" hidden>
     <label class="c-field" hidden="{{ hideTimer }}">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -192,8 +230,7 @@
     </label>
 
     <div class="room-settings__retention" hidden="{{ hideRetention }}">
-      <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="retention" aria-expanded="{{ retentionExpanded }}">{{ retentionLimits }}</button>
-      <div class="room-settings__section-body" hidden="{{ hideRetentionSection }}">
+      <div class="room-settings__section-body">
       <p class="c-meta">{{ retentionCurrentText }}</p>
       <p class="c-meta">{{ maxFileSizeText }}</p>
 
@@ -219,10 +256,11 @@
       <p class="c-meta" role="status" hidden="{{ hideRetentionStatus }}">{{ retentionStatusText }}</p>
       </div>
     </div>
+    </div>
 
+    <div class="room-page-source" data-room-page-source="moderation" hidden>
     <div class="room-settings__moderation" hidden="{{ hideModeration }}">
-      <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="moderation" aria-expanded="{{ moderationExpanded }}">{{ moderation }}</button>
-      <div class="room-settings__section-body" hidden="{{ hideModerationSection }}">
+      <div class="room-settings__section-body">
       <label class="c-field">
         <span class="c-field__label">{{ moderationMode }}</span>
         <select class="c-input" ref="moderationSelect" name="moderationMode">
@@ -235,14 +273,12 @@
       <p class="c-meta" role="status" hidden="{{ hideModerationStatus }}">{{ moderationStatusMessage }}</p>
       </div>
     </div>
-
-    <div class="c-setting-row" hidden="{{ hideRoomBots }}">
-      <span class="c-setting-row__label">{{ roomBotsLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="open-room-bots">{{ manageRoomBotsLabel }}</button>
     </div>
 
-    <div class="room-settings__danger">
-      <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
+    <div class="room-page-source" data-room-page-source="danger" hidden>
+      <div class="room-settings__danger">
+        <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
+      </div>
     </div>
 
   </room-settings>
@@ -287,6 +323,10 @@
   .room-theme-preview__bubble--out { top: 38px; right: 8px; width: 46%; background: var(--color-accent-contrast); }
   .room-theme-preview__composer { position: absolute; bottom: 0; left: 0; right: 0; height: 18px; background: var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 72%, var(--color-surface-1))); border-top: 1px solid var(--color-divider); }
   .room-theme-option__label { padding: 0 2px 2px; }
+  .room-page-source { display: none !important; }
+  .room-settings__menu .c-list-btn { width: 100%; }
+  .room-settings__menu .settings-row--danger { color: var(--color-danger-text); }
+  .room-page-content { display: flex; flex-direction: column; gap: var(--space-3); }
   [hidden] { display: none !important; }
 </style>
 
@@ -415,6 +455,11 @@
     readAloudUnavailableHint: ({ i18n }) => i18n.t('settings.readAloudUnavailable'),
     hideDirect: ({ state }) => !state.isDirect,
     hideDirectMembers: ({ state }) => state.isDirect,
+    hideNotDirect: ({ state }) => !state.isDirect,
+    customizeChat: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.customizeChat'),
+    notificationsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.notifications'),
+    privacyLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.privacy'),
+    dangerZoneLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.dangerZone'),
     peerNameText: ({ state }) => state.peerName,
     thisConversation: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.thisConversation'),
     blockUser: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.blockUser'),
@@ -541,16 +586,31 @@
 
     surface.addEventListener('room-settings-done', () => router.dismiss(), { signal })
 
-    // Menu rows with a right chevron push an inline subpage over the drawer
-    // (DESIGN.md §4.5.4 / §10.3). Only destructive confirmations stay modal.
+    // Menu rows push route-backed inline subpages; all pages share the same
+    // slide/swipe/back behavior as Settings and Admin.
     const subpageLayer = refs('subpageLayer')
+    const ROOM_PAGE_TITLE_KEYS = {
+      customize: 'chatroomsettingsmodal.label.customizeChat',
+      direct: 'chatroomsettingsmodal.label.thisConversation',
+      notifications: 'chatroomsettingsmodal.label.notifications',
+      privacy: 'chatroomsettingsmodal.label.privacy',
+      media: 'chatroomsettingsmodal.label.mediaStorage',
+      retention: 'chatroomsettingsmodal.label.retentionLimits',
+      moderation: 'chatroomsettingsmodal.label.moderation',
+      danger: 'chatroomsettingsmodal.label.dangerZone'
+    }
     const SUBPAGES = {
       'open-room-members': { id: 'room-members', tag: 'chat-room-members-modal' },
       'open-room-invite': { id: 'room-invite', tag: 'chat-room-invite-modal' },
       'open-room-nicknames': { id: 'room-nicknames', tag: 'chat-room-nicknames-modal' },
-      'open-room-transfer': { id: 'room-transfer', tag: 'chat-room-transfer-modal' }
+      'open-room-transfer': { id: 'room-transfer', tag: 'chat-room-transfer-modal' },
+      'open-room-bots': { id: 'room-bots', tag: 'bots-room-grants-modal', attrs: { presentation: 'subpage' }, wrapperTitleKey: 'bots.roomGrantsHeading' }
     }
+    const SUBPAGE_BY_ID = Object.fromEntries(Object.values(SUBPAGES).map((spec) => [spec.id, spec]))
     const subpageStack = []
+    let routeSyncLock = false
+    const routeSubPath = () => String(router.getRoute().params?.roomSub ?? '')
+    const stackPath = () => subpageStack.map((entry) => entry.id).join(',')
     const findOuterModal = () => surface.querySelector('ui-modal')
     const prefersReducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
     const focusElement = (element) => {
@@ -579,8 +639,31 @@
       if (open) modal.setAttribute('subpage-open', '')
       else modal.removeAttribute('subpage-open')
     }
-    const floatSubpage = (spec, trigger) => {
-      if (!subpageLayer || !spec?.tag) return
+    const setRouteSub = (path, replace = false) => {
+      if (routeSubPath() === path) return
+      routeSyncLock = true
+      const route = router.getRoute()
+      const params = { ...route.params }
+      if (path) params.roomSub = path
+      else delete params.roomSub
+      router.navigate({ ...route, params }, { replace })
+      routeSyncLock = false
+    }
+    const specForId = (id) => {
+      if (Object.hasOwn(ROOM_PAGE_TITLE_KEYS, id)) return { id, page: id }
+      if (SUBPAGE_BY_ID[id]) return SUBPAGE_BY_ID[id]
+      if (id.startsWith('safety-number:')) {
+        const targetUserId = id.slice('safety-number:'.length)
+        return {
+          id,
+          tag: 'safety-number-modal',
+          attrs: { presentation: 'subpage', 'target-user-id': targetUserId }
+        }
+      }
+      return null
+    }
+    const floatSubpage = (spec, trigger, { fromRoute = false } = {}) => {
+      if (!subpageLayer || !spec || (!spec.tag && !spec.page)) return
       const current = subpageStack.at(-1)
       if (current) {
         current.el.inert = true
@@ -588,20 +671,77 @@
       } else {
         setOuterSubpageOpen(true)
       }
-      const element = document.createElement(spec.tag)
-      element.setAttribute('presentation', 'subpage')
-      for (const [name, value] of Object.entries(spec.attrs ?? {})) element.setAttribute(name, value)
+      let element
+      let restore = null
+      if (spec.page) {
+        const source = surface.querySelector(`.room-page-source[data-room-page-source="${spec.page}"]`)
+        if (!source) return
+        const modal = document.createElement('ui-modal')
+        modal.setAttribute('presentation', 'subpage')
+        modal.setAttribute('title', i18n.t(ROOM_PAGE_TITLE_KEYS[spec.page]))
+        modal.setAttribute('back-label', i18n.t('common.back'))
+        modal.setAttribute('variant', 'custom')
+        modal.setAttribute('hide-confirm', 'true')
+        modal.setAttribute('hide-cancel', 'true')
+        modal.setAttribute('discard-title', i18n.t('common.discardChangesTitle'))
+        modal.setAttribute('discard-body', i18n.t('common.discardChangesBody'))
+        modal.setAttribute('discard-confirm-label', i18n.t('common.discardChanges'))
+        modal.setAttribute('discard-cancel-label', i18n.t('common.keepEditing'))
+        const content = document.createElement('div')
+        content.className = 'room-page-content'
+        while (source.firstChild) content.appendChild(source.firstChild)
+        modal.appendChild(content)
+        const fields = [...content.querySelectorAll('input[type="text"], textarea')]
+        const initial = new Map(fields.map((field) => [field, field.value]))
+        content.addEventListener('input', () => {
+          const dirty = [...content.querySelectorAll('input[type="text"], textarea')]
+            .some((field) => field.value !== initial.get(field))
+          modal.setDirty(dirty)
+        })
+        restore = () => {
+          while (content.firstChild) source.appendChild(content.firstChild)
+          content.remove()
+        }
+        element = modal
+      } else if (spec.wrapperTitleKey) {
+        const modal = document.createElement('ui-modal')
+        modal.setAttribute('presentation', 'subpage')
+        modal.setAttribute('title', i18n.t(spec.wrapperTitleKey))
+        modal.setAttribute('back-label', i18n.t('common.back'))
+        modal.setAttribute('variant', 'custom')
+        modal.setAttribute('hide-confirm', 'true')
+        modal.setAttribute('hide-cancel', 'true')
+        const child = document.createElement(spec.tag)
+        child.setAttribute('presentation', spec.attrs?.presentation ?? 'subpage')
+        for (const [name, value] of Object.entries(spec.attrs ?? {})) child.setAttribute(name, value)
+        modal.appendChild(child)
+        element = modal
+      } else {
+        element = document.createElement(spec.tag)
+        element.setAttribute('presentation', spec.attrs?.presentation ?? 'subpage')
+        for (const [name, value] of Object.entries(spec.attrs ?? {})) element.setAttribute(name, value)
+      }
       // Inner confirms act on the subpage, never on the parent drawer modal.
       element.addEventListener('modal-confirm', (event) => event.stopPropagation())
       subpageLayer.appendChild(element)
-      subpageStack.push({ ...spec, el: element, trigger: trigger ?? null })
+      if (spec.page || spec.wrapperTitleKey) {
+        // A dynamically-created ui-modal stamps its template on connect; its
+        // default slot now projects the moved page content or child page.
+        requestAnimationFrame(() => {
+          if (!element.isConnected) return
+          element.querySelector('.ui-modal__back')?.focus?.({ preventScroll: true })
+        })
+      }
+      subpageStack.push({ ...spec, el: element, trigger: trigger ?? null, restore })
+      if (!fromRoute) setRouteSub(stackPath())
     }
-    const closeTopSubpage = () => {
+    const closeTopSubpage = ({ fromRoute = false } = {}) => {
       const entry = subpageStack.pop()
       if (!entry) return
       const previous = subpageStack.at(-1)
       const modal = entry.el.matches?.('ui-modal') ? entry.el : entry.el.querySelector?.('ui-modal')
       const done = () => {
+        entry.restore?.()
         entry.el.remove()
         if (previous) {
           previous.el.inert = false
@@ -609,6 +749,7 @@
         } else {
           setOuterSubpageOpen(false)
         }
+        if (!fromRoute) setRouteSub(stackPath(), true)
         focusElement(entry.trigger)
       }
       if (prefersReducedMotion() || !modal) {
@@ -618,30 +759,79 @@
       modal.setAttribute('closing', '')
       setTimeout(done, 280)
     }
+    const requestCloseTop = () => {
+      if (!subpageStack.length) return
+      if (routeSubPath() === stackPath() && typeof globalThis.history !== 'undefined') {
+        router.back()
+        return
+      }
+      closeTopSubpage()
+    }
+    const syncFromRoute = () => {
+      if (routeSyncLock) return
+      const raw = routeSubPath()
+      const target = raw ? raw.split(',').filter(Boolean) : []
+      const current = subpageStack.map((entry) => entry.id)
+      let shared = 0
+      while (shared < target.length && shared < current.length && target[shared] === current[shared]) {
+        shared += 1
+      }
+      while (subpageStack.length > shared) closeTopSubpage({ fromRoute: true })
+      for (let index = shared; index < target.length; index += 1) {
+        const spec = specForId(target[index])
+        if (!spec) break
+        floatSubpage(spec, null, { fromRoute: true })
+      }
+    }
     subpageLayer.addEventListener('subpage-cancel', (event) => {
       event.stopPropagation()
-      closeTopSubpage()
+      requestCloseTop()
     }, { signal })
     subpageLayer.addEventListener('subpage-done', (event) => {
       event.stopPropagation()
-      closeTopSubpage()
+      requestCloseTop()
     }, { signal })
     subpageLayer.addEventListener('subpage-push', (event) => {
       event.stopPropagation()
       const detail = event.detail ?? {}
-      if (detail.tag) floatSubpage(detail, document.activeElement)
+      if (!detail.tag) return
+      const userId = detail.attrs?.['target-user-id']
+      const id = detail.tag === 'safety-number-modal' && userId
+        ? `safety-number:${userId}`
+        : (detail.id ?? detail.tag)
+      floatSubpage({ ...detail, id, attrs: { ...(detail.attrs ?? {}), presentation: 'subpage' } }, document.activeElement)
     }, { signal })
     signal.addEventListener('abort', () => {
-      for (const entry of subpageStack) entry.el.remove()
+      for (const entry of subpageStack) {
+        entry.restore?.()
+        entry.el.remove()
+      }
       subpageStack.length = 0
     }, { once: true })
-    surface.addEventListener('room-settings-action', (event) => {
-      const action = event.detail?.action
+    const openRoomAction = (action, trigger) => {
       const spec = SUBPAGES[action]
       if (!spec) return
-      const trigger = surface.querySelector(`[data-action="${action}"]`)
-      floatSubpage(spec, trigger ?? document.activeElement)
+      floatSubpage(spec, trigger ?? null)
+    }
+    surface.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (!target || target.closest('.room-page-source')) return
+      const pageBtn = target.closest('[data-room-page]')
+      if (pageBtn) {
+        const id = pageBtn.dataset.roomPage
+        if (Object.hasOwn(ROOM_PAGE_TITLE_KEYS, id)) {
+          floatSubpage({ id, page: id }, pageBtn)
+        }
+        return
+      }
+      const actionBtn = target.closest('[data-action]')
+      const action = actionBtn?.dataset?.action
+      if (action && SUBPAGES[action]) {
+        openRoomAction(action, actionBtn)
+      }
     }, { signal })
+    router.subscribe(syncFromRoute, { signal })
+    syncFromRoute()
     refs('blockBtn').addEventListener('click', async () => {
       const peerId = state.peerId
       if (!peerId) return
@@ -651,11 +841,6 @@
       state.peerBlocked = blocked.isBlocked(peerId)
     }, { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
-    surface.addEventListener('click', (event) => {
-      if (!event.target?.closest?.('[data-action="open-room-bots"]')) return
-      if (!roomId) return
-      router.present({ route: 'bots-room-grants', id: roomId, params: { roomId } })
-    }, { signal })
 
     // Reflect the stored timer and mute; both persist per room across reloads.
     refs('timerSelect').value = String(chat.disappearingTimer(roomId) ?? 0)

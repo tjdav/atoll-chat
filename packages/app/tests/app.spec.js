@@ -97,6 +97,46 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
+const openRoomPage = async (page, pageId) => {
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  if (!(await dialog.isVisible().catch(() => false))) {
+    await page.locator('[data-action="room-settings"]').click()
+    await expect(dialog).toBeVisible()
+  }
+  await dialog.locator(`[data-room-page="${pageId}"]`).click()
+  const pageModal = page.locator('chat-room-settings-modal .room-subpage-layer ui-modal[presentation="subpage"]').last()
+  await expect(pageModal).toBeVisible()
+  return pageModal
+}
+const backRoomPage = async (page) => {
+  const pageModal = page.locator('chat-room-settings-modal .room-subpage-layer ui-modal[presentation="subpage"]').last()
+  await pageModal.getByRole('button', { name: 'Back' }).click()
+  await expect(pageModal).toHaveCount(0)
+}
+
+const swipeBackOn = async (locator) => {
+  await locator.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const startX = rect.left + Math.min(60, rect.width / 5)
+    const y = rect.top + Math.min(160, rect.height / 3)
+    const endX = startX + Math.max(120, rect.width * 0.4)
+    const fire = (type, x) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerId: 42,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: x,
+      clientY: y
+    }))
+    fire('pointerdown', startX)
+    fire('pointermove', (startX + endX) / 2)
+    fire('pointermove', endX)
+    fire('pointerup', endX)
+  })
+}
+
 // Seeds the legacy token once so navigations after the auth plugin migrates
 // and clears it do not re-inject a rejected session.
 const seedSessionTokenOnce = (page, token) => page.addInitScript((value) => {
@@ -652,8 +692,9 @@ test('native settings server switch clears the session and reloads login on the 
   await expect(page.locator('settings-section-instance')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('settings-section-instance [data-action="switch-instance"]')).toBeVisible()
   await page.locator('settings-section-instance [data-action="switch-instance"]').click()
-  const dialog = page.getByRole('dialog', { name: 'Server / Instance' })
+  const dialog = page.getByRole('region', { name: 'Server / Instance' })
   await expect(dialog).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Server / Instance' })).toHaveCount(0)
   await dialog.locator('[data-instance-input="island"]').fill('forest')
   await dialog.locator('[data-modal-confirm]').click()
 
@@ -1955,8 +1996,9 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
   // Per-room privacy defaults follow the global settings (both on). The
   // switch role lives on the control inside the ui-switch host.
   const switchOf = (locator) => locator.locator('[role="switch"]')
-  const readToggle = dialog.locator('[data-action="room-read-receipts"]')
-  const typingToggle = dialog.locator('[data-action="room-typing-indicators"]')
+  const privacyPage = await openRoomPage(page, 'privacy')
+  const readToggle = privacyPage.locator('[data-action="room-read-receipts"]')
+  const typingToggle = privacyPage.locator('[data-action="room-typing-indicators"]')
   await expect(readToggle).toBeVisible()
   await expect(switchOf(readToggle)).toHaveAttribute('aria-checked', 'true')
   await expect(switchOf(typingToggle)).toHaveAttribute('aria-checked', 'true')
@@ -1964,39 +2006,42 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
   await typingToggle.click()
   await expect(switchOf(readToggle)).toHaveAttribute('aria-checked', 'false')
   await expect(switchOf(typingToggle)).toHaveAttribute('aria-checked', 'false')
+  await backRoomPage(page)
 
   // Notification previews default to on and keep a per-room override.
-  const previewsToggle = dialog.locator('[data-action="room-previews"]')
+  const notificationsPage = await openRoomPage(page, 'notifications')
+  const previewsToggle = notificationsPage.locator('[data-action="room-previews"]')
   await expect(switchOf(previewsToggle)).toHaveAttribute('aria-checked', 'true')
   await previewsToggle.click()
   await expect(switchOf(previewsToggle)).toHaveAttribute('aria-checked', 'false')
+  await backRoomPage(page)
 
   // Media & storage is per-user: auto-download toggles and the usage summary.
-  const openSection = async (section) => {
-    const toggle = dialog.locator(`[data-action="toggle-section"][data-section="${section}"]`)
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  }
-  // Collapsed by default, and the choice persists per room.
-  await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'false')
-  await openSection('media')
-  const autoPhotos = dialog.locator('[data-action="auto-download"][data-kind="photos"]')
+  const mediaPage = await openRoomPage(page, 'media')
+  const autoPhotos = mediaPage.locator('[data-action="auto-download"][data-kind="photos"]')
   await expect(switchOf(autoPhotos)).toHaveAttribute('aria-checked', 'false')
   await autoPhotos.click()
   await expect(switchOf(autoPhotos)).toHaveAttribute('aria-checked', 'true')
-  await expect(dialog).toContainText('Media & storage')
-  await expect(dialog).toContainText('Stored:')
-  await dialog.getByRole('button', { name: 'Clear cached media' }).click()
-  await expect(dialog).toContainText('Cleared')
+  await expect(mediaPage).toContainText('Media & storage')
+  await expect(mediaPage).toContainText('Stored:')
+  await mediaPage.getByRole('button', { name: 'Clear cached media' }).click()
+  await expect(mediaPage).toContainText('Cleared')
+  await backRoomPage(page)
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   // Reopening the room keeps the per-room values.
   await page.locator('[data-action="room-settings"]').click()
-  await expect(switchOf(dialog.locator('[data-action="room-read-receipts"]'))).toHaveAttribute('aria-checked', 'false')
-  await expect(switchOf(dialog.locator('[data-action="room-typing-indicators"]'))).toHaveAttribute('aria-checked', 'false')
-  await expect(switchOf(dialog.locator('[data-action="room-previews"]'))).toHaveAttribute('aria-checked', 'false')
-  await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'true')
-  await expect(switchOf(dialog.locator('[data-action="auto-download"][data-kind="photos"]'))).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog).toBeVisible()
+  const privacyReopen = await openRoomPage(page, 'privacy')
+  await expect(switchOf(privacyReopen.locator('[data-action="room-read-receipts"]'))).toHaveAttribute('aria-checked', 'false')
+  await expect(switchOf(privacyReopen.locator('[data-action="room-typing-indicators"]'))).toHaveAttribute('aria-checked', 'false')
+  await backRoomPage(page)
+  const notificationsReopen = await openRoomPage(page, 'notifications')
+  await expect(switchOf(notificationsReopen.locator('[data-action="room-previews"]'))).toHaveAttribute('aria-checked', 'false')
+  await backRoomPage(page)
+  const mediaReopen = await openRoomPage(page, 'media')
+  await expect(switchOf(mediaReopen.locator('[data-action="auto-download"][data-kind="photos"]'))).toHaveAttribute('aria-checked', 'true')
+  await backRoomPage(page)
 
   // Owner retention: preview and apply go through the documented endpoints.
   await page.route(`**/api/v1/rooms/${roomId}/retention/preview`, (route) => route.fulfill({
@@ -2004,7 +2049,7 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
     contentType: 'application/json',
     body: JSON.stringify({ messages_affected: 3, attachments_affected: 1 })
   }))
-  await openSection('retention')
+  const retentionPage = await openRoomPage(page, 'retention')
   let patchBody = null
   await page.route(/\/api\/v1\/rooms\/[^/]+$/, (route) => {
     if (route.request().method() !== 'PATCH') return route.continue()
@@ -2021,12 +2066,12 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
     })
   })
 
-  await dialog.locator('select[name="retentionDays"]').selectOption('30')
-  await expect(dialog.locator('select[name="retentionDays"]')).toHaveValue('30')
-  await dialog.locator('[data-action="preview-retention"]').click()
-  await expect(dialog).toContainText('3 messages and 1 attachments would be removed')
-  await dialog.locator('[data-action="save-retention"]').click()
-  await expect(dialog).toContainText('Retention updated to 30 days')
+  await retentionPage.locator('select[name="retentionDays"]').selectOption('30')
+  await expect(retentionPage.locator('select[name="retentionDays"]')).toHaveValue('30')
+  await retentionPage.locator('[data-action="preview-retention"]').click()
+  await expect(retentionPage).toContainText('3 messages and 1 attachments would be removed')
+  await retentionPage.locator('[data-action="save-retention"]').click()
+  await expect(retentionPage).toContainText('Retention updated to 30 days')
   expect(patchBody).toEqual({ retention_days: 30 })
 })
 
@@ -2290,7 +2335,7 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   })
 
   // Leave: the first click only asks, cancel keeps the room.
-  await page.locator('[data-action="room-settings"]').click()
+  await openRoomPage(page, 'danger')
   await page.locator('[data-action="open-room-delete"]').click()
   const dialog = page.getByRole('dialog', { name: 'Leave or delete room' })
   await expect(dialog).toBeVisible()
@@ -2315,7 +2360,7 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
-  await page.locator('[data-action="room-settings"]').click()
+  await openRoomPage(page, 'danger')
   await page.locator('[data-action="open-room-delete"]').click()
   const deleteDialog = page.getByRole('dialog', { name: 'Leave or delete room' })
   await deleteDialog.locator('[data-modal-confirm]').click()
@@ -2378,18 +2423,19 @@ test('room settings applies accessible per-room chat themes and persists them @c
   expect(defaults.backgroundImage).not.toContain('linear-gradient')
 
   let dialog = await openSettings()
-  const group = dialog.getByRole('radiogroup', { name: 'Chat theme' })
+  let customize = await openRoomPage(page, 'customize')
+  const group = customize.getByRole('radiogroup', { name: 'Chat theme' })
   await expect(group).toBeVisible()
   await expect(group.getByRole('radio')).toHaveCount(8)
-  await expect(dialog.locator('[data-theme-id="default"]')).toHaveAttribute('aria-checked', 'true')
-  await expect(dialog.locator('[data-theme-id="default"]')).toHaveAttribute('tabindex', '0')
-  await expect(dialog.locator('[data-theme-id="ocean"]')).toHaveAttribute('tabindex', '-1')
+  await expect(customize.locator('[data-theme-id="default"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(customize.locator('[data-theme-id="default"]')).toHaveAttribute('tabindex', '0')
+  await expect(customize.locator('[data-theme-id="ocean"]')).toHaveAttribute('tabindex', '-1')
 
   // Keyboard radiogroup navigation updates selection and focus.
-  await dialog.locator('[data-theme-id="default"]').focus()
+  await customize.locator('[data-theme-id="default"]').focus()
   await page.keyboard.press('ArrowRight')
-  await expect(dialog.locator('[data-theme-id="ocean"]')).toBeFocused()
-  await expect(dialog.locator('[data-theme-id="ocean"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(customize.locator('[data-theme-id="ocean"]')).toBeFocused()
+  await expect(customize.locator('[data-theme-id="ocean"]')).toHaveAttribute('aria-checked', 'true')
   await expect(detail).toHaveAttribute('data-chat-theme', 'ocean')
   const ocean = await readTheme()
   expect(ocean.backgroundImage).toContain('linear-gradient')
@@ -2404,16 +2450,17 @@ test('room settings applies accessible per-room chat themes and persists them @c
     await expect(dialog.locator(`[data-theme-id="${id}"]`)).toHaveAttribute('aria-checked', 'true')
     expect((await readTheme()).backgroundImage).toContain('linear-gradient')
   }
-  await dialog.locator('[data-theme-id="plain"]').click()
+  await customize.locator('[data-theme-id="plain"]').click()
   await expect(detail).toHaveAttribute('data-chat-theme', 'plain')
   expect((await readTheme()).backgroundImage).toBe('none')
   await page.keyboard.press('Home')
-  await expect(dialog.locator('[data-theme-id="default"]')).toBeFocused()
+  await expect(customize.locator('[data-theme-id="default"]')).toBeFocused()
   await expect(detail).toHaveAttribute('data-chat-theme', 'default')
 
   // Choose Forest for this room only.
-  await dialog.locator('[data-theme-id="forest"]').click()
+  await customize.locator('[data-theme-id="forest"]').click()
   await expect(detail).toHaveAttribute('data-chat-theme', 'forest')
+  await backRoomPage(page)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(thread).toBeVisible()
@@ -2428,8 +2475,10 @@ test('room settings applies accessible per-room chat themes and persists them @c
 
   // Reopening settings shows the persisted selection.
   dialog = await openSettings()
-  await expect(dialog.locator('[data-theme-id="forest"]')).toHaveAttribute('aria-checked', 'true')
-  await expect(dialog.locator('[data-theme-id="forest"]')).toHaveAttribute('tabindex', '0')
+  customize = await openRoomPage(page, 'customize')
+  await expect(customize.locator('[data-theme-id="forest"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(customize.locator('[data-theme-id="forest"]')).toHaveAttribute('tabindex', '0')
+  await backRoomPage(page)
   await dialog.getByRole('button', { name: 'Done' }).click()
 })
 
@@ -2450,9 +2499,11 @@ test('room theme applies to chat-owned floating surfaces while app dialogs stay 
   await page.locator('[data-action="room-settings"]').click()
   const settings = page.getByRole('dialog', { name: 'Room settings' })
   await expect(settings).toBeVisible()
-  await settings.locator('[data-theme-id="ocean"]').click()
+  const customize = await openRoomPage(page, 'customize')
+  await customize.locator('[data-theme-id="ocean"]').click()
   const detail = page.locator('chat-detail-view .chat-detail-view')
   await expect(detail).toHaveAttribute('data-chat-theme', 'ocean')
+  await backRoomPage(page)
   await settings.getByRole('button', { name: 'Done' }).click()
   await expect(settings).toHaveCount(0)
   const detailTokens = await detail.evaluate((el) => {
@@ -2685,15 +2736,19 @@ test('auto-read new messages is a per-room setting in room settings @chat @respo
   }
   const switchOf = (locator) => locator.locator('[role="switch"]')
   let dialog = await openSettings()
-  const toggle = dialog.locator('[data-action="room-read-aloud"]')
+  let notifications = await openRoomPage(page, 'notifications')
+  const toggle = notifications.locator('[data-action="room-read-aloud"]')
   await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
   await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'true')
+  await backRoomPage(page)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
 
   dialog = await openSettings()
-  await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'true')
+  notifications = await openRoomPage(page, 'notifications')
+  await expect(switchOf(notifications.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'true')
+  await backRoomPage(page)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
 
@@ -2702,7 +2757,8 @@ test('auto-read new messages is a per-room setting in room settings @chat @respo
   await page.locator('chat-room-list button', { hasText: 'Other Room' }).click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Other Room')
   dialog = await openSettings()
-  await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'false')
+  notifications = await openRoomPage(page, 'notifications')
+  await expect(switchOf(notifications.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'false')
 })
 
 test('desktop read aloud shows the local Kokoro voice model and can download and delete it @settings', async ({ page }) => {
@@ -2924,9 +2980,11 @@ test('read aloud controls explain when no speech backend is available @chat @res
   await page.locator('[data-action="room-settings"]').click()
   const settingsDialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(settingsDialog).toBeVisible()
-  const autoRead = settingsDialog.locator('[data-action="room-read-aloud"]')
+  const notificationsPage = await openRoomPage(page, 'notifications')
+  const autoRead = notificationsPage.locator('[data-action="room-read-aloud"]')
   await expect(autoRead.locator('[role="switch"]')).toBeDisabled()
-  await expect(settingsDialog.locator('.room-settings__hint[role="status"]')).toContainText("Read aloud isn't available")
+  await expect(notificationsPage.locator('.room-settings__hint[role="status"]')).toContainText("Read aloud isn't available")
+  await backRoomPage(page)
   await settingsDialog.getByRole('button', { name: 'Done' }).click()
 
   const composer = page.locator('chat-composer-bar textarea')
@@ -4589,7 +4647,9 @@ test('a disappearing timer badges new messages and shows a dismissible banner @c
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
-  await page.locator('select[name="disappearingTimer"]').selectOption('86400')
+  const retentionPage = await openRoomPage(page, 'retention')
+  await retentionPage.locator('select[name="disappearingTimer"]').selectOption('86400')
+  await backRoomPage(page)
   await page.getByRole('button', { name: 'Done' }).click()
 
   const composer = page.locator('chat-composer-bar textarea')
@@ -5145,10 +5205,11 @@ test('renaming a room in settings updates the encrypted metadata and the thread 
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
-  const rename = dialog.locator('input[name="roomName"]')
+  const customize = await openRoomPage(page, 'customize')
+  const rename = customize.locator('input[name="roomName"]')
   await expect(rename).toHaveValue('Ops')
   await rename.fill('Ops Renamed')
-  await dialog.locator('[data-action="rename-room"]').click()
+  await customize.locator('[data-action="rename-room"]').click()
 
   await expect(page.locator('chat-room-header h2')).toHaveText('Ops Renamed')
   if (!isMobile) {
@@ -5197,6 +5258,7 @@ test('a room avatar uploads as an encrypted attachment and shows in the list @at
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  const customizeAvatar = await openRoomPage(page, 'customize')
   await page.locator('chat-room-settings-modal input[type="file"]').setInputFiles({
     name: 'avatar.png',
     mimeType: 'image/png',
@@ -5210,6 +5272,8 @@ test('a room avatar uploads as an encrypted attachment and shows in the list @at
   const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
   await expect(preview).toBeVisible({ timeout: 15_000 })
   await expect(preview).toHaveAttribute('src', /^blob:/)
+  await expect(customizeAvatar).toBeVisible()
+  await backRoomPage(page)
   await page.getByRole('button', { name: 'Done' }).click()
 
   await expect(page.locator('chat-room-header .chat-room-header__avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
@@ -5300,9 +5364,11 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
-  const toggle = dialog.locator('[data-action="mute-room"]')
+  const notifications = await openRoomPage(page, 'notifications')
+  const toggle = notifications.locator('[data-action="mute-room"]')
   await expect(toggle.locator('[role="switch"]')).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
+  await backRoomPage(page)
   await page.getByRole('button', { name: 'Done' }).click()
   if (isMobile) await backIfVisible()
 
@@ -5311,8 +5377,9 @@ test('muting a room shows an indicator in the list and persists in settings @cha
 
   // The setting round-trips through the encrypted preferences store.
   if (isMobile) await page.locator('chat-room-list button', { hasText: 'Mute Room' }).click()
-  await page.locator('[data-action="room-settings"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
+  const muteReopen = await openRoomPage(page, 'notifications')
+  await expect(muteReopen.locator('[data-action="mute-room"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
+  await backRoomPage(page)
   await page.getByRole('button', { name: 'Done' }).click()
   if (isMobile) await backIfVisible()
 
@@ -7086,11 +7153,12 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(dialog).toBeVisible()
   // A room created for one peer is presented as a conversation, not a member list.
   // The username remembered while adding the peer takes precedence over the later server name.
-  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('alex')
   await expect(dialog.locator('[data-action="open-room-members"]')).toBeHidden()
   await expect(dialog.locator('[data-action="open-room-invite"]')).toBeHidden()
+  const directPage = await openRoomPage(page, 'direct')
+  await expect(directPage.locator('[data-direct-peer="true"]')).toHaveText('alex')
 
-  const blockBtn = dialog.locator('[data-action="block-peer"]')
+  const blockBtn = directPage.locator('[data-action="block-peer"]')
   await expect(blockBtn).toHaveText('Block')
   await blockBtn.click()
   await expect(blockBtn).toHaveText('Unblock')
@@ -7167,8 +7235,9 @@ test('room titles are viewer-relative for direct and auto-named rooms @chat', as
   await page.locator('[data-action="room-settings"]').click()
   const settings = page.getByRole('dialog', { name: 'Room settings' })
   await expect(settings).toBeVisible()
-  await expect(settings.locator('[data-direct-peer="true"]')).toHaveText('Bob')
-  await expect(settings.locator('input[name="roomName"]')).toBeHidden()
+  const directPage = await openRoomPage(page, 'direct')
+  await expect(directPage.locator('[data-direct-peer="true"]')).toHaveText('Bob')
+  await backRoomPage(page)
   await settings.getByRole('button', { name: 'Done' }).click()
   await expect(settings).toBeHidden()
 
@@ -7184,8 +7253,9 @@ test('room titles are viewer-relative for direct and auto-named rooms @chat', as
   await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
   await page.locator('[data-action="room-settings"]').click()
   await expect(settings).toBeVisible()
-  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
-  await settings.locator('[data-action="rename-room"]').click()
+  let customize = await openRoomPage(page, 'customize')
+  await expect(customize.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await customize.locator('[data-action="rename-room"]').click()
   await expect(settings).toBeHidden()
   await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
   const stillAuto = await page.evaluate(async (id) => {
@@ -7196,9 +7266,10 @@ test('room titles are viewer-relative for direct and auto-named rooms @chat', as
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(settings).toBeVisible()
-  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
-  await settings.locator('input[name="roomName"]').fill('Team Room')
-  await settings.locator('[data-action="rename-room"]').click()
+  customize = await openRoomPage(page, 'customize')
+  await expect(customize.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await customize.locator('input[name="roomName"]').fill('Team Room')
+  await customize.locator('[data-action="rename-room"]').click()
   await expect(settings).toBeHidden()
   await expect(page.locator('chat-room-header h2')).toHaveText('Team Room')
   await expect(page.locator('chat-room-list ui-list-item[label="Team Room"]')).toBeVisible()
@@ -7913,7 +7984,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await expect(unblock).toBeVisible()
     await unblock.click()
     await expect(blockedSubpage.locator('util-empty-state')).toBeVisible()
-    await blockedSubpage.getByRole('button', { name: 'Done' }).click()
+    await blockedSubpage.getByRole('button', { name: 'Back' }).click()
     await expect(blockedSubpage).toHaveCount(0)
     await expect(page).toHaveURL(/id=privacy/)
 
@@ -7942,7 +8013,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await expect(devicesSubpage).toBeVisible()
     await expect(page.locator('settings-devices-modal ui-modal[role="dialog"]')).toHaveCount(0)
     await expect(devicesSubpage).toContainText('appareil(s) actif(s)')
-    await page.getByRole('button', { name: 'Terminé' }).click()
+    await devicesSubpage.getByRole('button', { name: 'Retour' }).click()
     await expect(devicesSubpage).toHaveCount(0)
     await expect(page).toHaveURL(/id=account/)
     await goSection('appearance')
@@ -7967,11 +8038,15 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   }
 
-  // Switch to Server / Instance and open V2-209 modal
+  // Switch to Server / Instance and open the pushed server picker.
   await goSection('instance')
   await page.locator('[data-action="switch-instance"]').click()
-  await expect(page.locator('instance-select-modal ui-modal [role="dialog"]')).toBeVisible()
-  await page.locator('instance-select-modal .ui-modal__actions [data-modal-cancel]').click()
+  const instancePage = page.getByRole('region', { name: 'Server / Instance' })
+  await expect(instancePage).toBeVisible()
+  await expect(page.locator('instance-select-modal ui-modal [role="dialog"]')).toHaveCount(0)
+  await instancePage.getByRole('button', { name: 'Back' }).click()
+  await expect(instancePage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=instance/)
 
   // Switch to Extensions and open core.links declarative settings section
   await goSection('extensions')
@@ -7987,6 +8062,84 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await goSection('sign-out')
   await page.locator('[data-action="sign-out"]').click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+})
+
+test('unified nested menus use full-row routes, swipe back, and dirty guards @settings @chat @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+
+  // Navigation rows are one full-width button with the chevron inside.
+  const devicesRow = page.locator('[data-action="open-devices"]')
+  expect(await devicesRow.evaluate((el) => el.tagName)).toBe('BUTTON')
+  await expect(devicesRow.locator('button')).toHaveCount(0)
+  await devicesRow.click()
+  const devicesRegion = page.getByRole('region', { name: 'Linked devices' })
+  await expect(devicesRegion).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toHaveCount(0)
+  await expect(page).toHaveURL(/id=devices/)
+  await swipeBackOn(page.locator('settings-devices-modal ui-modal[presentation="subpage"] .ui-modal'))
+  await expect(devicesRegion).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
+  await expect(devicesRow).toBeFocused()
+
+  // Dirty forms ask before discarding, and Keep editing preserves the input.
+  await page.locator('[data-action="open-password"]').click()
+  const passwordRegion = page.getByRole('region', { name: 'Change password' })
+  await expect(passwordRegion).toBeVisible()
+  await page.locator('input[name="newPassword"]').fill('secret-123456')
+  await passwordRegion.getByRole('button', { name: 'Back' }).click()
+  const discard = page.getByRole('alertdialog', { name: 'Discard changes?' })
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(passwordRegion).toBeVisible()
+  await expect(page.locator('input[name="newPassword"]')).toHaveValue('secret-123456')
+  await passwordRegion.getByRole('button', { name: 'Back' }).click()
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Discard' }).click()
+  await expect(passwordRegion).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
+
+  // Room settings categories are pushed pages with URL/history and no nested menu modal.
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Nested Menu Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  const notificationsRow = dialog.locator('[data-room-page="notifications"]')
+  expect(await notificationsRow.evaluate((el) => el.tagName)).toBe('BUTTON')
+  await expect(notificationsRow.locator('button')).toHaveCount(0)
+  await notificationsRow.click()
+  const notificationsRegion = page.getByRole('region', { name: 'Notifications' })
+  await expect(notificationsRegion).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Notifications' })).toHaveCount(0)
+  await expect.poll(() => new URL(page.url()).searchParams.get('roomSub')).toBe('notifications')
+
+  await swipeBackOn(page.locator('chat-room-settings-modal .room-subpage-layer ui-modal[presentation="subpage"] .ui-modal'))
+  await expect(notificationsRegion).toHaveCount(0)
+  await expect.poll(() => new URL(page.url()).searchParams.get('roomSub')).toBe(null)
+  await expect(dialog).toBeVisible()
+  await expect(notificationsRow).toBeFocused()
+
+  // Swiping the root menu never exits the surface.
+  await swipeBackOn(dialog)
+  await expect(dialog).toBeVisible()
+})
+
+test('compact section pages swipe back to their parent list @settings @responsive', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'compact surface only')
+  await openApp(page, '/app/?rail=core.settings&list=settings')
+  await expect(page.locator('settings-nav-list')).toBeVisible()
+  await page.locator('[data-settings-section="account"]').click()
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await expect.poll(() => new URL(page.url()).searchParams.get('id')).toBe('account')
+  await swipeBackOn(page.locator('.surface-host__detail'))
+  await expect.poll(() => new URL(page.url()).searchParams.get('id')).toBe(null)
+  await expect(page.locator('settings-nav-list')).toBeVisible()
+  await expect(page.locator('settings-detail-view')).toBeHidden()
 })
 
 test('persistent hangouts create, expand, minimize and leave from the room strip @sessions @responsive', async ({ page }) => {
@@ -8954,7 +9107,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   const devicesSubpage = page.getByRole('region', { name: 'Linked devices' })
   await expect(devicesSubpage).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Linked devices' })).toHaveCount(0)
-  await devicesSubpage.getByRole('button', { name: 'Done' }).click()
+  await devicesSubpage.getByRole('button', { name: 'Back' }).click()
   await expect(devicesSubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=account/)
 
@@ -8967,6 +9120,14 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await page.getByRole('button', { name: 'Update password' }).click()
   await expect(page.locator('settings-password-modal .modal-msg')).toContainText('Passwords do not match')
   await passwordSubpage.locator('.ui-modal__actions').getByRole('button', { name: 'Cancel' }).click()
+  const discard = page.getByRole('alertdialog', { name: 'Discard changes?' })
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(discard).toHaveCount(0)
+  await expect(passwordSubpage).toBeVisible()
+  await passwordSubpage.getByRole('button', { name: 'Back' }).click()
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Discard' }).click()
   await expect(passwordSubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=account/)
 
@@ -9024,7 +9185,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await recoverySubpage.locator('.ui-copy-field__button').first().click()
   await expect(recoverySubpage.locator('.ui-copy-field__button').first()).toHaveAttribute('aria-label', 'Code 1 copied')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('C0DE00000ABCDEFGHJKM')
-  await recoverySubpage.getByRole('button', { name: 'Done' }).click()
+  await recoverySubpage.getByRole('button', { name: 'Back' }).click()
   await expect(recoverySubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=account/)
 
@@ -9095,7 +9256,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await page.locator('settings-passkeys-modal [data-testid="passkey-name"]').fill('Phone')
   await page.locator('settings-passkeys-modal [data-testid="add-passkey"]').click()
   await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-2"]')).toContainText('Phone')
-  await passkeysSubpage.getByRole('button', { name: 'Done' }).click()
+  await passkeysSubpage.getByRole('button', { name: 'Back' }).click()
   await expect(passkeysSubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=privacy/)
 
@@ -9108,7 +9269,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('spammer-42')
   await page.getByRole('button', { name: 'Unblock' }).click()
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users yet')
-  await blockedSubpage.getByRole('button', { name: 'Done' }).click()
+  await blockedSubpage.getByRole('button', { name: 'Back' }).click()
   await expect(blockedSubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=privacy/)
 })

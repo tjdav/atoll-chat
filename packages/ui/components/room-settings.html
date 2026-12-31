@@ -13,7 +13,7 @@
 
     <p class="c-meta room-settings__hint" hidden="{{ hidePermissionHint }}">{{ permissionHint }}</p>
 
-    <div class="c-stack c-stack--xs" ref="actionList">
+    <div class="c-stack c-stack--xs" ref="actionList" hidden="{{ hideActions }}">
       <button class="c-list-btn" type="button" data-action="open-room-members" hidden="{{ hideMembers }}">
         <ui-list-item density="compact" interactive="true" label="{{ membersLabel }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
@@ -96,6 +96,7 @@
     roomMetaText: { type: String, default: 'End-to-end encrypted' },
     permissionHint: { type: String, default: '' },
     hidePermissionHint: { type: Boolean, default: true },
+    hideActions: { type: Boolean, default: false },
     hideMembers: { type: Boolean, default: false },
     hideTransfer: { type: Boolean, default: false },
     membersLabel: { type: String, default: 'Members' },

@@ -1,5 +1,5 @@
 <template id="settings-blocked-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}" hide-confirm="{{ hideDoneAction }}">
     <p class="c-meta">{{ blockedUsersCannotSendYouDirectMessagesOrCalls }}</p>
 
     <form class="blocked-form" ref="form">
@@ -39,6 +39,7 @@
   }
 
   export const getters = {
+    hideDoneAction: ({ state }) => state.presentation === 'subpage',
     titleLabel: ({ i18n }) => i18n.t('settingsblockedmodal.text.title'),
     backLabel: ({ i18n }) => i18n.t('common.back'),
     hideList: ({ state }) => !state.hasBlocked,

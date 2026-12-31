@@ -2,7 +2,7 @@
   <ui-panel surface="detail" headless data-testid="bots-room-grants" heading="{{ heading }}">
     <div class="c-stack bots-grants" ref="content"></div>
     <p class="bots-grants__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
-    <div class="bots-grants__actions">
+    <div class="bots-grants__actions" hidden="{{ hideClose }}">
       <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="closeBtn">{{ closeLabel }}</button>
     </div>
   </ui-panel>
@@ -25,6 +25,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { statusText: '', error: false }
   }
@@ -33,10 +37,11 @@
     heading: ({ i18n }) => i18n.t('bots.roomGrantsHeading'),
     closeLabel: ({ i18n }) => i18n.t('common.close'),
     statusError: ({ state }) => String(Boolean(state.error)),
-    hideStatus: ({ state }) => !state.statusText
+    hideStatus: ({ state }) => !state.statusText,
+    hideClose: ({ state }) => state.presentation === 'subpage'
   }
 
-  export async function client({ state, refs, router, bot, chat, i18n, signal }) {
+  export async function client({ root, state, refs, router, bot, chat, i18n, signal }) {
     const {
       buildCapabilityChecklist,
       buildGrantView,
@@ -59,7 +64,13 @@
       state.error = Boolean(error)
     }
 
-    refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('closeBtn').addEventListener('click', () => {
+      if (state.presentation === 'subpage') {
+        (root?.host ?? root)?.dispatchEvent?.(new CustomEvent('subpage-cancel', { bubbles: true, composed: true }))
+      } else {
+        router.dismiss()
+      }
+    }, { signal })
 
     const title = (text) => {
       const p = document.createElement('p')

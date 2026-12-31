@@ -12,18 +12,21 @@
         </button>
       </div>
     </section>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ passwordLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">{{ changePasswordLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
-    <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ recoveryCodesLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">{{ regenerateCodesLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </div>
+    <button type="button" class="c-list-btn" ref="devicesBtn" data-action="open-devices">
+      <ui-list-item density="compact" interactive="true" label="{{ linkedDevicesLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
+    <button type="button" class="c-list-btn" ref="passwordBtn" data-action="open-password">
+      <ui-list-item density="compact" interactive="true" label="{{ passwordLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
+    <button type="button" class="c-list-btn" ref="recoveryBtn" data-action="open-recovery">
+      <ui-list-item density="compact" interactive="true" label="{{ recoveryCodesLabel }}">
+        <span slot="trailing" class="c-meta" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ dangerZoneLabel }}</span>
       <button type="button" class="c-btn c-btn--secondary" ref="deleteAccountBtn" data-action="open-delete-account">{{ deleteAccountLabel }}</button>

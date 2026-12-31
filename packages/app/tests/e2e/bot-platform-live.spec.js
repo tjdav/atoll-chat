@@ -82,7 +82,7 @@ test('owner builds, activates, grants and invokes Magic 8-Ball through live engi
   await readCommands.check()
   await grantsModal.locator('[data-action="grant-room-bot"]').click()
   await expect(grantsModal.locator('.bots-grants__status')).toContainText('Room bot grant updated.')
-  await grantsModal.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.locator('chat-room-settings-modal .room-subpage-layer').getByRole('button', { name: 'Back' }).click()
   await expect(grantsModal).toHaveCount(0)
 
   await page.reload()

@@ -1,9 +1,10 @@
 <template id="settings-section-instance">
   <div class="c-stack c-stack--xs">
-    <div class="c-setting-row">
-      <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="switchInstanceBtn" data-action="switch-instance">{{ changeServerLabel }}</button>
-    </div>
+    <button type="button" class="c-list-btn" ref="switchInstanceBtn" data-action="switch-instance">
+      <ui-list-item density="compact" interactive="true" label="{{ changeServerLabel }}" subtitle="{{ activeInstanceText }}">
+        <span slot="trailing" class="c-meta" data-active-instance="true" aria-hidden="true">›</span>
+      </ui-list-item>
+    </button>
   </div>
 </template>
 
@@ -26,7 +27,7 @@
       state.activeInstance = active
     }
     refs('switchInstanceBtn').addEventListener('click', () => {
-      router.present({ route: 'settings-instance' })
+      router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'instance-picker' })
     }, { signal })
   }
 </script>

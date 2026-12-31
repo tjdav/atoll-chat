@@ -23,6 +23,14 @@
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel disabled="{{ busyState }}" hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
       </div>
       <div class="ui-modal__subpage-layer"><slot name="subpage"></slot></div>
+      <div class="ui-modal__discard" hidden="{{ hideDiscard }}" role="alertdialog" aria-modal="true" aria-label="{{ discardTitleText }}">
+        <div class="ui-modal__discard-card">
+          <h2 class="ui-modal__discard-title">{{ discardTitleText }}</h2>
+          <p class="ui-modal__discard-body">{{ discardBodyText }}</p>
+          <button type="button" class="c-btn c-btn--primary" ref="discardConfirmBtn">{{ discardConfirmText }}</button>
+          <button type="button" class="c-btn c-btn--secondary" ref="discardCancelBtn">{{ discardCancelText }}</button>
+        </div>
+      </div>
     </section>
   </div>
 </template>
@@ -132,6 +140,10 @@
       opacity var(--motion-duration-normal) var(--motion-ease-out);
     will-change: translate, opacity;
     animation: none;
+    touch-action: pan-y;
+  }
+  .ui-modal__scrim[data-presentation="subpage"] .ui-modal[data-swiping="true"] {
+    transition: none;
   }
   @starting-style {
     .ui-modal__scrim[data-presentation="subpage"] .ui-modal { translate: 100% 0; opacity: 0; }
@@ -162,7 +174,29 @@
     min-height: 0;
   }
   .ui-modal[data-subpage-open="true"] { overflow: hidden; }
-  .ui-modal[data-subpage-open="true"] > :not(.ui-modal__subpage-layer) { visibility: hidden; }
+  .ui-modal[data-subpage-open="true"] > :not(.ui-modal__subpage-layer):not(.ui-modal__discard) { visibility: hidden; }
+  .ui-modal__discard {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-scrim);
+  }
+  .ui-modal__discard-card {
+    width: min(360px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-modal);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-modal);
+    text-align: center;
+  }
+  .ui-modal__discard-title { margin: 0; font-size: var(--font-size-lg); }
+  .ui-modal__discard-body { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
   .ui-modal[data-nudge="true"] { animation: ui-modal-shake 320ms ease-in-out; }
   @keyframes ui-modal-shake {
     0%, 100% { transform: translateX(0); }
@@ -251,11 +285,16 @@
     backLabel: { type: String, default: 'Back' },
     subpageOpen: { type: Boolean, default: false },
     closing: { type: Boolean, default: false },
-    busy: { type: Boolean, default: false }
+    busy: { type: Boolean, default: false },
+    dirty: { type: Boolean, default: false },
+    discardTitle: { type: String, default: 'Discard changes?' },
+    discardBody: { type: String, default: 'Your unsaved changes will be lost.' },
+    discardConfirmLabel: { type: String, default: 'Discard' },
+    discardCancelLabel: { type: String, default: 'Keep editing' }
   }
 
   export function server() {
-    return { typedWord: '', nudge: false, compact: false }
+    return { typedWord: '', nudge: false, compact: false, discardOpen: false }
   }
 
   export const getters = {
@@ -314,7 +353,12 @@
     errorText: ({ state }) => state.error,
     hideError: ({ state }) => !state.error,
     canDismiss: ({ state }) =>
-      !state.busy && state.variant !== 'interrupt' && state.dismissible !== false && !state.subpageOpen
+      !state.busy && state.variant !== 'interrupt' && state.dismissible !== false && !state.subpageOpen,
+    discardTitleText: ({ state }) => state.discardTitle,
+    discardBodyText: ({ state }) => state.discardBody,
+    discardConfirmText: ({ state }) => state.discardConfirmLabel,
+    discardCancelText: ({ state }) => state.discardCancelLabel,
+    hideDiscard: ({ state }) => !state.discardOpen
   }
 
   export function client({ root, refs, state, signal }) {
@@ -341,11 +385,27 @@
     host.setModalDismissHandler = (handler) => {
       dismissHandler = typeof handler === 'function' ? handler : null
     }
+    host.setDirty = (dirty) => {
+      state.dirty = Boolean(dirty)
+      if (!state.dirty) state.discardOpen = false
+    }
     const emit = (name, detail = {}) => host?.dispatchEvent?.(
       new CustomEvent(name, { bubbles: true, composed: true, cancelable: true, detail })
     )
+    let pendingCancelSource = 'button'
     const cancel = (source = 'button') => {
       if (state.busy) return
+      if (state.discardOpen) {
+        state.discardOpen = false
+        requestAnimationFrame(() => backBtn.focus?.({ preventScroll: true }))
+        return
+      }
+      if (state.dirty) {
+        pendingCancelSource = source
+        state.discardOpen = true
+        requestAnimationFrame(() => refs('discardCancelBtn')?.focus?.({ preventScroll: true }))
+        return
+      }
       if (dismissHandler?.(source) === false) return
       emit(state.presentation === 'subpage' ? 'subpage-cancel' : 'modal-cancel', { source })
     }
@@ -359,6 +419,15 @@
     cancelBtn.addEventListener('click', () => cancel('cancel-button'), { signal })
     closeBtn.addEventListener('click', () => cancel('close-button'), { signal })
     backBtn.addEventListener('click', () => cancel('back-button'), { signal })
+    refs('discardCancelBtn').addEventListener('click', () => {
+      state.discardOpen = false
+      requestAnimationFrame(() => backBtn.focus?.({ preventScroll: true }))
+    }, { signal })
+    refs('discardConfirmBtn').addEventListener('click', () => {
+      state.discardOpen = false
+      state.dirty = false
+      cancel(pendingCancelSource)
+    }, { signal })
 
     let nudgeTimer = null
     const nudge = () => {
@@ -416,6 +485,92 @@
       surface.setAttribute('aria-labelledby', titleId)
     }
     const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement)
+
+    // Touch/pen swipe-back for inline subpages. Vertical scrolling keeps
+    // priority; horizontal drags track the finger and pop past the threshold
+    // or a quick flick.
+    let swipe = null
+    let suppressClick = false
+    const swipeBlocked = (target) => {
+      if (!(target instanceof Element)) return false
+      return Boolean(target.closest('input, textarea, select, [role="slider"], [contenteditable="true"], [data-no-swipe], [data-swipe-ignore]'))
+    }
+    surface.addEventListener('pointerdown', (event) => {
+      if (state.presentation !== 'subpage') return
+      if (event.pointerType === 'mouse' || event.button !== 0) return
+      if (swipe || swipeBlocked(event.target)) return
+      const direction = getComputedStyle(surface).direction === 'rtl' ? -1 : 1
+      swipe = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocity: 0,
+        locked: false,
+        ignored: false,
+        direction,
+        width: Math.max(1, surface.getBoundingClientRect().width)
+      }
+    }, { signal, passive: true })
+    surface.addEventListener('pointermove', (event) => {
+      if (!swipe || swipe.id !== event.pointerId || swipe.ignored) return
+      const dx = (event.clientX - swipe.startX) * swipe.direction
+      const dy = event.clientY - swipe.startY
+      if (!swipe.locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (Math.abs(dy) > Math.abs(dx) * 1.15 || dx <= 0) {
+          swipe.ignored = true
+          return
+        }
+        swipe.locked = true
+        surface.setAttribute('data-swiping', 'true')
+        try { surface.setPointerCapture?.(event.pointerId) } catch {}
+      }
+      const now = performance.now()
+      const elapsed = Math.max(1, now - swipe.lastTime)
+      swipe.velocity = (event.clientX - swipe.lastX) * swipe.direction / elapsed
+      swipe.lastX = event.clientX
+      swipe.lastTime = now
+      const max = swipe.width
+      const offset = Math.max(0, Math.min(max, dx))
+      surface.style.translate = `${offset * swipe.direction}px 0`
+    }, { signal, passive: true })
+    const finishSwipe = (event, cancelled = false) => {
+      if (!swipe || swipe.id !== event.pointerId) return
+      const current = swipe
+      if (!current.locked) {
+        swipe = null
+        return
+      }
+      const dx = (event.clientX - current.startX) * current.direction
+      const pop = !cancelled && (dx >= current.width * 0.25 || (dx > 32 && current.velocity > 0.5))
+      suppressClick = true
+      setTimeout(() => { suppressClick = false }, 80)
+      if (pop) {
+        try { surface.releasePointerCapture?.(event.pointerId) } catch {}
+        cancel('swipe')
+        requestAnimationFrame(() => {
+          surface.removeAttribute('data-swiping')
+          surface.style.translate = ''
+        })
+        swipe = null
+      } else {
+        surface.removeAttribute('data-swiping')
+        requestAnimationFrame(() => {
+          if (surface.style.translate) surface.style.translate = ''
+        })
+        swipe = null
+      }
+    }
+    surface.addEventListener('pointerup', (event) => finishSwipe(event, false), { signal })
+    surface.addEventListener('pointercancel', (event) => finishSwipe(event, true), { signal })
+    surface.addEventListener('click', (event) => {
+      if (!suppressClick) return
+      suppressClick = false
+      event.preventDefault()
+      event.stopPropagation()
+    }, { capture: true, signal })
     const focusInitial = () => {
       if (signal.aborted || !surface.isConnected) return
       const presentation = surface.getAttribute('data-presentation') || state.presentation
