@@ -99,7 +99,7 @@ pub async fn join_handler(
     Json(req): Json<JoinCallRequest>,
 ) -> Result<(HeaderMap, Json<JoinCallResponse>), ApiError> {
     let previews = req.call_previews.clone();
-    let (res, first_join) = join_call(
+    let (res, first_join, joined_existing) = join_call(
         &state.pool,
         &state.publisher,
         &state.call_occupancy,
@@ -172,14 +172,17 @@ pub async fn join_handler(
                 }
             }
         });
-    } else if let Some(delivery) = state.push_delivery.clone() {
-        let call_id = call_id.clone();
-        let room_id = room_id.clone();
-        tokio::spawn(async move {
-            delivery
-                .dispatch_call_dismiss("call.answered", &call_id, &room_id, None)
-                .await;
-        });
+    } else if joined_existing {
+        if let Some(delivery) = state.push_delivery.clone() {
+            let call_id = call_id.clone();
+            let room_id = room_id.clone();
+            let answered_by = auth.user_id.clone();
+            tokio::spawn(async move {
+                delivery
+                    .dispatch_call_answered(&call_id, &room_id, &answered_by)
+                    .await;
+            });
+        }
     }
 
     let mut headers = HeaderMap::new();

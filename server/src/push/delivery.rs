@@ -349,6 +349,7 @@ impl DeliveryCoordinator {
         &self,
         room_id: &str,
         exclude_user: Option<&str>,
+        only_user: Option<&str>,
     ) -> Vec<PushSubscription> {
         let members: Vec<String> = match sqlx::query_scalar(
             "SELECT user_id FROM room_members WHERE room_id = ?",
@@ -363,6 +364,7 @@ impl DeliveryCoordinator {
         let target_members: Vec<String> = members
             .into_iter()
             .filter(|uid| exclude_user.is_none_or(|ex| uid != ex))
+            .filter(|uid| only_user.is_none_or(|only| uid == only))
             .collect();
         if target_members.is_empty() {
             return Vec::new();
@@ -407,7 +409,7 @@ impl DeliveryCoordinator {
             return;
         }
         let sender_ref = self.sender_ref_for_user(initiator_id).await;
-        let mut subs = self.call_target_subscriptions(room_id, Some(initiator_id)).await;
+        let mut subs = self.call_target_subscriptions(room_id, Some(initiator_id), None).await;
         subs.retain(|sub| self.senders.contains_key(sub.platform.as_str()));
         let mut payloads = Vec::new();
         for sub in subs {
@@ -458,13 +460,45 @@ impl DeliveryCoordinator {
         room_id: &str,
         exclude_user: Option<&str>,
     ) {
+        self.dispatch_call_dismiss_filtered(notification_type, call_id, room_id, exclude_user, None)
+            .await;
+    }
+
+    /// Dismisses the ringing notification on the answering user's other
+    /// devices without clearing other group-call invitees' notifications.
+    pub async fn dispatch_call_answered(
+        &self,
+        call_id: &str,
+        room_id: &str,
+        answered_by: &str,
+    ) {
+        self.dispatch_call_dismiss_filtered(
+            "call.answered",
+            call_id,
+            room_id,
+            None,
+            Some(answered_by),
+        )
+        .await;
+    }
+
+    async fn dispatch_call_dismiss_filtered(
+        &self,
+        notification_type: &str,
+        call_id: &str,
+        room_id: &str,
+        exclude_user: Option<&str>,
+        only_user: Option<&str>,
+    ) {
         if notification_type == "call.cancel" {
             let _ = sqlx::query("DELETE FROM call_action_tokens WHERE call_id = ?")
                 .bind(call_id)
                 .execute(&self.pool)
                 .await;
         }
-        let mut subs = self.call_target_subscriptions(room_id, exclude_user).await;
+        let mut subs = self
+            .call_target_subscriptions(room_id, exclude_user, only_user)
+            .await;
         subs.retain(|sub| self.senders.contains_key(sub.platform.as_str()));
         let payload = build_call_dismiss_payload(notification_type, call_id, room_id);
         let payloads = subs.into_iter().map(|sub| (sub, payload.clone())).collect();

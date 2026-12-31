@@ -22,6 +22,13 @@ public class CallMessagingService extends MessagingService {
                 return;
             }
             CallNotificationManager.handlePush(getApplicationContext(), payload);
+            if (type.equals("call.answered") || type.equals("call.cancel")) {
+                if (CallUIPlugin.isAppForeground()) {
+                    CallUIPlugin.dispatchCallAction(remoteMessage.getData());
+                } else {
+                    CallUIPlugin.queueCallDismissal(remoteMessage.getData());
+                }
+            }
             return;
         }
         if ("message".equals(type)) {

@@ -457,3 +457,142 @@ test('remote call.ended stops a shared web ringtone even when a new API instance
     })
   })
 })
+
+test('call.answered for the same user stops ringing on their other device', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  await withAudio(FakeAudio, async () => {
+    await withCapacitor(undefined, async () => {
+      const { socket, handlers } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'default'
+      })
+      const api = await createApi({ preferences, socket })
+      handlers.get('call.started')({ call_id: 'c-answered', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      const ring = played.at(-1)
+      assert.equal(api.incoming()?.callId, 'c-answered')
+      assert.equal(ring?.paused, false)
+
+      handlers.get('call.answered')({
+        call_id: 'c-answered',
+        room_id: 'r1',
+        answered_by: 'u1',
+        client_id: 'other-device'
+      })
+      await tick()
+      assert.equal(api.incoming(), null)
+      assert.equal(ring?.paused, true)
+    })
+  })
+})
+
+test('call.answered by another user leaves this group invitee ringing', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  await withAudio(FakeAudio, async () => {
+    await withCapacitor(undefined, async () => {
+      const { socket, handlers } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'default'
+      })
+      const api = await createApi({ preferences, socket })
+      handlers.get('call.started')({ call_id: 'c-group', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      const ring = played.at(-1)
+      handlers.get('call.answered')({
+        call_id: 'c-group',
+        room_id: 'r1',
+        answered_by: 'u2',
+        client_id: 'peer-device'
+      })
+      await tick()
+      assert.equal(api.incoming()?.callId, 'c-group')
+      assert.equal(ring?.paused, false)
+      handlers.get('call.answered')({
+        call_id: 'unrelated',
+        room_id: 'r1',
+        answered_by: 'u1',
+        client_id: 'other-device'
+      })
+      await tick()
+      assert.equal(api.incoming()?.callId, 'c-group')
+      api.declineIncoming()
+    })
+  })
+})
+
+test('native answered/cancel actions and queued background dismissals clear incoming state', async () => {
+  const events = []
+  let listener = null
+  let pendingDismissals = []
+  let resumeCallback = null
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async () => {},
+    startIncomingRingtone: async () => ({ handled: true }),
+    stopIncomingRingtone: async () => { events.push('stop') },
+    dismissIncomingCall: async (opts) => { events.push(['dismiss', opts.callId]) },
+    addListener: (_event, callback) => {
+      listener = callback
+      return { remove: () => {} }
+    },
+    consumePendingAction: async () => ({}),
+    consumePendingCallDismissals: async () => ({ actions: pendingDismissals.splice(0) })
+  }
+  await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+    const { socket, handlers } = makeSocket()
+    const preferences = makePreferences({ 'app:ringtoneEnabled': true })
+    const lifecycle = {
+      onResume: (callback) => { resumeCallback = callback; return () => {} },
+      onPause: () => () => {}
+    }
+    const api = await createApi({ preferences, socket, lifecycle })
+    await tick()
+
+    handlers.get('call.started')({ call_id: 'native-answered', room_id: 'r1', initiator_id: 'u2' })
+    await tick()
+    listener({ type: 'call.answered', call_id: 'native-answered', room_id: 'r1' })
+    await tick()
+    assert.equal(api.incoming(), null)
+    assert.ok(events.some((event) => event[0] === 'dismiss' && event[1] === 'native-answered'))
+
+    handlers.get('call.started')({ call_id: 'native-resumed', room_id: 'r1', initiator_id: 'u2' })
+    await tick()
+    assert.equal(api.incoming()?.callId, 'native-resumed')
+    pendingDismissals = [{ type: 'call.cancel', call_id: 'native-resumed', room_id: 'r1' }]
+    resumeCallback?.()
+    await tick()
+    await tick()
+    assert.equal(api.incoming(), null)
+    assert.ok(events.some((event) => event[0] === 'dismiss' && event[1] === 'native-resumed'))
+  })
+})

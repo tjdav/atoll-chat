@@ -31,6 +31,7 @@ export default definePlugin({
       const {
         configureNativeCallUI,
         consumeNativeCallAction,
+        consumeNativeCallDismissals,
         dismissNativeIncomingCall,
         onNativeCallAction,
         setNativeCallPreferences,
@@ -250,6 +251,16 @@ export default definePlugin({
           const platform = currentPlatform()
           const sound = normalizeRingtoneSound(soundValue, platform)
           return previewController.start({ sound, preview: true, enabled: true, loop: false })
+        }
+
+        const clearIncomingCall = (callId) => {
+          if (!callId || incomingCall?.callId !== callId) return false
+          incomingCall = null
+          stopRingtone()
+          stopPreview()
+          void dismissNativeIncomingCall(callId)
+          notify()
+          return true
         }
 
         const api = {
@@ -962,6 +973,15 @@ export default definePlugin({
             })
           })
 
+          // Another device of the answering user picked up the call: stop
+          // ringing and dismiss the modal here. Other group-call invitees keep
+          // ringing until they answer or their own incoming timeout expires.
+          instanceContext.socket.on(SOCKET_EVENTS.callAnswered, (event) => {
+            if (!event?.call_id) return
+            if (!event.answered_by || event.answered_by !== getMyUserId()) return
+            clearIncomingCall(event.call_id)
+          })
+
           // The call ended elsewhere (another device or the other party):
           // drop the ring, tear down this device's media and settle the row.
           instanceContext.socket.on(SOCKET_EVENTS.callEnded, (event) => {
@@ -1048,24 +1068,39 @@ export default definePlugin({
           return started
         }
 
-        onNativeCallAction((action) => {
-          const kind = action?.action || action?.kind
+        const handleNativeCallAction = (action) => {
+          const kind = action?.action || action?.kind || action?.type
           if (kind === 'answer') {
             void acceptNativeCall(action)
-          } else if (kind === 'decline' || kind === 'dismiss') {
-            const callId = action?.callId ?? action?.call_id
-            if (callId && incomingCall?.callId === callId) {
-              incomingCall = null
-              stopRingtone()
-              notify()
-            }
+            return
           }
-        })
+          if (kind === 'decline' || kind === 'dismiss') {
+            const callId = action?.callId ?? action?.call_id
+            if (callId) clearIncomingCall(callId)
+            return
+          }
+          if (kind === 'call.answered' || kind === 'call.cancel') {
+            const callId = action?.callId ?? action?.call_id
+            if (callId) clearIncomingCall(callId)
+          }
+        }
+
+        const consumeNativeDismissals = async () => {
+          const actions = await consumeNativeCallDismissals()
+          for (const action of actions) {
+            if (action) handleNativeCallAction(action)
+          }
+        }
+
+        onNativeCallAction(handleNativeCallAction)
         void consumeNativeCallAction().then((action) => {
           if (!action) return
           if (action.action === 'answer') return acceptNativeCall(action)
+          handleNativeCallAction(action)
           return null
         })
+        void consumeNativeDismissals()
+        instanceContext.lifecycle.onResume(() => { void consumeNativeDismissals() })
 
         return api
       }

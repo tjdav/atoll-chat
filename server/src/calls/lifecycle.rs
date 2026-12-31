@@ -192,7 +192,7 @@ pub async fn join_call(
     call_id: &str,
     caller_id: &str,
     req: JoinCallRequest,
-) -> Result<(JoinCallResponse, bool), CallError> {
+) -> Result<(JoinCallResponse, bool, bool), CallError> {
     if !config.calling_enabled {
         return Err(CallError::CallingDisabled);
     }
@@ -282,9 +282,13 @@ pub async fn join_call(
     tx.commit().await?;
 
     // 4. Add client to occupancy store
+    let client_already_present = call_occupancy
+        .is_client_owner(call_id, caller_id, &req.client_id)
+        .await;
     call_occupancy
         .add_client(call_id, caller_id, &req.client_id)
         .await;
+    let joined_existing = !first_join && !client_already_present;
 
     // 5. Enforce call_max_participants
     let instance_limits = limits::get_limits(pool, server_hard_max).await?;
@@ -332,6 +336,30 @@ pub async fn join_call(
             })),
         )
         .await;
+    } else if joined_existing {
+        // A callee answered (or joined) an existing call. Reflect the join
+        // over the room channel so the answering user's other devices stop
+        // ringing even without a working push subscription. Other call
+        // participants filter on `answered_by` and keep their own ringing.
+        // Same-client reconnects do not publish an answer event.
+        let channel = format!("private-room-{}", room_id);
+        let event_payload = serde_json::json!({
+            "call_id": call_id,
+            "room_id": room_id,
+            "answered_by": caller_id,
+            "client_id": req.client_id,
+        });
+        if let Err(e) = publisher
+            .publish(&channel, "call.answered", event_payload)
+            .await
+        {
+            tracing::warn!(
+                error = %e,
+                call_id = %call_id,
+                room_id = %room_id,
+                "Failed to publish call.answered event"
+            );
+        }
     }
 
     let ice_servers = if backend == "mesh"
@@ -373,6 +401,7 @@ pub async fn join_call(
             livekit,
         },
         first_join,
+        joined_existing,
     ))
 }
 

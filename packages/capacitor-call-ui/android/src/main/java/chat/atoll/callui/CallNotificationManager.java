@@ -56,6 +56,7 @@ public final class CallNotificationManager {
     private static MediaPlayer ringtone;
     private static Vibrator callVibrator;
     private static Runnable previewTimeout;
+    private static Runnable incomingRingtoneTimeout;
     private static JSONObject currentCall;
     private static WeakReference<CallIncomingActivity> currentActivity = new WeakReference<>(null);
 
@@ -248,6 +249,10 @@ public final class CallNotificationManager {
         if (previewTimeout != null) {
             MAIN_HANDLER.removeCallbacks(previewTimeout);
             previewTimeout = null;
+        }
+        if (incomingRingtoneTimeout != null) {
+            MAIN_HANDLER.removeCallbacks(incomingRingtoneTimeout);
+            incomingRingtoneTimeout = null;
         }
         if (ringtone != null) {
             MediaPlayer player = ringtone;
@@ -504,6 +509,20 @@ public final class CallNotificationManager {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(NOTIFICATION_ID, builder.build());
         startRingtone(context);
+        if (incomingRingtoneTimeout != null) {
+            MAIN_HANDLER.removeCallbacks(incomingRingtoneTimeout);
+            incomingRingtoneTimeout = null;
+        }
+        final String shownCallId = callId;
+        incomingRingtoneTimeout = () -> {
+            synchronized (CallNotificationManager.class) {
+                JSONObject activeCall = currentCall;
+                if (activeCall != null && shownCallId.equals(activeCall.optString("call_id", ""))) {
+                    dismiss(context.getApplicationContext(), shownCallId);
+                }
+            }
+        };
+        MAIN_HANDLER.postDelayed(incomingRingtoneTimeout, 30_000);
     }
 
     public static synchronized void dismiss(Context context, String callId) {
