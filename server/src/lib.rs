@@ -809,6 +809,10 @@ pub fn build_app(state: AppState) -> Router {
                 .allow_methods(AllowMethods::list(methods))
                 .allow_headers(AllowHeaders::list(headers))
                 .expose_headers(ExposeHeaders::list(expose))
+                // Native shells issue ranged attachment requests cross-origin;
+                // cache the preflight so range streaming does not pay an OPTIONS
+                // round trip for every decrypted chunk batch.
+                .max_age(std::time::Duration::from_secs(600))
         }
     };
 

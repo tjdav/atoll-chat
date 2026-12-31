@@ -84,12 +84,11 @@ test('streaming decrypts a range spanning two C2SP chunks and fetches only those
   const body = await readAll(response)
   assert.deepEqual([...body], [...plaintext.slice(0, 20001)])
 
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 1)
   assert.equal(calls[0].url, '/api/v1/attachments/server-att-1')
-  assert.equal(calls[0].range, 'bytes=0-55')
+  // One contiguous encrypted fetch covers the header and both requested chunks.
+  assert.equal(calls[0].range, `bytes=0-${56 + 2 * (16384 + 16) - 1}`)
   assert.equal(calls[0].authorization, 'Bearer session-token')
-  // One contiguous encrypted fetch covers both requested chunks, not the whole file.
-  assert.equal(calls[1].range, `bytes=${56}-${56 + 2 * (16384 + 16) - 1}`)
   assert.match(String(manager.openStream ? 'ok' : ''), /ok/)
 
   // Repeated reads reuse decrypted chunks from the in-memory cache.
@@ -97,7 +96,7 @@ test('streaming decrypts a range spanning two C2SP chunks and fetches only those
     headers: { Range: 'bytes=0-20000' }
   }), 'client-1')
   assert.deepEqual([...(await readAll(second))], [...plaintext.slice(0, 20001)])
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 1)
   assert.ok(manager.stats().chunks >= 2)
 })
 
@@ -120,19 +119,18 @@ test('a tail range fetches only the header and tail chunks needed for seeking', 
 })
 
 test('streaming a bare GET pulls decrypted chunks lazily in bounded batches', async () => {
-  const { plaintext, calls, manager } = await createHarness({ size: 70_000 })
+  const { plaintext, calls, manager } = await createHarness({ size: 400_000 })
   const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_12345678'), 'client-1')
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('content-length'), String(plaintext.byteLength))
   const reader = response.body.getReader()
   const first = await reader.read()
   assert.equal(first.done, false)
-  // Two C2SP chunks (32 KiB) per pull, not the whole encrypted attachment.
-  assert.equal(first.value.byteLength, 2 * 16384)
-  assert.deepEqual([...first.value], [...plaintext.slice(0, 2 * 16384)])
-  assert.equal(calls.length, 2)
-  assert.equal(calls[0].range, 'bytes=0-55')
-  assert.equal(calls[1].range, `bytes=56-${56 + 2 * 16400 - 1}`)
+  // Sixteen C2SP chunks (256 KiB) per pull, not the whole encrypted attachment.
+  assert.equal(first.value.byteLength, 16 * 16384)
+  assert.deepEqual([...first.value], [...plaintext.slice(0, 16 * 16384)])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].range, `bytes=0-${56 + 16 * 16400 - 1}`)
   await reader.cancel()
 })
 

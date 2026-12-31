@@ -247,18 +247,31 @@ export function createMediaStreamManager(options = {}) {
     return slice
   }
 
-  const ensureCrypto = (stream) => {
+  const deriveCryptoFromHeader = (stream, header) => {
     if (!stream.cryptPromise) {
-      stream.cryptPromise = (async () => {
-        const header = await fetchEncryptedRange(stream, 0, HEADER_SIZE - 1)
-        return deriveC2spKeys(header, stream.inputKey, {
-          purpose: stream.purpose,
-          roomId: stream.roomId
-        })
-      })().catch((error) => {
+      stream.cryptPromise = deriveC2spKeys(header, stream.inputKey, {
+        purpose: stream.purpose,
+        roomId: stream.roomId
+      }).catch((error) => {
         stream.cryptPromise = null
         throw error
       })
+    }
+    return stream.cryptPromise
+  }
+
+  const ensureCrypto = (stream) => {
+    if (!stream.cryptPromise) {
+      const headerPromise = fetchEncryptedRange(stream, 0, HEADER_SIZE - 1)
+      stream.cryptPromise = headerPromise
+        .then((header) => deriveC2spKeys(header, stream.inputKey, {
+          purpose: stream.purpose,
+          roomId: stream.roomId
+        }))
+        .catch((error) => {
+          stream.cryptPromise = null
+          throw error
+        })
     }
     return stream.cryptPromise
   }
@@ -275,10 +288,23 @@ export function createMediaStreamManager(options = {}) {
     }
     ;(async () => {
       try {
-        const crypt = await ensureCrypto(stream)
-        const start = chunkCipherStart(stream, first)
-        const end = chunkCipherEnd(stream, last)
-        const ciphertext = await fetchEncryptedRange(stream, start, end)
+        let crypt
+        let ciphertext
+        if (first === 0 && !stream.cryptPromise) {
+          // The common first range request can carry the C2SP header and the
+          // first chunk batch in one round trip.
+          const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last))
+          if (combined.byteLength < HEADER_SIZE) throw new Error('C2SP header is truncated')
+          crypt = await deriveCryptoFromHeader(stream, combined.subarray(0, HEADER_SIZE))
+          ciphertext = combined.subarray(HEADER_SIZE)
+        } else {
+          const start = chunkCipherStart(stream, first)
+          const end = chunkCipherEnd(stream, last)
+          ;[crypt, ciphertext] = await Promise.all([
+            ensureCrypto(stream),
+            fetchEncryptedRange(stream, start, end)
+          ])
+        }
         let offset = 0
         const slices = deferred.map((item) => {
           const length = chunkCipherLength(stream, item.index)
@@ -352,7 +378,7 @@ export function createMediaStreamManager(options = {}) {
   const createBody = (stream, start, end) => {
     let offset = start
     let cancelled = false
-    const batchChunks = 2
+    const batchChunks = 16
     return new ReadableStream({
       async pull(controller) {
         if (cancelled) return
@@ -388,7 +414,7 @@ export function createMediaStreamManager(options = {}) {
       cancel() {
         cancelled = true
       }
-    }, { highWaterMark: 0 })
+    }, { highWaterMark: 2 })
   }
 
   const responseHeaders = (stream, range, length) => {
