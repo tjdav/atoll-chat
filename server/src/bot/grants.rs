@@ -189,6 +189,35 @@ pub async fn replace_grant_scopes(
     Ok(())
 }
 
+/// Persists which ceiling capabilities the room deliberately left ungranted so
+/// future version activations do not re-prompt for the same declined scopes.
+pub async fn replace_declined_capabilities(
+    pool: &SqlitePool,
+    grant_id: &str,
+    ceiling: &[String],
+    scopes: &[String],
+) -> Result<(), ApiError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM room_bot_declined_capabilities WHERE grant_id = ?")
+        .bind(grant_id)
+        .execute(&mut *tx)
+        .await?;
+    for capability in ceiling {
+        if scopes.contains(capability) {
+            continue;
+        }
+        sqlx::query(
+            "INSERT OR IGNORE INTO room_bot_declined_capabilities (grant_id, capability) VALUES (?, ?)",
+        )
+        .bind(grant_id)
+        .bind(capability)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn load_grant_view(
     pool: &SqlitePool,
     grant_id: &str,

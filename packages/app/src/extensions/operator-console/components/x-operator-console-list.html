@@ -92,6 +92,27 @@
       if (selectedBotId) botSelect.value = selectedBotId
     }
 
+    const relativeTime = (value) => {
+      const ts = Date.parse(String(value ?? ''))
+      if (!Number.isFinite(ts)) return ''
+      const minutes = Math.round((ts - Date.now()) / 60000)
+      if (Math.abs(minutes) < 1) return i18n.formatRelativeTime(0, 'minute')
+      if (Math.abs(minutes) < 60) return i18n.formatRelativeTime(minutes, 'minute')
+      const hours = Math.round(minutes / 60)
+      if (Math.abs(hours) < 24) return i18n.formatRelativeTime(hours, 'hour')
+      return i18n.formatRelativeTime(Math.round(hours / 24), 'day')
+    }
+
+    const snippetFor = (payload) => {
+      if (payload === null || payload === undefined) return ''
+      if (typeof payload === 'string') return payload
+      if (typeof payload === 'object') {
+        const candidate = payload.question ?? payload.text ?? payload.message ?? payload.body ?? payload.result
+        if (typeof candidate === 'string') return candidate
+      }
+      try { return JSON.stringify(payload) } catch { return '' }
+    }
+
     const loadQueue = async () => {
       if (!selectedBotId) {
         store.batch(() => {
@@ -103,15 +124,31 @@
       }
       const payload = await bot.listQueue(selectedBotId, 'pending')
       const entries = Array.isArray(payload) ? payload : (payload?.entries ?? [])
-      const items = entries.map((entry) => {
+      let userKey = null
+      if (entries.length > 0) {
+        userKey = await Promise.resolve(bot.ensureUserEncryptionKey())
+          .then((key) => key?.secretKey ?? key)
+          .catch(() => null)
+      }
+      const items = []
+      for (const entry of entries) {
         const requestId = entry.request_id ?? entry.requestId ?? entry.id
-        return {
+        const requester = await Promise.resolve(bot.resolveRequester(entry)).catch(() => ({ isSelf: false, displayName: '' }))
+        const requesterLabel = requester?.isSelf
+          ? i18n.t('operatorConsole.you')
+          : (requester?.displayName || i18n.t('operatorConsole.someone'))
+        let snippet = ''
+        if (userKey && (entry.operator_wrap ?? entry.operatorWrap)) {
+          try { snippet = snippetFor(await bot.openOperatorPayload(entry, userKey)) } catch {}
+        }
+        const when = relativeTime(entry.created_at ?? entry.createdAt)
+        items.push({
           id: String(requestId),
           requestId: String(requestId),
-          label: String(requestId),
-          subtitle: [entry.status ?? i18n.t('operatorConsole.pending'), entry.created_at ?? entry.createdAt].filter(Boolean).join(' · ')
-        }
-      })
+          label: snippet ? `${requesterLabel}: ${snippet}` : requesterLabel,
+          subtitle: [snippet ? requesterLabel : '', i18n.t('operatorConsole.pending'), when].filter(Boolean).join(' · ')
+        })
+      }
       store.batch(() => {
         const next = new Set(items.map((item) => item.id))
         for (const prev of store.values()) {

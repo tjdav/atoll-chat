@@ -1,7 +1,7 @@
 <template id="bots-room-grants-modal">
   <ui-panel surface="detail" headless data-testid="bots-room-grants" heading="{{ heading }}">
     <div class="c-stack bots-grants" ref="content"></div>
-    <p class="bots-grants__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <p class="bots-grants__status" ref="statusEl" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
     <div class="bots-grants__actions" hidden="{{ hideClose }}">
       <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="closeBtn">{{ closeLabel }}</button>
     </div>
@@ -13,10 +13,12 @@
   .bots-grants { gap: var(--space-3); }
   .bots-grants__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
   .bots-grants__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .bots-grants__card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
-  .bots-grants__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+  .bots-grants__card { display: block; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .bots-grants__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+  .bots-grants__card-body { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
   .bots-grants__caps { display: flex; flex-direction: column; gap: var(--space-1); }
-  .bots-grants__check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-grants__check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-sm); color: var(--color-text-muted); cursor: pointer; }
+  .bots-grants__check input { width: 22px; height: 22px; flex: none; }
   .bots-grants__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .bots-grants__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
   .bots-grants__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
@@ -59,9 +61,11 @@
     let available = []
     let selectedCapsuleId = null
 
+    const statusEl = refs('statusEl')
     const setStatus = (text, error = false) => {
       state.statusText = text
       state.error = Boolean(error)
+      if (text) requestAnimationFrame(() => statusEl?.scrollIntoView?.({ block: 'nearest' }))
     }
 
     refs('closeBtn').addEventListener('click', () => {
@@ -224,11 +228,14 @@
           const raw = grants[index]
           const meta = metas[index]
           const view = buildGrantView(raw)
-          const card = document.createElement('div')
+          const card = document.createElement('details')
           card.className = 'bots-grants__card'
-          const cardTitle = document.createElement('p')
+          card.open = index === 0 || view.status === 'upgrade_pending'
+          const cardTitle = document.createElement('summary')
           cardTitle.className = 'bots-grants__title'
           cardTitle.textContent = `${view.name || meta?.displayName || view.handle || view.botId}${view.handle || meta?.handle ? ` (@${view.handle || meta?.handle})` : ''}`
+          const cardBody = document.createElement('div')
+          cardBody.className = 'bots-grants__card-body'
           const metaLine = document.createElement('p')
           metaLine.className = 'bots-grants__summary'
           metaLine.textContent = [
@@ -237,12 +244,13 @@
             view.mode,
             view.revokeGraceUntil ? `${i18n.t('bots.roomGrantsGraceUntil')}: ${view.revokeGraceUntil}` : ''
           ].filter(Boolean).join(' · ')
-          card.append(cardTitle, metaLine)
+          card.appendChild(cardTitle)
+          cardBody.appendChild(metaLine)
           if (view.status === 'upgrade_pending') {
             const upgradeHint = document.createElement('p')
             upgradeHint.className = 'bots-grants__summary'
             upgradeHint.textContent = i18n.t('bots.roomGrantsUpgradePending')
-            card.appendChild(upgradeHint)
+            cardBody.appendChild(upgradeHint)
           }
           const ceiling = Array.isArray(meta?.capabilities) && meta.capabilities.length > 0
             ? meta.capabilities
@@ -252,14 +260,14 @@
             const capsLabel = document.createElement('p')
             capsLabel.className = 'bots-grants__summary'
             capsLabel.textContent = i18n.t('bots.roomGrantsCapabilities')
-            card.append(capsLabel, capabilityChecklist(checklist))
+            cardBody.append(capsLabel, capabilityChecklist(checklist))
           }
           const surfaces = normalizeSurfaceDeclarations(meta ?? raw)
           if (surfaces.length > 0) {
             const surfacesLabel = document.createElement('p')
             surfacesLabel.className = 'bots-grants__summary'
             surfacesLabel.textContent = i18n.t('bots.roomGrantsSurfaces')
-            card.appendChild(surfacesLabel)
+            cardBody.appendChild(surfacesLabel)
             const surfaceChecks = new Map()
             const surfacesWrap = document.createElement('div')
             surfacesWrap.className = 'bots-grants__caps'
@@ -278,7 +286,7 @@
               surfacesWrap.appendChild(label)
               surfaceChecks.set(surface.id, input)
             }
-            card.appendChild(surfacesWrap)
+            cardBody.appendChild(surfacesWrap)
             if (canManageSurfaces) {
               const saveSurfacesBtn = document.createElement('button')
               saveSurfacesBtn.type = 'button'
@@ -303,7 +311,7 @@
                 await load()
                 setStatus(i18n.t('bots.roomGrantsSurfacesSaved'))
               }), { signal })
-              card.appendChild(saveSurfacesBtn)
+              cardBody.appendChild(saveSurfacesBtn)
             }
           }
           const roomSettingDeclarations = Array.isArray(meta?.settings)
@@ -317,7 +325,7 @@
             roomSettingsForm.setAttribute('scope', 'room')
             roomSettingsForm.setAttribute('bot-id', view.botId)
             roomSettingsForm.setAttribute('room-id', roomId)
-            card.append(roomSettingsLabel, roomSettingsForm)
+            cardBody.append(roomSettingsLabel, roomSettingsForm)
           }
           const actions = document.createElement('div')
           actions.className = 'bots-grants__actions'
@@ -354,12 +362,31 @@
           removeBtn.textContent = i18n.t('bots.roomGrantsRemove')
           removeBtn.addEventListener('click', () => run(async () => {
             setStatus(i18n.t('bots.roomGrantsRemoving'))
+            const restoredCapsuleId = raw.capsule_id ?? raw.capsuleId ?? view.capsuleId ?? view.capsule_id
+            const restoredScopes = Array.isArray(view.scopes) ? [...view.scopes] : []
             await bot.revokeGrant(roomId, view.botId)
             await load()
             setStatus(i18n.t('bots.roomGrantsRemoved'))
+            if (!restoredCapsuleId || restoredScopes.length === 0) return
+            const undoRow = document.createElement('div')
+            undoRow.className = 'bots-grants__actions'
+            const undoBtn = document.createElement('button')
+            undoBtn.type = 'button'
+            undoBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+            undoBtn.dataset.action = 'undo-revoke-room-grant'
+            undoBtn.textContent = i18n.t('bots.roomGrantsUndo')
+            undoBtn.addEventListener('click', () => run(async () => {
+              setStatus(i18n.t('bots.roomGrantsSaving'))
+              await bot.grantBot(roomId, { capsule_id: restoredCapsuleId, scopes: restoredScopes })
+              await load()
+              setStatus(i18n.t('bots.roomGrantsRestored'))
+            }), { signal })
+            undoRow.appendChild(undoBtn)
+            content.appendChild(undoRow)
           }), { signal })
           actions.appendChild(removeBtn)
-          card.appendChild(actions)
+          cardBody.appendChild(actions)
+          card.appendChild(cardBody)
           content.appendChild(card)
         }
       }

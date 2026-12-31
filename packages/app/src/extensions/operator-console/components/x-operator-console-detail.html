@@ -15,6 +15,9 @@
   .op-console__rows dt { color: var(--color-text-muted); font-size: var(--font-size-sm); }
   .op-console__rows dd { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
   .op-console__payload { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .op-console__advanced { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .op-console__advanced summary { cursor: pointer; font-weight: var(--font-weight-semibold); }
+  .op-console__advanced-id { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
   .op-console__composer { display: flex; flex-direction: column; gap: var(--space-2); }
   .op-console__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 </style>
@@ -71,22 +74,56 @@
 
     const addTitle = (key) => addText(i18n.t(key), 'op-console__section-title')
 
-    const renderEntry = ({ botId, requestId, entry, meta, payload, decryptError }) => {
+    const relativeTime = (value) => {
+      const ts = Date.parse(String(value ?? ''))
+      if (!Number.isFinite(ts)) return ''
+      const minutes = Math.round((ts - Date.now()) / 60000)
+      if (Math.abs(minutes) < 1) return i18n.formatRelativeTime(0, 'minute')
+      if (Math.abs(minutes) < 60) return i18n.formatRelativeTime(minutes, 'minute')
+      const hours = Math.round(minutes / 60)
+      if (Math.abs(hours) < 24) return i18n.formatRelativeTime(hours, 'hour')
+      return i18n.formatRelativeTime(Math.round(hours / 24), 'day')
+    }
+
+    const formatPayload = (payload) => {
+      if (payload === null || payload === undefined) return null
+      if (typeof payload === 'string') return payload
+      if (typeof payload === 'object' && !Array.isArray(payload)) {
+        const keys = Object.keys(payload)
+        if (keys.length === 1 && typeof payload[keys[0]] === 'string') return payload[keys[0]]
+      }
+      return JSON.stringify(payload, null, 2)
+    }
+
+    const renderEntry = ({ botId, requestId, entry, meta, payload, decryptError, requester }) => {
       content.replaceChildren()
 
       addTitle('operatorConsole.requestDetails')
       const dl = document.createElement('dl')
       dl.className = 'op-console__rows'
-      addRow(dl, i18n.t('operatorConsole.requestId'), requestId)
+      const requesterLabel = requester?.isSelf
+        ? i18n.t('operatorConsole.you')
+        : (requester?.displayName || i18n.t('operatorConsole.someone'))
+      addRow(dl, i18n.t('operatorConsole.requester'), requesterLabel)
       addRow(dl, i18n.t('operatorConsole.bot'), meta?.displayName ?? meta?.handle ?? botId)
       addRow(dl, i18n.t('operatorConsole.status'), entry?.status ?? '')
-      addRow(dl, i18n.t('operatorConsole.created'), entry?.created_at ?? entry?.createdAt)
-      addRow(dl, i18n.t('operatorConsole.expires'), entry?.expires_at ?? entry?.expiresAt ?? i18n.t('operatorConsole.never'))
+      addRow(dl, i18n.t('operatorConsole.created'), relativeTime(entry?.created_at ?? entry?.createdAt) || '—')
+      addRow(dl, i18n.t('operatorConsole.expires'), entry?.expires_at ?? entry?.expiresAt ? relativeTime(entry?.expires_at ?? entry?.expiresAt) : i18n.t('operatorConsole.never'))
       content.appendChild(dl)
+      const advanced = document.createElement('details')
+      advanced.className = 'op-console__advanced'
+      const summary = document.createElement('summary')
+      summary.textContent = i18n.t('operatorConsole.advanced')
+      const idLine = document.createElement('p')
+      idLine.className = 'op-console__advanced-id'
+      idLine.textContent = `${i18n.t('operatorConsole.requestId')}: ${requestId}`
+      advanced.append(summary, idLine)
+      content.appendChild(advanced)
 
       addTitle('operatorConsole.payload')
-      if (payload != null) {
-        addText(typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2))
+      const formattedPayload = formatPayload(payload)
+      if (formattedPayload != null) {
+        addText(formattedPayload)
       } else if (decryptError) {
         addText(`${i18n.t('operatorConsole.decryptFailed')}: ${decryptError}`)
       } else {
@@ -100,7 +137,7 @@
 
       const composer = document.createElement('div')
       composer.className = 'op-console__composer'
-      addTitleInto(composer, 'operatorConsole.reply')
+      addTitleInto(composer, 'operatorConsole.reply', { bot: meta?.displayName ?? meta?.handle ?? i18n.t('operatorConsole.bot') })
       const responseInput = document.createElement('textarea')
       responseInput.className = 'c-input'
       responseInput.rows = 4
@@ -129,6 +166,7 @@
           })
           await load({ preserveStatus: true })
           setStatus(i18n.t('operatorConsole.answered'))
+          busy = false
         } catch (err) {
           if (err?.status === 409 || err?.status === 410) {
             setStatus(i18n.t('operatorConsole.conflict'), true)
@@ -146,10 +184,10 @@
       content.appendChild(composer)
     }
 
-    const addTitleInto = (parent, key) => {
+    const addTitleInto = (parent, key, params) => {
       const p = document.createElement('p')
       p.className = 'op-console__section-title'
-      p.textContent = i18n.t(key)
+      p.textContent = i18n.t(key, params)
       parent.appendChild(p)
     }
 
@@ -160,13 +198,14 @@
         content.replaceChildren()
         return
       }
-      setStatus(i18n.t('operatorConsole.loading'))
+      if (!preserveStatus) setStatus(i18n.t('operatorConsole.loading'))
       try {
         const [entry, meta, userKey] = await Promise.all([
           bot.getQueueEntry(botId, requestId),
           bot.getBot(botId).catch(() => null),
           bot.ensureUserEncryptionKey()
         ])
+        const requester = await Promise.resolve(bot.resolveRequester(entry)).catch(() => ({ isSelf: false, displayName: '' }))
         let payload = null
         let decryptError = null
         try {
@@ -175,7 +214,7 @@
           decryptError = err?.message ?? String(err)
         }
         if (current !== seq || signal.aborted) return
-        renderEntry({ botId, requestId, entry, meta, payload, decryptError })
+        renderEntry({ botId, requestId, entry, meta, payload, decryptError, requester })
         if (!preserveStatus) setStatus('')
       } catch (err) {
         if (current !== seq || signal.aborted) return

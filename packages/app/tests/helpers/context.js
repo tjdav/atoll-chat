@@ -60,6 +60,7 @@ const inMemoryStorage = () => {
     openSqlite,
     openCuration: async () => null,
     open: openSqlite,
+    repos: async () => repos,
     close: async () => {},
     remove: async () => {}
   }
@@ -390,6 +391,8 @@ const defaults = {
       localSend: options.localSend === true,
       createdAt: Date.now()
     }),
+    listLocal: async () => [],
+    updateLocal: async () => null,
     repairRoomNames: async () => {}
   },
   push: {

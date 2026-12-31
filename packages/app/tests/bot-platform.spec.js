@@ -129,7 +129,7 @@ test('room bot grants edit capabilities and persist surface visibility @chat @a1
   await expect(postMessage).not.toBeChecked()
   await postMessage.check()
   await modal.locator('[data-action="save-room-grant"]').click()
-  await expect(modal.locator('[role="status"]')).toContainText('Room bot grant updated.')
+  await expect(modal.locator('[role="status"]')).toContainText('Bot permissions saved.')
   expect(patchedScopes?.scopes).toEqual(['read_commands', 'post_message'])
 
   // Surface visibility save persists disabled keys into encrypted room metadata.
@@ -137,7 +137,7 @@ test('room bot grants edit capabilities and persist surface visibility @chat @a1
   await expect(mainSurface).toBeChecked()
   await mainSurface.uncheck()
   await modal.locator('[data-action="save-room-surfaces"]').click()
-  await expect(modal.locator('[role="status"]')).toContainText('Surface visibility saved.')
+  await expect(modal.locator('[role="status"]')).toContainText('Panel visibility saved.')
   await expect(mainSurface).not.toBeChecked()
   expect(typeof patchedMetadata?.metadata).toBe('string')
   expect(patchedMetadata.metadata.length).toBeGreaterThan(0)
@@ -326,9 +326,9 @@ test('bot inbox preferences enforce opt-in block behavior @settings @a11y @respo
   await expect(detail).toBeVisible()
   await expect(detail.locator('.bots-detail__section-title', { hasText: 'Preferences' })).toBeVisible()
   await audit(page, 'bot inbox preferences')
-  const allow = detail.getByLabel('Allow direct messages from this bot')
-  const block = detail.getByLabel('Block this bot')
-  const mute = detail.getByLabel('Mute notifications from this bot')
+  const allow = detail.getByLabel('Let this bot message me privately')
+  const block = detail.getByLabel('Ignore this bot')
+  const mute = detail.getByLabel('Silence notifications')
   await expect(allow).toBeChecked()
   await block.check()
   await expect(allow).not.toBeChecked()
@@ -509,13 +509,13 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   await expect(builder).toBeVisible()
 
   await builder.locator('textarea').first().fill('magic 8 ball')
-  await builder.getByRole('button', { name: 'Match recipe' }).click()
+  await builder.getByRole('button', { name: 'Find a template' }).click()
   await expect(builder.locator('.bots-builder__status').first()).toContainText('Match complete.')
-  await expect(builder.locator('.bots-builder__section').filter({ hasText: 'Recipe match' })).toContainText('Magic 8-Ball')
+  await expect(builder.locator('.bots-builder__section').filter({ hasText: 'Matched template' })).toContainText('Magic 8-Ball')
   expect(matchBodies).toEqual([{ intent: 'magic 8 ball' }])
 
-  await builder.getByRole('button', { name: 'Compose', exact: true }).click()
-  await expect(builder.locator('.bots-builder__status').first()).toContainText('Composition prepared.')
+  await builder.getByRole('button', { name: 'Build draft', exact: true }).click()
+  await expect(builder.locator('.bots-builder__status').first()).toContainText('Draft ready.')
   expect(composeBodies[0].intent).toBe('magic 8 ball')
   expect(composeBodies[0].recipeId).toBe('magic-8-ball')
 
@@ -528,9 +528,9 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   await expect(builder.locator('.bots-builder__ui-preview')).toContainText('Ask the Magic 8-Ball')
   await audit(page, 'capsule builder preview')
 
-  await builder.getByLabel('Capsule name').fill('Magic 8-Ball')
-  await builder.getByLabel('I approve this composition and its capability list').check()
-  await builder.getByRole('button', { name: 'Deploy Capsule' }).click()
+  await builder.getByLabel('Bot name').fill('Magic 8-Ball')
+  await builder.getByLabel('I approve this bot and its permissions').check()
+  await builder.getByRole('button', { name: 'Create bot' }).click()
   await expect(builder).toHaveCount(0)
   expect(deployBody?.name).toBe('Magic 8-Ball')
   expect(deployBody?.draft_id).toBe('draft-1')
@@ -543,8 +543,8 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
 test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   const assetSlots = [
-    { id: 'cover', type: 'image', scope: 'room', required: false, label: 'Cover', mimeTypes: ['image/png'], maxBytes: 100000 },
-    { id: 'session-art', type: 'image', scope: 'session', required: false, label: 'Session art', mimeTypes: ['image/png'], maxBytes: 100000 }
+    { id: 'cover.image', type: 'image', scope: 'room', required: false, label: 'Cover', mimeTypes: ['image/png'], maxBytes: 100000 },
+    { id: 'session.art', type: 'image', scope: 'session', required: false, label: 'Session art', mimeTypes: ['image/png'], maxBytes: 100000 }
   ]
   const capsule = {
     id: 'cap-1',
@@ -615,7 +615,7 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
     contentType: 'application/json',
     body: JSON.stringify({ bindings: [] })
   }))
-  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets\/cover$/, (route) => {
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets\/cover\.image$/, (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
     boundBody = route.request().postDataJSON()
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
@@ -670,14 +670,15 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
 
   const detail = page.locator('bots-detail-view')
   await expect(detail).toBeVisible()
-  const coverCard = detail.locator('.bots-detail__asset[data-slot-id="cover"]')
-  const sessionCard = detail.locator('.bots-detail__asset[data-slot-id="session-art"]')
+  const coverCard = detail.locator('.bots-detail__asset[data-slot-id="cover.image"]')
+  const sessionCard = detail.locator('.bots-detail__asset[data-slot-id="session.art"]')
   await expect(coverCard).toContainText('No asset bound')
   await expect(sessionCard).toContainText('No asset bound')
+  await expect(sessionCard).toContainText("Session images aren't available yet.")
+  await expect(sessionCard).toHaveAttribute('data-unavailable', 'true')
+  await expect(sessionCard.locator('input[type="file"]')).toHaveCount(0)
   const roomSelect = coverCard.locator('select[aria-label="Room"]')
   await expect(roomSelect).toHaveValue('room-asset-1')
-  const sessionSelect = sessionCard.locator('select[aria-label="Session"]')
-  await expect(sessionSelect.locator('option[value="sess-1"]')).toHaveCount(1)
   await audit(page, 'bot asset slots')
 
   await coverCard.locator('input[type="file"]').setInputFiles({
@@ -709,13 +710,14 @@ test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y @
   await seedSession(page)
   const botKeys = generateUserKeyPair()
   let commandBody = null
-  const source = '<template><div class="slot-widget"><ui-text token="label"></ui-text><ui-button action="ping">Ping</ui-button></div></template><script type="module">export const getters = { label: ({ state }) => state.label ?? "Docked Widget" }</script>'
+  const source = '<template><div class="slot-widget"><ui-text token="label"></ui-text><ui-text token="label"></ui-text><ui-text token="label"></ui-text><ui-text token="label"></ui-text><ui-text token="label"></ui-text><ui-text token="label"></ui-text><ui-button action="ping">Ping</ui-button></div></template><script type="module">export const getters = { label: ({ state }) => state.label ?? "Docked Widget with a wide label" }</script>'
   const meta = {
     ...BOT_META,
     displayName: 'Slot Bot',
     handle: 'slot-bot',
     surfaces: [
       { id: 'header-widget', kind: 'slot', scope: 'room', slot: 'chat.headerActions', label: 'Header Widget' },
+      { id: 'composer-widget', kind: 'slot', scope: 'room', slot: 'chat.composerToolbar', label: 'Composer Widget' },
       { id: 'main', kind: 'modal', scope: 'room', label: 'Main Modal' }
     ],
     actions: [{ name: 'ping', description: 'Ping', argsSchema: { type: 'object', properties: {} } }],
@@ -785,6 +787,11 @@ test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y @
     contentType: 'application/json',
     body: JSON.stringify({ error: 'surface_not_found' })
   }))
+  await page.route(/\/api\/v1\/surfaces\/composer-widget\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
   await page.route(/\/api\/v1\/surfaces\/main\/state$/, (route) => route.fulfill({
     status: 404,
     contentType: 'application/json',
@@ -812,6 +819,22 @@ test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y @
   const slotWidget = page.locator('chat-room-header slot-host[name="chat.headerActions"] capsule-surface-host .capsule-surface[data-kind="slot"]')
   await expect(slotWidget).toBeVisible()
   await expect(slotWidget.locator('.slot-widget')).toContainText('Docked Widget')
+  const composerSlot = page.locator('chat-composer-bar slot-host[name="chat.composerToolbar"] capsule-surface-host .capsule-surface[data-kind="slot"]')
+  await expect(composerSlot).toBeVisible()
+  const layout = await page.evaluate(() => {
+    const caps = [...document.querySelectorAll('chat-room-header button')].find((btn) => btn.dataset.action === 'open-capsule-surfaces')
+    const settings = document.querySelector('chat-room-header [aria-label="Room settings"]')
+    const input = document.querySelector('.composer-bar__input')
+    const viewport = window.innerWidth
+    const rect = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { x: r.x, right: r.right, width: r.width, height: r.height } : null }
+    return { viewport, caps: rect(caps), settings: rect(settings), input: rect(input) }
+  })
+  expect(layout.caps).toBeTruthy()
+  expect(layout.caps.x).toBeGreaterThanOrEqual(0)
+  expect(layout.caps.right).toBeLessThanOrEqual(layout.viewport + 1)
+  expect(layout.settings.x).toBeGreaterThanOrEqual(0)
+  expect(layout.settings.right).toBeLessThanOrEqual(layout.viewport + 1)
+  expect(layout.input.width).toBeGreaterThanOrEqual(60)
   await audit(page, 'docked capsule slot surface')
 
   await slotWidget.locator('ui-button').click()

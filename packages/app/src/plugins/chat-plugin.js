@@ -6680,6 +6680,21 @@ export default definePlugin({
           return entry
         },
 
+        async updateLocal(roomId, messageId, patch = {}) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return null
+          const rows = await sqlite.repos.localMessages.all()
+          const row = rows.find((entry) => entry.id === messageId && entry.room_id === roomId)
+          if (!row) return null
+          const entry = toLocalMessage(row)
+          if (Object.hasOwn(patch, 'content')) entry.content = patch.content
+          if (Object.hasOwn(patch, 'contentType')) entry.contentType = patch.contentType
+          if (Object.hasOwn(patch, 'cardData')) entry.cardData = patch.cardData
+          await sqlite.repos.localMessages.upsert(toLocalRow(entry))
+          notifyLocal(roomId)
+          return entry
+        },
+
         async dismissLocal(messageId, roomId = null) {
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {

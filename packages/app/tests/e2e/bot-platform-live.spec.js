@@ -40,12 +40,12 @@ test('owner builds, activates, grants and invokes Magic 8-Ball through live engi
   await expect(builder).toBeVisible()
 
   await builder.locator('textarea').first().fill('magic 8 ball')
-  await builder.getByRole('button', { name: 'Match recipe' }).click()
+  await builder.getByRole('button', { name: 'Find a template' }).click()
   await expect(builder.locator('.bots-builder__status').first()).toContainText('Match complete.', { timeout: 20_000 })
   await expect(builder.locator('.bots-builder__section').filter({ hasText: 'Recipe match' })).toContainText('Magic 8-Ball')
 
-  await builder.getByRole('button', { name: 'Compose', exact: true }).click()
-  await expect(builder.locator('.bots-builder__status').first()).toContainText('Composition prepared.', { timeout: 20_000 })
+  await builder.getByRole('button', { name: 'Build draft', exact: true }).click()
+  await expect(builder.locator('.bots-builder__status').first()).toContainText('Draft ready.', { timeout: 20_000 })
   await builder.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(builder.locator('.bots-builder__status').first()).toContainText('Preview ready.', { timeout: 20_000 })
   await builder.locator('[data-action="preview-builder-ui"]').click()
@@ -53,9 +53,9 @@ test('owner builds, activates, grants and invokes Magic 8-Ball through live engi
   await expect(builder.locator('.bots-builder__ui-preview')).toContainText('Ask the Magic 8-Ball')
 
   const name = `Live 8-Ball ${Date.now()}`
-  await builder.getByLabel('Capsule name').fill(name)
-  await builder.getByLabel('I approve this composition and its capability list').check()
-  await builder.getByRole('button', { name: 'Deploy Capsule' }).click()
+  await builder.getByLabel('Bot name').fill(name)
+  await builder.getByLabel('I approve this bot and its permissions').check()
+  await builder.getByRole('button', { name: 'Create bot' }).click()
   await expect(builder).toHaveCount(0, { timeout: 60_000 })
 
   const auth = await pageAuth(page)
@@ -81,7 +81,7 @@ test('owner builds, activates, grants and invokes Magic 8-Ball through live engi
   await expect(readCommands).toBeVisible()
   await readCommands.check()
   await grantsModal.locator('[data-action="grant-room-bot"]').click()
-  await expect(grantsModal.locator('.bots-grants__status')).toContainText('Room bot grant updated.')
+  await expect(grantsModal.locator('.bots-grants__status')).toContainText('Bot permissions saved.')
   await page.locator('chat-room-settings-modal .room-subpage-layer').getByRole('button', { name: 'Back' }).click()
   await expect(grantsModal).toHaveCount(0)
 

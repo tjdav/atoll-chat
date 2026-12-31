@@ -94,6 +94,7 @@ test('action bridge encrypts validated actions and reports pending/result/errors
 test('atoll asset resolver handles direct and slot references with decryption', async () => {
   assert.deepEqual(parseAtollAssetRef('atoll://asset/asset_1'), { kind: 'asset', assetId: 'asset_1' })
   assert.deepEqual(parseAtollAssetRef('atoll://slot/cover'), { kind: 'slot', slotId: 'cover' })
+  assert.deepEqual(parseAtollAssetRef('atoll://slot/cover.image'), { kind: 'slot', slotId: 'cover.image' })
   assert.equal(parseAtollAssetRef('https://example.com/a'), null)
 
   const bytes = new TextEncoder().encode('ciphertext-bytes')

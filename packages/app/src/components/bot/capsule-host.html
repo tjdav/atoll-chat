@@ -102,7 +102,11 @@
 
     const reportError = (failure) => {
       if (failure?.errors?.length) renderDiagnostics(failure.errors)
-      const message = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('capsuleHost.actionFailed')
+      const raw = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('capsuleHost.actionFailed')
+      const message = failure?.stage === 'asset' ? i18n.t('capsuleHost.assetUnavailable') : raw
+      if (failure?.stage === 'asset') {
+        renderDiagnostics([{ code: failure.code ?? raw, message: failure.ref ? `${raw} (${failure.ref})` : raw }])
+      }
       setStatus('error', message)
       try {
         componentHost?.dispatchEvent?.(new CustomEvent('capsule-error', {

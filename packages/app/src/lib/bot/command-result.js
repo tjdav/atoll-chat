@@ -14,6 +14,7 @@ function parseCardData (value) {
 export function extractPendingCommandId (result) {
   const card = parseCardData(result?.cardData)
   if (!card || card.kind !== 'bot_command_pending') return null
+  if (card.commandId !== undefined && card.commandId !== null && card.commandId !== '') return String(card.commandId)
   const rows = Array.isArray(card.rows) ? card.rows : []
   const row = rows.find((item) => /command id/i.test(String(item?.label ?? '')))
   const value = row?.value

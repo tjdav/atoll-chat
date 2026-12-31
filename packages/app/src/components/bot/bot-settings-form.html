@@ -13,7 +13,8 @@
   .bot-settings-form__fields { display: flex; flex-direction: column; gap: var(--space-2); }
   .bot-settings-form__field { display: flex; flex-direction: column; gap: var(--space-1); }
   .bot-settings-form__field-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-primary); }
-  .bot-settings-form__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bot-settings-form__check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-sm); color: var(--color-text-muted); cursor: pointer; }
+  .bot-settings-form__check input { width: 22px; height: 22px; flex: none; }
   .bot-settings-form__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
   .bot-settings-form__summary[data-error="true"] { color: var(--color-danger-text); }
   .bot-settings-form__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }

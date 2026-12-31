@@ -539,12 +539,30 @@
       if (e.key === 'Escape' && mountedOverlayRoute && !state.selfChrome) router.dismiss()
     }, { signal })
 
+    const dockPanes = {
+      rail: [listPane, detailPane],
+      list: [listPane],
+      detail: [detailPane]
+    }
+    const setDockInert = (kind) => {
+      for (const [dockKind, panes] of Object.entries(dockPanes)) {
+        const inert = dockKind === kind
+        for (const pane of panes) {
+          if (!pane) continue
+          pane.inert = inert
+          if (inert) pane.setAttribute('aria-hidden', 'true')
+          else pane.removeAttribute('aria-hidden')
+        }
+      }
+    }
+
     const closeDock = () => {
       const session = dockSession
       dockSession = null
       dockRoomId = ''
       if (session) session.destroy()
       for (const body of Object.values(dockBodies)) body.replaceChildren()
+      setDockInert('')
       if (state.dockKind) state.dockKind = ''
     }
 
@@ -561,6 +579,7 @@
       closeDock()
       dockRoomId = request.roomId
       state.dockKind = request.kind
+      setDockInert(request.kind)
       const session = createCapsuleSurfaceSession({
         capsule,
         bot,

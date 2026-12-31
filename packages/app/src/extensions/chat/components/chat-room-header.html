@@ -26,8 +26,8 @@
   .chat-room-header__title { margin: 0; display: flex; align-items: center; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-room-header__title-skeleton { display: block; width: min(180px, 45vw); height: 12px; }
   .chat-room-header__title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
-  .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; min-width: 0; }
+  .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 0 1 auto; overflow: hidden; max-width: 84px; }
   .chat-room-header__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   [hidden] { display: none !important; }
 </style>

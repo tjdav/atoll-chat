@@ -24,7 +24,7 @@
     hideEmpty: ({ state }) => !(state.loaded && state.isEmpty)
   }
 
-  export async function client({ state, refs, lists, router, bot, signal }) {
+  export async function client({ state, refs, lists, router, bot, i18n, signal }) {
     const listEl = refs('listEl')
     refs('newBtn').addEventListener('click', () => {
       router.present({ route: 'bots-builder' })
@@ -72,13 +72,17 @@
           label: c.name ?? c.handle ?? c.id,
           subtitle: [c.handle, c.status].filter(Boolean).join(' · ')
         })),
-        ...threads.map((t) => ({
-          id: `inbox:${t.botId ?? t.bot_id}`,
-          label: t.displayName ?? t.handle ?? t.botId ?? t.bot_id ?? '',
-          subtitle: Number(t.unreadCount ?? t.unread_count ?? 0) > 0
-            ? `${t.unreadCount ?? t.unread_count} unread`
-            : (t.handle ?? '')
-        }))
+        ...threads.map((t) => {
+          const botName = t.displayName ?? t.handle ?? t.botId ?? t.bot_id ?? ''
+          const unread = Number(t.unreadCount ?? t.unread_count ?? 0)
+          return {
+            id: `inbox:${t.botId ?? t.bot_id}`,
+            label: i18n.t('bots.messagesFor', { name: botName }),
+            subtitle: unread > 0
+              ? i18n.t('bots.unreadCount', { count: unread })
+              : (t.handle ?? '')
+          }
+        })
       ]
       store.batch(() => {
         const nextIds = new Set(items.map((item) => item.id))
@@ -96,6 +100,8 @@
 
     bot.subscribeInboxHints(() => { void sync() }, signal)
     bot.onReconnect(() => { void sync() }, signal)
+    bot.onCapsulesChanged(() => { void sync() }, signal)
+    router.subscribe(() => { void sync() }, signal)
     await sync()
   }
 </script>
