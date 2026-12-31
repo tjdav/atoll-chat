@@ -118,7 +118,7 @@ async fn setup_test_s3_app(presign_limit: u32, presign_ttl: u64) -> (Router, Sql
         s3_path_style: true,
         s3_presign_ttl_seconds: presign_ttl,
         attachment_chunk_size: 16384,
-        attachment_bucket_sizes: vec![65536, 524288, 4194304, 33554432, 268435456],
+        attachment_bucket_sizes: vec![65536, 524288, 2097152, 4194304, 33554432, 268435456],
         ..Config::test_default()
     };
 

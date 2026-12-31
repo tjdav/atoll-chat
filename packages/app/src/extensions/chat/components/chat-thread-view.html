@@ -346,6 +346,7 @@
       sanitizeFilename
     } = await import('../../../lib/media/attachment-display.js')
     const { preloadMediaViewer } = await import('../../../lib/media/viewer-preload.js')
+    const { prewarmVideoStream, isVideoStreamSupported } = await import('../../../lib/media/video-stream.js')
     const { attachmentFile, shareContent } = await import('../../../lib/share/share.js')
     // Loaded once per thread; the loader caches the bundled pack.
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
@@ -554,7 +555,18 @@
         }
       }
 
-      // Tapping a tile opens the viewer; the viewer fetches the full media on demand.
+      // Tapping a tile opens the viewer; the viewer streams video on demand.
+      // On touch/mouse-down, warm the shared worker (or start the fallback
+      // download when streaming is unavailable) so loading overlaps the tap.
+      if (kind === 'video' && !meta.pending) {
+        tile.addEventListener('pointerdown', () => {
+          if (isVideoStreamSupported()) {
+            void prewarmVideoStream()
+            return
+          }
+          if (!chat.attachmentPreviewUrl(meta)) void loadFull()
+        }, { signal: domSignal, passive: true })
+      }
       tile.addEventListener('click', () => {
         if (meta.pending) return
         router.present({ route: 'media-viewer', params: { roomId, mediaId: meta.id } })

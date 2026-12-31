@@ -32,7 +32,7 @@ async fn upload_test_blob(
         // v3.0.6: the bucket constrains the padded plaintext.
         .header(
             "X-Plaintext-Size",
-            [65536u64, 524288, 4194304, 16777216, 33554432, 67108864, 134217728]
+            [65536u64, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728]
                 .into_iter()
                 .find(|bucket| *bucket >= blob.len() as u64)
                 .expect("blob fits a bucket")

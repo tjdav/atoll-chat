@@ -6,7 +6,7 @@ Consolidated record of server-facing decisions. Supersedes all earlier proposal 
 
 | Item | Decision |
 |---|---|
-| Buckets | `[65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728]` |
+| Buckets | `[65536, 524288, 2097152, 4194304, 16777216, 33554432, 67108864, 134217728]` |
 | Effective file-size limit | `157286400` (150 MiB) |
 | Tolerance | 256 bytes, configurable |
 | Startup invariant | `limit >= top_bucket + c2sp_overhead(top_bucket)` |

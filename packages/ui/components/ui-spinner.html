@@ -32,7 +32,10 @@
   }
   @keyframes ui-spinner-rotate { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) {
-    .ui-spinner__ring { animation-duration: 1.6s; }
+    .ui-spinner__ring {
+      animation-duration: 1.6s !important;
+      animation-iteration-count: infinite !important;
+    }
   }
 </style>
 

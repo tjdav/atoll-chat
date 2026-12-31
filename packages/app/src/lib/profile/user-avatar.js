@@ -43,7 +43,7 @@ export async function encodeUserAvatar(squareBlob, { processAttachment, signal }
   })
 }
 
-export async function uploadUserAvatar(squareBlob, { token, processAttachment, signal } = {}) {
+export async function uploadUserAvatar(squareBlob, { token, processAttachment, signal, buckets } = {}) {
   if (!token) {
     const error = new Error('Not authenticated')
     error.status = 401
@@ -53,7 +53,8 @@ export async function uploadUserAvatar(squareBlob, { token, processAttachment, s
   const bytes = new Uint8Array(await processed.blob.arrayBuffer())
   const encrypted = await encryptAttachment(bytes, {
     purpose: USER_AVATAR_PURPOSE,
-    roomId: ''
+    roomId: '',
+    ...(Array.isArray(buckets) ? { buckets } : {})
   })
   const name = fileNameForMime('avatar', processed.mimeType)
   const form = buildUploadForm(encrypted, { name, type: processed.mimeType })

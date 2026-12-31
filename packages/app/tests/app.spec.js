@@ -4107,6 +4107,17 @@ test('media viewer opens immediately with a placeholder and reuses cached media 
   await expect(placeholder).toBeVisible()
   await expect(placeholder).toHaveCSS('background-image', /url\(/)
   await expect(spinner).toBeVisible()
+  const spinnerAnimation = await spinner.locator('.ui-spinner__ring').evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      name: style.animationName,
+      duration: style.animationDuration,
+      iterations: style.animationIterationCount
+    }
+  })
+  expect(spinnerAnimation.name).toBe('ui-spinner-rotate')
+  expect(spinnerAnimation.iterations).toBe('infinite')
+  expect(Number.parseFloat(spinnerAnimation.duration)).toBeGreaterThan(0.5)
   await expect(preview).toBeHidden()
 
   // Releasing the encrypted attachment lets the full image replace the blur.
@@ -6291,6 +6302,7 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
   await expect(viewer).toBeHidden()
   if (!isMobile) {
+    await page.evaluate(() => document.activeElement?.blur?.())
     await videoTile.hover()
     await expect(videoTile.locator('video.media-tile__preview-video')).toBeVisible({ timeout: 10_000 })
     await page.mouse.move(0, 0)
@@ -6300,6 +6312,95 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
     await videoTile.blur()
     await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
   }
+})
+
+test('video viewer autoplays, falls back to muted playback with unmute, and shows buffering spinner @curation @responsive', async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalPlay = HTMLMediaElement.prototype.play
+    window.__videoPlayCalls = []
+    window.__allowUnmuted = false
+    HTMLMediaElement.prototype.play = function () {
+      if (this.tagName === 'VIDEO') {
+        if (!this.muted && !window.__allowUnmuted) {
+          window.__videoPlayCalls.push({ muted: this.muted, blocked: true })
+          return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+        }
+        window.__videoPlayCalls.push({ muted: this.muted, blocked: false })
+      }
+      return originalPlay.call(this)
+    }
+  })
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
+  await seedMessageAttachments(page, [
+    { name: 'sample.mp4', mimeType: 'video/mp4', buffer: await readFile('tests/fixtures/sample.mp4') }
+  ])
+  const tile = page.locator('media-grid-view button.media-tile[data-kind="video"]')
+  await tile.click()
+  const video = page.locator('media-viewer-panel video.media-viewer__preview:not([hidden])')
+  await expect(video).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false)
+  const calls = await page.evaluate(() => window.__videoPlayCalls)
+  expect(calls.some((call) => call.blocked && !call.muted)).toBe(true)
+  expect(calls.some((call) => !call.blocked && call.muted)).toBe(true)
+  expect(await video.evaluate((el) => el.muted)).toBe(true)
+
+  const unmute = page.locator('media-viewer-panel .media-viewer__unmute')
+  await expect(unmute).toBeVisible()
+  await expect(unmute).toContainText('Tap to unmute')
+  await expect(unmute.locator('ui-icon')).toHaveAttribute('name', 'volume-loud')
+  await page.evaluate(() => { window.__allowUnmuted = true })
+  await unmute.click()
+  await expect(unmute).toBeHidden()
+  await expect.poll(() => video.evaluate((el) => el.muted)).toBe(false)
+  await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false)
+
+  const spinner = page.locator('media-viewer-panel .media-viewer__loading')
+  await expect(spinner).toBeHidden()
+  await page.evaluate(() => {
+    document.querySelector('media-viewer-panel video.media-viewer__preview').dispatchEvent(new Event('waiting'))
+  })
+  await expect(spinner).toBeVisible({ timeout: 1000 })
+  await page.evaluate(() => {
+    document.querySelector('media-viewer-panel video.media-viewer__preview').dispatchEvent(new Event('playing'))
+  })
+  await expect(spinner).toBeHidden()
+  // A deliberate pause hides the spinner and a waiting event while paused does not show it.
+  await video.evaluate((el) => el.pause())
+  await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true)
+  await page.evaluate(() => {
+    document.querySelector('media-viewer-panel video.media-viewer__preview').dispatchEvent(new Event('waiting'))
+  })
+  await page.waitForTimeout(300)
+  await expect(spinner).toBeHidden()
+})
+
+test('video viewer shows an inline retry state when loading fails and recovers on retry @curation @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
+  await seedMessageAttachments(page, [
+    { name: 'sample.mp4', mimeType: 'video/mp4', buffer: await readFile('tests/fixtures/sample.mp4') }
+  ])
+  let failRequests = true
+  const failAttachment = (route) => (
+    failRequests ? route.fulfill({ status: 503, body: 'unavailable' }) : route.fallback()
+  )
+  await page.route(/\/api\/v1\/attachments\/[^/?]+$/, failAttachment)
+  const tile = page.locator('media-grid-view button.media-tile[data-kind="video"]')
+  await tile.click()
+  const error = page.locator('media-viewer-panel .media-viewer__error')
+  await expect(error).toBeVisible({ timeout: 15_000 })
+  await expect(error).toContainText("Couldn't load this video")
+  await expect(page.locator('media-viewer-panel .media-viewer__loading')).toBeHidden()
+  await expect(page.locator('curation-media-viewer [data-action="close-viewer"]')).toBeVisible()
+  failRequests = false
+  await error.locator('.media-viewer__retry').click()
+  await expect(error).toBeHidden()
+  const video = page.locator('media-viewer-panel video.media-viewer__preview:not([hidden])')
+  await expect(video).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false)
 })
 
 test('media viewer contains media and drags to pan when zoomed @curation @responsive @critical', async ({ page }) => {
