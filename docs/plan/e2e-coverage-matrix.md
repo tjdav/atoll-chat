@@ -155,7 +155,7 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Bot inbox preferences opt-in/block behavior | app | `bot-platform.spec.js:226` | covered | Blocking clears and disables DM opt-in; axe audit. |
 | Operator console payload decrypt + encrypted response | app | `bot-operator-console.spec.js:19` | covered | Mocked queue APIs; verifies response envelope with bot key; axe audit. |
 | Capsule builder match/compose/preview/dry-run UI/deploy | app | `bot-platform.spec.js:345` | covered | Mocked builder APIs; validates preview mount and deploy payload; axe audit. |
-| Asset binding browser flow | - | server/unit coverage | gap | Server/runtime E2E and client unit tests exist; browser traversal pending. |
+| Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:493` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; axe audit. |
 | Embedded surface shell docking and full mobile/a11y surface matrix | - | - | gap | Modal/host presentation exists; true shell docking for rail/list/detail/slot pending. |
 
 ### security

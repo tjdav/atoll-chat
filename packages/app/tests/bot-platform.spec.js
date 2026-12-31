@@ -489,3 +489,168 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   expect(deployBody?.draft_id).toBe('draft-1')
   expect(deployBody?.approved_composition?.kind).toBe('composition')
 })
+
+test('bot detail uploads, binds and shows room/session asset slots @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  const assetSlots = [
+    { id: 'cover', type: 'image', scope: 'room', required: false, label: 'Cover', mimeTypes: ['image/png'], maxBytes: 100000 },
+    { id: 'session-art', type: 'image', scope: 'session', required: false, label: 'Session art', mimeTypes: ['image/png'], maxBytes: 100000 }
+  ]
+  const capsule = {
+    id: 'cap-1',
+    bot_id: 'bot-1',
+    name: 'Asset Bot',
+    handle: 'asset-bot',
+    status: 'active',
+    active_version: '1.0.0',
+    active_version_id: 'ver-1',
+    owner_user_id: 'user-test'
+  }
+  const meta = {
+    ...BOT_META,
+    displayName: 'Asset Bot',
+    handle: 'asset-bot',
+    assetSlots
+  }
+  let uploadedBody = null
+  let boundBody = null
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'room-asset-1', name: 'Asset Room' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        rooms: [{ id: 'room-asset-1', name: 'Asset Room', current_user_role: 'owner', metadata_version: 1 }]
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-asset-1\/sessions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ sessions: [{ id: 'sess-1', metadata: null }] })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([capsule])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(capsule)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{ id: 'ver-1', version: '1.0.0', status: 'active' }])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ bindings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets\/cover$/, (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    boundBody = route.request().postDataJSON()
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+  })
+  await page.route(/\/api\/v1\/capsules\/cap-1\/assets$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    uploadedBody = route.request().postDataJSON()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'asset-1',
+        capsule_id: 'cap-1',
+        scope_kind: uploadedBody.scope_kind,
+        scope_key: uploadedBody.scope_key,
+        mime_type: uploadedBody.mime_type,
+        size_bytes: uploadedBody.size_bytes,
+        key_wraps: uploadedBody.key_wraps
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1\/(health|activity|tokens|operators)$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(route.request().url().endsWith('/tokens') || route.request().url().endsWith('/operators') ? [] : {})
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Asset Room')
+  expect(roomId).toBe('room-asset-1')
+  await openApp(page, '/app/?rail=core.bots&list=bots&detail=bot-detail&id=cap-1')
+
+  const detail = page.locator('bots-detail-view')
+  await expect(detail).toBeVisible()
+  const coverCard = detail.locator('.bots-detail__asset[data-slot-id="cover"]')
+  const sessionCard = detail.locator('.bots-detail__asset[data-slot-id="session-art"]')
+  await expect(coverCard).toContainText('No asset bound')
+  await expect(sessionCard).toContainText('No asset bound')
+  const roomSelect = coverCard.locator('select[aria-label="Room"]')
+  await expect(roomSelect).toHaveValue('room-asset-1')
+  const sessionSelect = sessionCard.locator('select[aria-label="Session"]')
+  await expect(sessionSelect.locator('option[value="sess-1"]')).toHaveCount(1)
+  await audit(page, 'bot asset slots')
+
+  await coverCard.locator('input[type="file"]').setInputFiles({
+    name: 'cover.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+  })
+  await coverCard.locator('[data-action="upload-asset"]').click()
+  await expect(detail.locator('.bots-detail__asset-status')).toContainText('Asset uploaded and bound.')
+  await expect(coverCard).toContainText('Bound to asset-1 · image/png · 7 bytes')
+  expect(uploadedBody?.scope_kind).toBe('room')
+  expect(uploadedBody?.scope_key).toBe('room-asset-1')
+  expect(uploadedBody?.mime_type).toBe('image/png')
+  expect(typeof uploadedBody?.ciphertext).toBe('string')
+  expect(uploadedBody.key_wraps[0]).toMatchObject({
+    recipient_kind: 'room-epoch',
+    recipient_id: 'room-asset-1',
+    epoch: 0
+  })
+  expect(typeof uploadedBody.key_wraps[0].wrapped_key).toBe('string')
+  expect(boundBody).toEqual({
+    scope_kind: 'room',
+    scope_key: 'room-asset-1',
+    asset_id: 'asset-1'
+  })
+})
