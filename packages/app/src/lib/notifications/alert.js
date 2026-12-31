@@ -1,28 +1,31 @@
 /**
- * Notification alert (V2-95): a short tone and/or vibration.
+ * Notification alert (V2-95): a short bundled sound and/or vibration.
  *
  * The platform APIs are injected so this is testable in Node, and every call
  * is best effort: browsers block audio before a user gesture and some devices
  * have no vibration motor.
  */
 
-let sharedContext = null
+export const NOTIFICATION_ALERT_SOUNDS = Object.freeze({
+  message: '/sounds/notification-message.wav',
+  mention: '/sounds/notification-mention.wav',
+  call: '/sounds/ringtone-default.wav'
+})
 
-const contextFor = (AudioContextCtor) => {
-  if (!sharedContext) sharedContext = new AudioContextCtor()
-  return sharedContext
+export function notificationAlertSoundPath(category = 'message') {
+  return NOTIFICATION_ALERT_SOUNDS[category] ?? NOTIFICATION_ALERT_SOUNDS.message
 }
 
 /**
  * @param {{ category?: string, soundEnabled?: boolean, vibrationEnabled?: boolean,
- *   AudioContext?: typeof AudioContext | null, vibrate?: ((pattern: number[]) => boolean) | null }} [options]
+ *   Audio?: typeof Audio | null, vibrate?: ((pattern: number[]) => boolean) | null }} [options]
  * @returns {{ sound: boolean, vibration: boolean }}
  */
 export function playNotificationAlert({
   category = 'message',
   soundEnabled = true,
   vibrationEnabled = true,
-  AudioContext: AudioContextCtor = globalThis.AudioContext,
+  Audio: AudioCtor = globalThis.Audio,
   vibrate = globalThis.navigator?.vibrate?.bind?.(globalThis.navigator) ?? null
 } = {}) {
   const played = { sound: false, vibration: false }
@@ -36,17 +39,13 @@ export function playNotificationAlert({
     } catch {}
   }
 
-  if (soundEnabled && typeof AudioContextCtor === 'function') {
+  if (soundEnabled && typeof AudioCtor === 'function') {
     try {
-      const context = contextFor(AudioContextCtor)
-      const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      oscillator.frequency.value = category === 'mention' ? 880 : 660
-      gain.gain.value = 0.04
-      oscillator.connect(gain)
-      gain.connect(context.destination)
-      oscillator.start()
-      oscillator.stop(context.currentTime + 0.12)
+      const audio = new AudioCtor(notificationAlertSoundPath(category))
+      audio.loop = false
+      audio.preload = 'auto'
+      const started = audio.play?.()
+      if (started && typeof started.catch === 'function') started.catch(() => {})
       played.sound = true
     } catch {}
   }

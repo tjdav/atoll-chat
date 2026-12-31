@@ -7673,23 +7673,18 @@ test('settings Calls offers built-in ringtone options and a one-shot preview @se
   await expect(page.locator('settings-section-calls')).toBeVisible()
   const select = page.locator('select[data-setting-key="ringtoneSound"]')
   await expect(select).toBeVisible()
-  await expect(select.locator('option')).toHaveText(['Atoll Chime', 'Soft Pulse', 'Classic Bell'])
-  await expect(select).toHaveValue('atoll-chime')
+  await expect(select.locator('option')).toHaveText(['Default'])
+  await expect(select).toHaveValue('default')
   const preview = page.locator('[data-action="preview-ringtone"]')
   await expect(preview).toHaveText('Preview')
 
-  // Preview plays the chosen bundled tone once, never looping.
+  // Preview plays the bundled custom tone once, never looping.
   await preview.click()
   await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
     src: audio.src, loop: audio.loop, paused: audio.paused
   })))).toEqual([
-    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: false }
+    { src: '/sounds/ringtone-default.wav', loop: false, paused: false }
   ])
-
-  // Changing the selection stops the previous preview and saves the new tone.
-  await select.selectOption('soft-pulse')
-  await expect(select).toHaveValue('soft-pulse')
-  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => audio.paused))).toEqual([true])
 
   // Preview still works while actual incoming ringtones are switched off.
   await page.locator('[data-setting-key="ringtoneEnabled"]').click()
@@ -7698,8 +7693,8 @@ test('settings Calls offers built-in ringtone options and a one-shot preview @se
   await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
     src: audio.src, loop: audio.loop, paused: audio.paused
   })))).toEqual([
-    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: true },
-    { src: '/sounds/ringtone-soft-pulse.m4a', loop: false, paused: false }
+    { src: '/sounds/ringtone-default.wav', loop: false, paused: true },
+    { src: '/sounds/ringtone-default.wav', loop: false, paused: false }
   ])
 
   // Leaving the Calls section stops any playing preview.

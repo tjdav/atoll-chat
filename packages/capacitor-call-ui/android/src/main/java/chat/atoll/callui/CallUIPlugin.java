@@ -160,7 +160,7 @@ public class CallUIPlugin extends Plugin {
 
     @PluginMethod
     public void startIncomingRingtone(PluginCall call) {
-        String sound = call.getString("sound", "atoll-chime");
+        String sound = call.getString("sound", "default");
         Boolean preview = call.getBoolean("preview", false);
         boolean handled = CallNotificationManager.startIncomingRingtone(getContext(), sound, preview != null && preview);
         JSObject result = new JSObject();

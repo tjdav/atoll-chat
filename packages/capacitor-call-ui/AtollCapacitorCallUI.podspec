@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.author = 'Atoll'
   s.source = { :path => '.' }
   s.source_files = 'ios/Sources/**/*.{swift,h,m,c,cc,mm,cpp}'
-  s.resources = 'ios/Sources/CallUIPlugin/Resources/*.m4a'
+  s.resources = 'ios/Sources/CallUIPlugin/Resources/*.wav'
   s.ios.deployment_target = '14.0'
   s.dependency 'Capacitor'
   s.swift_version = '5.1'

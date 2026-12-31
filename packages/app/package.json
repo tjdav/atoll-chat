@@ -8,15 +8,15 @@
     "node": ">=22.22.2"
   },
   "scripts": {
-    "dev": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && node scripts/dev-proxy.mjs",
-    "build": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && coralite build",
+    "dev": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && node scripts/sync-sound-assets.mjs && node scripts/dev-proxy.mjs",
+    "build": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && node scripts/sync-sound-assets.mjs && coralite build",
     "icons": "node scripts/generate-icons.mjs",
     "check": "coralite check",
     "lint": "coralite check",
     "sqlite:assets": "node scripts/build-sqlite-worker.mjs",
     "tinyasr:wasm": "node scripts/build-tinyasr-wasm.mjs",
-    "ringtone:generate": "node scripts/generate-ringtone-assets.mjs",
-    "test": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && CORALITE_MODE=testing coralite build && playwright test",
+    "sounds:sync": "node scripts/sync-sound-assets.mjs",
+    "test": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && node scripts/sync-sound-assets.mjs && CORALITE_MODE=testing coralite build && playwright test",
     "test:unit": "node --test tests/*.test.js",
     "test:smoke": "playwright test --project=desktop --grep @critical",
     "check:tests": "node scripts/check-test-tags.mjs",
@@ -34,6 +34,7 @@
     "cap:add:ios": "cap add ios",
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
+    "capacitor:sync:before": "node scripts/sync-sound-assets.mjs",
     "capacitor:sync:after": "trapeze run trapeze.yml -y && node scripts/configure-ios-notification-extension.mjs && node scripts/configure-android-google-services.mjs",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },

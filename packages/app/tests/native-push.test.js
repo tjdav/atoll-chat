@@ -60,7 +60,8 @@ test('Android creates the messages notification channel on boot', async () => {
   const plugin = { createChannel: async (channel) => { channels.push(channel) } }
   assert.equal(await ensureNativeNotificationChannel({ platform: 'android', plugin }), true)
   assert.deepEqual(channels, [NATIVE_NOTIFICATION_CHANNEL])
-  assert.equal(NATIVE_NOTIFICATION_CHANNEL.id, 'messages')
+  assert.equal(NATIVE_NOTIFICATION_CHANNEL.id, 'messages_v2')
+  assert.equal(NATIVE_NOTIFICATION_CHANNEL.sound, 'atoll_notification_message')
   assert.equal(await ensureNativeNotificationChannel({ platform: 'ios', plugin }), false)
   assert.equal(await ensureNativeNotificationChannel({ platform: 'android', plugin: {} }), false)
   assert.equal(await ensureNativeNotificationChannel({

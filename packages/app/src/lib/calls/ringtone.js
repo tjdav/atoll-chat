@@ -1,19 +1,17 @@
 /**
  * Incoming-call ringtone catalogue and platform-aware resolution.
  *
- * Built-in tones are bundled M4A loops shared by web and the native bridges;
- * Android additionally offers the device's own system-default ringtone.
+ * Built-in tones are canonical WAV loops shared by web and the native bridges
+ * (the native copies are generated from packages/app/public/sounds by
+ * sync-sound-assets.mjs). Android additionally offers the device's own
+ * system-default ringtone.
  */
 
 export const RINGTONE_SYSTEM = 'system'
-export const RINGTONE_ATOLL_CHIME = 'atoll-chime'
-export const RINGTONE_SOFT_PULSE = 'soft-pulse'
-export const RINGTONE_CLASSIC_BELL = 'classic-bell'
+export const RINGTONE_DEFAULT = 'default'
 
 export const BUILTIN_RINGTONE_SOUNDS = Object.freeze([
-  RINGTONE_ATOLL_CHIME,
-  RINGTONE_SOFT_PULSE,
-  RINGTONE_CLASSIC_BELL
+  RINGTONE_DEFAULT
 ])
 
 export const RINGTONE_SOUNDS = Object.freeze([
@@ -23,9 +21,7 @@ export const RINGTONE_SOUNDS = Object.freeze([
 
 const LABEL_KEYS = Object.freeze({
   [RINGTONE_SYSTEM]: 'settings.ringtoneSystemDefault',
-  [RINGTONE_ATOLL_CHIME]: 'settings.ringtoneAtollChime',
-  [RINGTONE_SOFT_PULSE]: 'settings.ringtoneSoftPulse',
-  [RINGTONE_CLASSIC_BELL]: 'settings.ringtoneClassicBell'
+  [RINGTONE_DEFAULT]: 'settings.ringtoneDefault'
 })
 
 /** Detects the native platform for ringtone capabilities (not layout). */
@@ -42,12 +38,12 @@ export function platformSupportsSystemRingtone(platform = detectCallPlatform()) 
   return platform === 'android'
 }
 
-export function defaultRingtoneForPlatform(platform = detectCallPlatform()) {
-  return platform === 'android' ? RINGTONE_SYSTEM : RINGTONE_ATOLL_CHIME
+export function defaultRingtoneForPlatform() {
+  return RINGTONE_DEFAULT
 }
 
 export function ringtoneOptionLabelKey(sound) {
-  return LABEL_KEYS[sound] ?? LABEL_KEYS[RINGTONE_ATOLL_CHIME]
+  return LABEL_KEYS[sound] ?? LABEL_KEYS[RINGTONE_DEFAULT]
 }
 
 export function availableRingtoneSounds(platform = detectCallPlatform()) {
@@ -58,13 +54,13 @@ export function availableRingtoneSounds(platform = detectCallPlatform()) {
 
 /**
  * Resolves a saved ringtone value to one this platform can play. Missing,
- * malformed or unsupported values fall back to the platform default.
+ * malformed, legacy or unsupported values fall back to the custom default.
  */
 export function normalizeRingtoneSound(value, platform = detectCallPlatform()) {
   if (typeof value === 'string') {
     const clean = value.trim()
     if (clean === RINGTONE_SYSTEM) {
-      return platformSupportsSystemRingtone(platform) ? RINGTONE_SYSTEM : defaultRingtoneForPlatform(platform)
+      return platformSupportsSystemRingtone(platform) ? RINGTONE_SYSTEM : RINGTONE_DEFAULT
     }
     if (BUILTIN_RINGTONE_SOUNDS.includes(clean)) return clean
   }
@@ -72,12 +68,12 @@ export function normalizeRingtoneSound(value, platform = detectCallPlatform()) {
 }
 
 export function ringtoneAssetPath(sound) {
-  const resolved = BUILTIN_RINGTONE_SOUNDS.includes(sound) ? sound : RINGTONE_ATOLL_CHIME
-  return `/sounds/ringtone-${resolved}.m4a`
+  const resolved = BUILTIN_RINGTONE_SOUNDS.includes(sound) ? sound : RINGTONE_DEFAULT
+  return `/sounds/ringtone-${resolved}.wav`
 }
 
 export function fallbackRingtoneSound(sound) {
-  return BUILTIN_RINGTONE_SOUNDS.includes(sound) ? sound : RINGTONE_ATOLL_CHIME
+  return BUILTIN_RINGTONE_SOUNDS.includes(sound) ? sound : RINGTONE_DEFAULT
 }
 
 /**
