@@ -158,7 +158,7 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:493` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; axe audit. |
 | Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:659` | covered | Docks into chat header slot, sends command, hides from modal catalog; axe audit. |
 | Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:781` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
-| Full modal/floating/sheet/popover mobile/a11y surface matrix | - | - | gap | Overlay hosts exist; full cross-viewport interaction/a11y matrix pending. |
+| Capsule overlay surface focus, Escape and floating drag behavior | app | `bot-platform.spec.js:956` | covered | Modal/sheet/popover/floating dialog semantics, focus trap, Escape/focus restore, floating drag persistence across mobile/tablet/desktop; axe audits. |
 
 ### security
 

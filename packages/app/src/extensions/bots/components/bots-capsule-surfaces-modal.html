@@ -56,13 +56,14 @@
     let activeSession = null
     let stateGeneration = 0
     let dockRequestSeq = 0
+    let lastSurfaceId = ''
 
     const setStatus = (text, error = false) => {
       state.statusText = text
       state.error = Boolean(error)
     }
 
-    const showList = () => {
+    const showList = (restoreFocus = false) => {
       state.mode = 'list'
       stateGeneration += 1
       if (activeSession) activeSession.destroy()
@@ -70,6 +71,9 @@
       surfaceEl.replaceChildren()
       setStatus('')
       renderList()
+      if (restoreFocus && lastSurfaceId) {
+        listEl.querySelector(`button[data-surface-id="${lastSurfaceId}"]`)?.focus?.()
+      }
     }
 
     const renderList = () => {
@@ -130,6 +134,7 @@
         return
       }
       state.mode = 'surface'
+      lastSurfaceId = model.surface.id
       const surfaceGeneration = ++stateGeneration
       if (activeSession) activeSession.destroy()
       activeSession = null
@@ -143,7 +148,7 @@
         roomId,
         model,
         signal,
-        onClose: () => showList(),
+        onClose: () => showList(true),
         onStatus: (text, error = false) => {
           if (surfaceGeneration !== stateGeneration) return
           setStatus(text, error)
@@ -153,7 +158,7 @@
     }
 
     refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
-    refs('backBtn').addEventListener('click', () => showList(), { signal })
+    refs('backBtn').addEventListener('click', () => showList(true), { signal })
     signal.addEventListener('abort', () => {
       if (activeSession) activeSession.destroy()
       activeSession = null

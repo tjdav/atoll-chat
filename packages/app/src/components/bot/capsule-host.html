@@ -46,6 +46,7 @@
   }
 
   export async function client({ state, refs, capsule, bot, i18n, observe, signal }) {
+    const { loadCapsulePrimitiveComponents } = await import('../../lib/bot/capsule-primitives.js')
     const mountEl = refs('mountEl')
     const detailsEl = refs('detailsEl')
     const diagnosticsEl = refs('diagnosticsEl')
@@ -164,6 +165,8 @@
           renderDiagnostics(validation.errors)
           return
         }
+        await loadCapsulePrimitiveComponents(validation.ast)
+        if (current !== generation || signal.aborted) return
         let assetResolver = null
         if (typeof bot.decryptCapsuleAsset === 'function') {
           try {

@@ -30,6 +30,7 @@
   }
 
   export async function client({ state, refs, bot, capsule, router, i18n, signal }) {
+    const { loadCapsulePrimitiveComponents } = await import('../../../lib/bot/capsule-primitives.js')
     const {
       buildComposeRequest,
       buildDeployRequest,
@@ -460,6 +461,9 @@
             throw new Error(i18n.t('bots.builderPreviewUiFailed'))
           }
           const tag = compiled.ui.componentTag || `x-${String(compiled.manifest?.handle ?? 'capsule').replace(/[^a-z0-9-]/gi, '-').toLowerCase()}`
+          const validation = capsule.validateSource(compiled.ui.source, tag, { manifest: compiled.manifest ?? null })
+          if (validation.valid) await loadCapsulePrimitiveComponents(validation.ast)
+          if (signal.aborted) return
           destroyUiPreview()
           uiPreviewSlot.replaceChildren()
           const handle = capsule.mount({

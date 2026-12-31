@@ -41,7 +41,9 @@ iframe. It is restricted to the allowlisted primitives and safe event bridge:
 
 Client-side validation lives in `packages/app/src/lib/bot/capsule-ui.js` and
 `capsule-host.js`; Worker/runtime-side validation mirrors schemas in `bot-proto` and
-`bobtail-engine`.
+`bobtail-engine`. Before mounting, the host loads the Coralite `ui-*` primitive components used
+by the validated template so generated controls keep their semantic buttons/inputs, styles and
+keyboard behavior.
 
 ### Surfaces
 

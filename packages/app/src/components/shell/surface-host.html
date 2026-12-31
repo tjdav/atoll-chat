@@ -529,6 +529,7 @@
     }, { signal })
 
     window.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return
       if (e.key === 'Escape' && mountedOverlayRoute && !state.selfChrome) router.dismiss()
     }, { signal })
 

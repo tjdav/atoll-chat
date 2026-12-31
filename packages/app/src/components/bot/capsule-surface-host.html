@@ -15,7 +15,7 @@
   .capsule-surface { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 80dvh; border: 1px solid var(--color-border); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); overflow: hidden; }
   .capsule-surface[data-kind="sheet"] { width: 100%; max-height: 85dvh; border-end-start-radius: 0; border-end-end-radius: 0; }
   .capsule-surface[data-kind="popover"] { width: min(360px, 100%); box-shadow: var(--shadow-float); }
-  .capsule-surface[data-kind="floating"] { position: relative; width: min(420px, 100%); box-shadow: var(--shadow-float); resize: both; overflow: auto; }
+  .capsule-surface[data-kind="floating"] { position: relative; width: min(420px, 100%); max-width: calc(100vw - 2 * var(--space-8)); box-shadow: var(--shadow-float); resize: both; overflow: auto; }
   .capsule-surface[data-kind="rail"] { width: min(280px, 100%); }
   .capsule-surface[data-kind="list"] { width: min(360px, 100%); }
   .capsule-surface[data-kind="detail"] { width: min(560px, 100%); }

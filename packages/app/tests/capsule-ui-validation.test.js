@@ -8,6 +8,10 @@ import {
   validateCapsuleSource
 } from '../src/lib/bot/capsule-host.js'
 import { scopeCapsuleCss } from '../src/lib/bot/capsule-ui.js'
+import {
+  collectCapsuleUiTags,
+  loadCapsulePrimitiveComponents
+} from '../src/lib/bot/capsule-primitives.js'
 
 const fixtures = JSON.parse(readFileSync(new URL('./fixtures/capsule-ui-validation.json', import.meta.url), 'utf8'))
 
@@ -464,4 +468,28 @@ test('mountCapsule reports asset resolution failures without breaking other bind
   assert.equal(errors[0].code, 'asset_resolve_failed')
   assert.equal(errors[0].error, 'asset_not_found')
   handle.destroy()
+})
+
+test('loads generated UI primitive components before mounting', async () => {
+  const validation = validateCapsuleSource(MAGIC_SOURCE, MAGIC_TAG, { manifest: MANIFEST })
+  assert.equal(validation.valid, true)
+  assert.deepEqual(
+    collectCapsuleUiTags(validation.ast).filter((tag) => tag.startsWith('ui-')).sort(),
+    ['ui-button', 'ui-text']
+  )
+  const loaded = []
+  const previous = globalThis.__coralite__
+  globalThis.__coralite__ = {
+    dom: {
+      loadComponent: async (tag) => { loaded.push(tag) }
+    }
+  }
+  try {
+    const tags = await loadCapsulePrimitiveComponents(validation.ast)
+    assert.deepEqual([...tags].sort(), ['ui-button', 'ui-text'])
+    assert.deepEqual([...loaded].sort(), ['ui-button', 'ui-text'])
+  } finally {
+    if (previous === undefined) delete globalThis.__coralite__
+    else globalThis.__coralite__ = previous
+  }
 })
