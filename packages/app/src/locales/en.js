@@ -160,7 +160,7 @@ export default Object.freeze({
   'calls.back': 'Back',
   'calls.startCall': 'Start a call',
   'calls.startFailed': "Couldn't start the call. Check your connection and try again.",
-  'calls.mediaLive': 'Live DTLS-SRTP media',
+  'calls.mediaLive': 'Encrypted',
   'calls.mediaDenied': 'Permission denied — listen-only',
   'calls.mediaNoDevice': 'No mic/camera — listen-only',
   'calls.callWithRoom': '{type} · {room}',
