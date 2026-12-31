@@ -143,6 +143,171 @@ test('room bot grants edit capabilities and persist surface visibility @chat @a1
   expect(patchedMetadata.metadata.length).toBeGreaterThan(0)
 })
 
+test('bot detail add-to-chat preselects bot and capabilities in room manager @chat @a11y @responsive', async ({ page }) => {
+  await seedSession(page)
+  const capsule = {
+    id: 'cap-1',
+    bot_id: 'bot-1',
+    name: 'Helpy',
+    handle: 'helpy',
+    status: 'active',
+    active_version: '1.0.0',
+    active_version_id: 'ver-1',
+    owner_user_id: 'user-test'
+  }
+  const meta = {
+    ...BOT_META,
+    displayName: 'Helpy',
+    handle: 'helpy',
+    capabilities: ['read_commands', 'use_operator_queue'],
+    commands: [{ name: 'ask', description: 'Ask a helper' }],
+    surfaces: [],
+    actions: []
+  }
+  let grantPayload = null
+  let granted = false
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      rooms: [
+        { id: 'room-manageable', name: 'Team chat', current_user_role: 'owner', metadata_version: 1 },
+        { id: 'room-admin', name: 'Ops chat', current_user_role: 'admin', metadata_version: 1 },
+        { id: 'room-member', name: 'Members chat', current_user_role: 'member', metadata_version: 1 }
+      ]
+    })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-manageable$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'room-manageable', name: 'Team chat', current_user_role: 'owner', metadata_version: 1 })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-manageable\/bots$/, (route) => {
+    if (route.request().method() === 'POST') {
+      grantPayload = route.request().postDataJSON()
+      granted = true
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'grant-1',
+          room_id: 'room-manageable',
+          bot_id: 'bot-1',
+          capsule_id: 'cap-1',
+          capsule_name: 'Helpy',
+          capsule_handle: 'helpy',
+          version: '1.0.0',
+          status: 'active',
+          scopes: grantPayload.scopes
+        })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        grants: granted
+          ? [{
+              id: 'grant-1',
+              room_id: 'room-manageable',
+              bot_id: 'bot-1',
+              capsule_id: 'cap-1',
+              capsule_name: 'Helpy',
+              capsule_handle: 'helpy',
+              version: '1.0.0',
+              status: 'active',
+              scopes: grantPayload?.scopes ?? []
+            }]
+          : []
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([capsule])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(capsule)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{ id: 'ver-1', version: '1.0.0', status: 'active' }])
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ bindings: [] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1\/(health|activity|tokens|operators)$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(route.request().url().endsWith('/tokens') || route.request().url().endsWith('/operators') ? [] : {})
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+
+  await openApp(page, '/app/?rail=core.bots&list=bots&detail=bot-detail&id=cap-1')
+  const detail = page.locator('bots-detail-view')
+  await expect(detail).toBeVisible()
+  await detail.locator('[data-action="add-to-chat"]').click()
+
+  const picker = page.locator('ui-modal', { hasText: 'Add Helpy to a chat' })
+  await expect(picker).toBeVisible()
+  const roomSelect = picker.locator('select')
+  const roomNames = await roomSelect.locator('option').allTextContents()
+  expect(roomNames.sort()).toEqual(['Ops chat', 'Team chat'])
+  await roomSelect.selectOption('room-manageable')
+  await picker.locator('[data-modal-confirm]').click()
+  await expect(picker).toHaveCount(0)
+
+  const grants = page.locator('bots-room-grants-modal')
+  await expect(grants).toBeVisible()
+  await expect(grants.locator('select').first()).toHaveValue('cap-1')
+  await expect(grants.locator('input[data-capability="read_commands"]')).toBeChecked()
+  await expect(grants.locator('input[data-capability="use_operator_queue"]')).toBeChecked()
+  expect(grantPayload).toBeNull()
+  await audit(page, 'add to chat preselect')
+
+  await grants.locator('[data-action="grant-room-bot"]').click()
+  await expect(grants.locator('[role="status"]')).toContainText('Bot permissions saved.')
+  expect(grantPayload).toEqual({
+    capsule_id: 'cap-1',
+    scopes: ['read_commands', 'use_operator_queue']
+  })
+})
+
 test('capsule surface modal mounts generated UI and renders runtime state shell @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({

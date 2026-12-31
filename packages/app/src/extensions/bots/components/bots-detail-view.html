@@ -660,6 +660,77 @@
 
       const actions = document.createElement('div')
       actions.className = 'bots-detail__actions'
+      if (capsule.status === 'active') {
+        const addToChatBtn = document.createElement('button')
+        addToChatBtn.type = 'button'
+        addToChatBtn.className = 'c-btn c-btn--primary c-btn--sm'
+        addToChatBtn.dataset.action = 'add-to-chat'
+        addToChatBtn.textContent = i18n.t('bots.addToChat')
+        addToChatBtn.addEventListener('click', async () => {
+          addToChatBtn.disabled = true
+          try {
+            const roomsRaw = await chat.listRooms().catch(() => [])
+            if (signal.aborted) return
+            const rooms = (Array.isArray(roomsRaw) ? roomsRaw : [])
+              .filter((room) => room && !room.left_at && room.id)
+            const manageable = rooms.filter((room) => {
+              const role = room.current_user_role ?? room.currentUserRole ?? chat.roomRole(room.id) ?? null
+              return role === 'owner' || role === 'admin'
+            })
+            const modal = document.createElement('ui-modal')
+            const botName = capsule.name ?? capsule.handle ?? ''
+            modal.setAttribute('title', i18n.t('bots.addToChatTitle', { name: botName }))
+            modal.setAttribute('variant', manageable.length > 0 ? 'form' : 'info')
+            modal.setAttribute('confirm-label', i18n.t('bots.addToChatContinue'))
+            modal.setAttribute('cancel-label', i18n.t('common.cancel'))
+            modal.setAttribute('close-label', i18n.t('common.close'))
+            const body = document.createElement('p')
+            body.textContent = i18n.t(manageable.length > 0 ? 'bots.addToChatBody' : 'bots.addToChatNoRooms')
+            modal.appendChild(body)
+            let roomSelect = null
+            if (manageable.length > 0) {
+              const label = document.createElement('label')
+              label.className = 'bots-detail__field'
+              const text = document.createElement('span')
+              text.className = 'bots-detail__field-label'
+              text.textContent = i18n.t('bots.addToChatRoomLabel')
+              roomSelect = document.createElement('select')
+              roomSelect.className = 'c-input'
+              roomSelect.setAttribute('aria-label', i18n.t('bots.addToChatRoomLabel'))
+              for (const room of manageable) {
+                const option = document.createElement('option')
+                option.value = room.id
+                option.textContent = room.name || room.id
+                roomSelect.appendChild(option)
+              }
+              label.append(text, roomSelect)
+              modal.appendChild(label)
+            } else {
+              modal.setAttribute('hide-confirm', '')
+            }
+            const cleanup = () => {
+              modal.remove()
+              addToChatBtn.disabled = false
+            }
+            modal.addEventListener('modal-confirm', () => {
+              const targetRoomId = roomSelect?.value ?? ''
+              cleanup()
+              if (!targetRoomId) return
+              router.present({
+                route: 'bots-room-grants',
+                id: targetRoomId,
+                params: { roomId: targetRoomId, capsuleId: capsule.id }
+              })
+            }, { signal })
+            modal.addEventListener('modal-cancel', cleanup, { signal })
+            signal.addEventListener('abort', cleanup, { once: true })
+            document.body.appendChild(modal)
+          } catch {
+            addToChatBtn.disabled = false
+          }
+        }, { signal })
+        actions.appendChild(addToChatBtn)
+      }
       if (capsule.active_version ?? capsule.active_version_id) {
         const previewBtn = document.createElement('button')
         previewBtn.type = 'button'
