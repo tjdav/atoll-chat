@@ -5,7 +5,7 @@
       <img class="incoming-avatar__img" ref="avatarImg" src="{{ imageSrc }}" alt="" hidden="{{ hideAvatarImage }}">
     </div>
     <strong class="incoming-caller">{{ callerName }}</strong>
-    <small class="incoming-room">{{ roomName }}</small>
+    <small class="incoming-room" hidden="{{ hideRoomName }}">{{ roomName }}</small>
     <p class="incoming-type">{{ callTypeLabel }}</p>
 
     <div class="incoming-actions">
@@ -36,6 +36,7 @@
   .incoming-avatar [hidden] { display: none !important; }
   .incoming-caller { font-size: 20px; font-weight: var(--font-weight-bold); }
   .incoming-room { color: var(--color-text-muted); font-size: 13px; }
+  .incoming-room[hidden] { display: none !important; }
   .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
   .incoming-actions { display: flex; gap: var(--space-8); width: 100%; max-width: 340px; margin-top: var(--space-4); align-items: center; justify-content: center; }
   .incoming-action { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); flex: 1; }
@@ -88,6 +89,11 @@
     },
     callTypeLabel: ({ state }) => state.typeLabel ||
       (state.variant === 'video' ? 'Incoming video call' : 'Incoming voice call'),
+    hideRoomName: ({ state }) => {
+      const room = String(state.roomName ?? '').trim()
+      const caller = String(state.callerName ?? '').trim()
+      return !room || room === caller
+    },
     imageSrc: ({ state }) => state.avatarSrc || null,
     hideAvatarImage: ({ state }) =>
       !(Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc),
