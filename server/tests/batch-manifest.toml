@@ -144,6 +144,7 @@ files = [
     "bot_m5_post_attachment",
     "bot_m5_history_filters",
     "bot_m5_public_bot_metadata",
+    "bot_m5_upgrade_e2e",
     "cleanup",
     "cli_migrate",
     "cli_models",
