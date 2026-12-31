@@ -43,13 +43,14 @@
     hideError: ({ state }) => !state.failed
   }
 
-  export async function client({ state, refs, router, bot, chat, i18n, signal }) {
+  export async function client({ state, refs, router, bot, chat, session, i18n, signal }) {
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
     const {
       assetSlotAccept,
+      buildSessionScopeOptions,
       defaultMimeTypeForSlot,
       findAssetBinding,
       normalizeAssetBindings,
@@ -259,6 +260,18 @@
             if (signal.aborted) return
             const bindings = normalizeAssetBindings(bindingsRaw)
             const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
+            const sessionsByRoom = {}
+            if (assetSlots.some((slot) => slot.scope === 'session') && typeof session?.list === 'function' && rooms.length > 0) {
+              await Promise.all(rooms.map(async (room) => {
+                try {
+                  const list = await session.list(room.id)
+                  sessionsByRoom[room.id] = Array.isArray(list) ? list : []
+                } catch {
+                  sessionsByRoom[room.id] = []
+                }
+              }))
+              if (signal.aborted) return
+            }
             const assetList = document.createElement('div')
             assetList.className = 'bots-detail__prefs'
             for (const slot of assetSlots) {
@@ -322,12 +335,34 @@
                   scopeControl.value = currentBinding?.scopeKey ?? ''
                 }
               } else if (slot.scope === 'session') {
-                scopeControl = document.createElement('input')
-                scopeControl.type = 'text'
-                scopeControl.className = 'c-input'
-                scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
-                scopeControl.setAttribute('aria-label', i18n.t('bots.assetScopeKeyPlaceholder'))
-                scopeControl.value = currentBinding?.scopeKey ?? ''
+                const sessionOptions = buildSessionScopeOptions({
+                  rooms,
+                  sessionsByRoom,
+                  currentScopeKey: currentBinding?.scopeKey ?? ''
+                })
+                if (sessionOptions.length > 0) {
+                  scopeControl = document.createElement('select')
+                  scopeControl.className = 'c-input'
+                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetSessionScope'))
+                  const placeholder = document.createElement('option')
+                  placeholder.value = ''
+                  placeholder.textContent = i18n.t('bots.assetSessionSelect')
+                  scopeControl.appendChild(placeholder)
+                  for (const entry of sessionOptions) {
+                    const option = document.createElement('option')
+                    option.value = entry.value
+                    option.textContent = entry.label
+                    scopeControl.appendChild(option)
+                  }
+                  if (currentBinding?.scopeKey) scopeControl.value = currentBinding.scopeKey
+                } else {
+                  scopeControl = document.createElement('input')
+                  scopeControl.type = 'text'
+                  scopeControl.className = 'c-input'
+                  scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
+                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetSessionScope'))
+                  scopeControl.value = currentBinding?.scopeKey ?? ''
+                }
               }
               if (scopeControl) assetCard.appendChild(scopeControl)
 

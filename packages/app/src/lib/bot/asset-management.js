@@ -79,3 +79,43 @@ export function validateAssetFileForSlot (slot = {}, file = null) {
   }
   return { valid: true, code: null }
 }
+
+/**
+ * Builds session-scope selector options for asset slot bindings from rooms and
+ * their room sessions. Existing bindings that are no longer listed remain
+ * selectable so a stored scope key is never hidden.
+ */
+export function buildSessionScopeOptions ({ rooms = [], sessionsByRoom = {}, currentScopeKey = '' } = {}) {
+  const out = []
+  const seen = new Set()
+  const add = (entry) => {
+    if (!entry?.value || seen.has(entry.value)) return
+    seen.add(entry.value)
+    out.push(entry)
+  }
+  const sessionMap = sessionsByRoom instanceof Map
+    ? sessionsByRoom
+    : new Map(Object.entries(sessionsByRoom ?? {}))
+  for (const room of Array.isArray(rooms) ? rooms : []) {
+    const roomId = room?.id
+    if (!roomId) continue
+    const roomName = String(room.name ?? roomId)
+    const sessions = sessionMap.get(roomId)
+    for (const session of Array.isArray(sessions) ? sessions : []) {
+      const value = session?.id
+      if (!value) continue
+      const sessionName = String(session.name ?? session.title ?? value)
+      add({
+        value: String(value),
+        label: `${roomName} · ${sessionName}`,
+        roomId: String(roomId),
+        sessionName
+      })
+    }
+  }
+  const existing = String(currentScopeKey ?? '').trim()
+  if (existing && !seen.has(existing)) {
+    out.unshift({ value: existing, label: existing, roomId: null, sessionName: '' })
+  }
+  return out
+}

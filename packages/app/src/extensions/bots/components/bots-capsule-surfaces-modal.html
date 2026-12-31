@@ -42,10 +42,11 @@
     hideBack: ({ state }) => state.mode !== 'surface'
   }
 
-  export async function client({ state, refs, router, bot, capsule, chat, i18n, signal }) {
+  export async function client({ state, refs, router, bot, capsule, chat, session, i18n, signal }) {
     const {
       collectRoomCapsuleSurfaces,
-      normalizeDisabledSurfaceKeys
+      normalizeDisabledSurfaceKeys,
+      runtimeSurfaceFor
     } = await import('../../../lib/bot/capsule-surfaces.js')
     const listEl = refs('listEl')
     const surfaceEl = refs('surfaceEl')
@@ -69,6 +70,7 @@
       surfaceSyncOff?.()
       surfaceSyncOff = null
       surfaceEl.replaceChildren()
+      setStatus('')
       renderList()
     }
 
@@ -102,7 +104,15 @@
           label.textContent = model.surface.label || model.surface.id
           const meta = document.createElement('span')
           meta.className = 'bots-capsules__summary'
-          meta.textContent = `${model.surface.kind} · ${model.surface.scope}`
+          const sessionId = model.runtime?.sessionId ?? null
+          const sessionLabel = sessionId
+            ? (model.sessionName || sessionId)
+            : ''
+          meta.textContent = [
+            model.surface.kind,
+            model.surface.scope,
+            sessionLabel
+          ].filter(Boolean).join(' · ')
           btn.append(label, meta)
           btn.addEventListener('click', () => openSurface(model), { signal })
           listEl.appendChild(btn)
@@ -137,8 +147,12 @@
         if (surfaceGeneration !== stateGeneration || signal.aborted) return
         if (Number.isFinite(sequence) && sequence > 0) activeSequence = sequence
         applyStateToHost(decrypted.state ?? {}, surfaceGeneration)
+        if (state.mode === 'surface') setStatus('')
       } catch {
         // Surface state is optional; the Capsule still mounts with empty state.
+        if (surfaceGeneration === stateGeneration && model.surface.scope === 'session' && !signal.aborted) {
+          setStatus(i18n.t('bots.capsuleSessionJoinRequired'))
+        }
       }
     }
 
@@ -246,19 +260,40 @@
       const grantsRaw = await bot.listRoomBots(roomId)
       const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
       const active = grants.filter((grant) => !grant?.status || grant.status === 'active')
-      const metas = await Promise.all(active.map((grant) => {
-        const botId = grant.bot_id ?? grant.botId
-        return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
-      }))
+      const [metas, runtimeSurfaces, sessions] = await Promise.all([
+        Promise.all(active.map((grant) => {
+          const botId = grant.bot_id ?? grant.botId
+          return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+        })),
+        (typeof bot.listRoomSurfaces === 'function'
+          ? Promise.resolve(bot.listRoomSurfaces(roomId)).catch(() => [])
+          : Promise.resolve([])),
+        (typeof session?.list === 'function'
+          ? Promise.resolve(session.list(roomId)).catch(() => [])
+          : Promise.resolve([]))
+      ])
       if (signal.aborted) return
       const role = chat.roomRole?.(roomId) ?? null
       const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null) ?? null
       if (signal.aborted) return
+      const sessionsById = new Map((Array.isArray(sessions) ? sessions : [])
+        .filter((entry) => entry?.id)
+        .map((entry) => [entry.id, entry.name || entry.title || entry.id]))
       models = collectRoomCapsuleSurfaces({
         grants: active,
         metas,
         role,
         disabledKeys: normalizeDisabledSurfaceKeys(metadata)
+      }).map((model) => {
+        const runtime = runtimeSurfaceFor(runtimeSurfaces, {
+          botId: model.botId,
+          surfaceId: model.surface.id
+        })
+        return {
+          ...model,
+          runtime,
+          sessionName: runtime?.sessionId ? (sessionsById.get(runtime.sessionId) ?? '') : ''
+        }
       })
       setStatus(models.length === 0 ? i18n.t('bots.capsuleSurfacesEmpty') : '')
       renderList()

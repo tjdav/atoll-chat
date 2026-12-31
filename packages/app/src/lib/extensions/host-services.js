@@ -103,6 +103,7 @@ export function resolveHostServices(instanceContext = {}) {
         publishRoomPublisherKey: (roomId, epoch) => botPlugin.publishRoomPublisherKey?.(roomId, epoch),
         decryptSurfaceState: (options) => botPlugin.decryptSurfaceState?.(options),
         ensureUserEncryptionKey: (options) => botPlugin.ensureUserEncryptionKey?.(options),
+        listRoomSurfaces: (roomId) => botPlugin.listRoomSurfaces?.(roomId),
         createOperatorConsole: (options) => botPlugin.createOperatorConsole?.(options),
         openOperatorPayload: (entry, secret) => botPlugin.openOperatorPayload?.(entry, secret),
         sealOperatorResponse: (response, pubkey) => botPlugin.sealOperatorResponse?.(response, pubkey),

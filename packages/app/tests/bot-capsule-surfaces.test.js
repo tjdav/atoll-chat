@@ -6,6 +6,7 @@ import {
   normalizeDisabledSurfaceKeys,
   normalizeSurfaceDeclarations,
   roleAllowsSurface,
+  runtimeSurfaceFor,
   setSurfaceDisabled,
   surfaceDisabledKey,
   surfacePresentation
@@ -127,4 +128,22 @@ test('room metadata surface disables toggle per bot surface and filter the catal
     disabledKeys: normalizeDisabledSurfaceKeys(disabled)
   })
   assert.deepEqual(catalog.map((entry) => entry.key), ['bot_1:main'])
+})
+
+test('runtime surface lookup matches bot/surface ids and keeps the latest sequence', () => {
+  const rows = [
+    { surface_id: 'main', bot_id: 'bot_1', scope_kind: 'room', session_id: 'sess_1', sequence: 2 },
+    { surface_id: 'main', bot_id: 'bot_1', scope_kind: 'session', session_id: 'sess_2', sequence: 5 },
+    { surface_id: 'main', bot_id: 'bot_2', scope_kind: 'room', session_id: null, sequence: 9 }
+  ]
+  assert.deepEqual(runtimeSurfaceFor(rows, { botId: 'bot_1', surfaceId: 'main' }), {
+    botId: 'bot_1',
+    surfaceId: 'main',
+    scopeKind: 'session',
+    sessionId: 'sess_2',
+    sequence: 5,
+    expiresAt: null
+  })
+  assert.equal(runtimeSurfaceFor({ surfaces: rows }, { botId: 'bot_3', surfaceId: 'main' }), null)
+  assert.equal(runtimeSurfaceFor(rows, { botId: '', surfaceId: 'main' }), null)
 })

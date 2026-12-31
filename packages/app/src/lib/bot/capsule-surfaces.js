@@ -125,3 +125,33 @@ export function collectRoomCapsuleSurfaces ({
   }
   return out
 }
+
+/**
+ * Returns the latest server-side runtime metadata row for a declared Capsule
+ * surface (scope kind, session id, sequence), if the bot has published state.
+ */
+export function runtimeSurfaceFor (runtimeSurfaces = [], { botId = '', surfaceId = '' } = {}) {
+  if (!botId || !surfaceId) return null
+  const rows = Array.isArray(runtimeSurfaces)
+    ? runtimeSurfaces
+    : (runtimeSurfaces?.surfaces ?? [])
+  let latest = null
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const rowBot = row.bot_id ?? row.botId
+    const rowSurface = row.surface_id ?? row.surfaceId
+    if (rowBot !== botId || rowSurface !== surfaceId) continue
+    if (!latest || Number(row.sequence ?? 0) > Number(latest.sequence ?? 0)) latest = row
+  }
+  if (!latest) return null
+  const scopeKind = latest.scope_kind ?? latest.scopeKind ?? ''
+  const sessionId = latest.session_id ?? latest.sessionId ?? null
+  return {
+    botId: latest.bot_id ?? latest.botId,
+    surfaceId: latest.surface_id ?? latest.surfaceId,
+    scopeKind: scopeKind || null,
+    sessionId: sessionId || null,
+    sequence: Number(latest.sequence ?? 0) || 0,
+    expiresAt: latest.expires_at ?? latest.expiresAt ?? null
+  }
+}
