@@ -22,7 +22,7 @@ export default definePlugin({
 
       return (instanceContext) => {
         const nativePlugin = () => native.getNativeWhisper()
-        const capabilitiesSnapshot = async () => await instanceContext?.capabilities?.get?.().catch?.(() => null)
+        const capabilitiesSnapshot = async () => await instanceContext.capabilities.get().catch(() => null)
         const manifestUrl = async () => {
           const capabilities = await capabilitiesSnapshot()
           return models.manifestUrlFor(capabilities)

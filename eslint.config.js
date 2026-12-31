@@ -2,8 +2,77 @@ import stylisticJs from '@stylistic/eslint-plugin'
 import jsdoc from 'eslint-plugin-jsdoc'
 import html from 'eslint-plugin-html'
 
+const COMPONENT_SERVICE_ROOTS = new Set([
+  'chat', 'auth', 'crypto', 'preferences', 'storeActions', 'secureStorage', 'i18n',
+  'router', 'platform', 'socket', 'push', 'bot', 'call', 'p2p', 'outbox',
+  'notificationRouter', 'lifecycle', 'capabilities', 'settings', 'blocked',
+  'biometrics', 'speech', 'floating', 'icons', 'pickers', 'sync', 'turn',
+  'command', 'kt', 'security', 'capsule', 'extensions'
+])
+
 const localCustomRules = {
   rules: {
+    'no-optional-guaranteed-context': {
+      meta: {
+        type: 'problem',
+        docs: { description: 'Disallow optional chaining on guaranteed plugin/framework services.' },
+        schema: [],
+        messages: {
+          noOptional:
+            'Do not optional-chain guaranteed context/service "{{root}}". Missing services are wiring errors; guard nullable results or optional data instead, or add an inline disable with a reason if absence is documented.'
+        }
+      },
+      create (context) {
+        const filename = context.filename.replaceAll('\\', '/')
+        const isPlugin = /packages\/app\/src\/plugins\//.test(filename)
+        const isHostServices = /packages\/app\/src\/lib\/extensions\/host-services\.js$/.test(filename)
+        const isComponent = /packages\/app\/src\/(extensions|components)\//.test(filename)
+        if (!isPlugin && !isHostServices && !isComponent) return {}
+        const roots = new Set(['instanceContext', 'pluginContext', '_pluginContext'])
+        if (isPlugin || isHostServices || isComponent) roots.add('ctx')
+        if (isComponent) {
+          for (const name of COMPONENT_SERVICE_ROOTS) roots.add(name)
+        }
+
+        const unwrap = (node) => {
+          let current = node
+          while (current && (current.type === 'ChainExpression' || current.type === 'TSNonNullExpression')) {
+            current = current.expression ?? current.argument
+          }
+          return current
+        }
+        const chainRoot = (node) => {
+          let current = unwrap(node)
+          while (current) {
+            if (current.type === 'Identifier') return current.name
+            if (current.type === 'MemberExpression') {
+              if (current.optional) return null
+              current = unwrap(current.object)
+              continue
+            }
+            if (current.type === 'CallExpression') return null
+            return null
+          }
+          return null
+        }
+        const reportIfGuaranteed = (node, chainStart) => {
+          const root = chainRoot(chainStart)
+          if (root && roots.has(root)) {
+            context.report({ node, messageId: 'noOptional', data: { root } })
+          }
+        }
+        return {
+          MemberExpression (node) {
+            if (!node.optional) return
+            reportIfGuaranteed(node, node.object)
+          },
+          CallExpression (node) {
+            if (!node.optional) return
+            reportIfGuaranteed(node, node.callee)
+          }
+        }
+      }
+    },
     'no-restricted-comment-patterns': {
       create (context) {
         return {
@@ -72,6 +141,7 @@ export default [
     },
     rules: {
       'localCustomRules/no-restricted-comment-patterns': 'error',
+      'localCustomRules/no-optional-guaranteed-context': 'error',
 
       'no-unused-vars': ['error', {
         argsIgnorePattern: '^_',

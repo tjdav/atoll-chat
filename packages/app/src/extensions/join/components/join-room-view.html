@@ -200,20 +200,20 @@
       if (!code) return
       try {
         const { getClientId } = await import('../../../lib/auth/client-id.js')
-        const ensureKeyPackages = crypto?.mlsSync?.ensureKeyPackages
+        const ensureKeyPackages = crypto.mlsSync.ensureKeyPackages
           ? (opts) => crypto.mlsSync.ensureKeyPackages(opts)
           : null
         const joined = await joinRoomByInvite(code, {
           chat,
           clientId: getClientId(),
-          userId: auth?.session?.()?.user_id ?? null,
+          userId: auth.session()?.user_id ?? null,
           ensureKeyPackages
         })
         if (joined.joinedAt) {
-          await chat.recordRoomJoinedAt?.(joined.roomId, joined.joinedAt)
+          await chat.recordRoomJoinedAt(joined.roomId, joined.joinedAt)
         }
-        void Promise.resolve(chat.shareProfile?.(joined.roomId)).catch(() => {})
-        chat.expectReadyConfirmation?.(joined.roomId)
+        void Promise.resolve(chat.shareProfile(joined.roomId)).catch(() => {})
+        chat.expectReadyConfirmation(joined.roomId)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
       } catch (err) {
         const code = String(err?.code ?? '')

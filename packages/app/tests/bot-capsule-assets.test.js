@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -71,12 +72,12 @@ test('bot plugin decrypts capsule assets with the room publisher key', async () 
     ciphertext: encrypted.ciphertext,
     key_wraps: [{ recipient_kind: 'room-epoch', recipient_id: 'room_1', epoch: 4, wrapped_key: wrap }]
   }
-  const factory = await botPlugin.client.context({})
-  const plugin = factory({
+  const factory = await botPlugin.client.context(testContext({}))
+  const plugin = factory(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
     chat: { roomPublisherKey: async (roomId, epoch) => roomId === 'room_1' && epoch === 4 ? pair : null }
-  })
+  }))
   const opened = await plugin.decryptCapsuleAsset({ asset, roomId: 'room_1' })
   assert.deepEqual(opened.bytes, plaintext)
   assert.equal(opened.mimeType, 'text/plain')
@@ -116,13 +117,13 @@ test('bot plugin uploads slot assets with room publisher key wraps', async () =>
     }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       crypto: { mls: () => ({ getEpoch: async () => 2 }) },
       chat: { roomPublisherKey: async (roomId, epoch) => roomId === 'room_1' && epoch === 2 ? pair : null }
-    })
+    }))
     const uploaded = await plugin.uploadCapsuleAssetForSlot({
       capsuleId: 'cap_1',
       scopeKind: 'room',
@@ -179,8 +180,8 @@ test('bot plugin rewraps room-scoped asset keys to the current epoch after decry
     return { ok: true, status: 200, json: async () => ({ ok: true }) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       crypto: { mls: () => ({ getEpoch: async () => 5 }) },
@@ -192,7 +193,7 @@ test('bot plugin rewraps room-scoped asset keys to the current epoch after decry
           return null
         }
       }
-    })
+    }))
     const opened = await plugin.decryptCapsuleAsset({ asset, capsuleId: 'cap_1', roomId: 'room_1' })
     assert.deepEqual(opened.bytes, plaintext)
     assert.equal(calls.length, 1)

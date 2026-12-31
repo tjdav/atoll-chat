@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -62,7 +63,7 @@ test('deep links normalize universal, scheme, push and path shapes', () => {
 
 test('the deep-link plugin queues before auth and replays after login', async () => {
   await withGlobals(async ({ instanceContext, navigations, setSession }) => {
-    const api = (await deepLinkPlugin.client.context({}))(instanceContext)
+    const api = (await deepLinkPlugin.client.context(testContext({})))(testContext(instanceContext))
     assert.equal(await api.receive('https://chat.atoll.example/app?rail=chat&detail=chat&id=r_1'), false)
     assert.equal(navigations.length, 0)
     assert.equal(api.pending().length, 1)
@@ -77,7 +78,7 @@ test('the deep-link plugin queues before auth and replays after login', async ()
 
 test('the deep-link plugin de-duplicates and routes immediately when signed in', async () => {
   await withGlobals(async ({ instanceContext, navigations }) => {
-    const api = (await deepLinkPlugin.client.context({}))(instanceContext)
+    const api = (await deepLinkPlugin.client.context(testContext({})))(testContext(instanceContext))
     assert.equal(await api.receive('atoll://app/chat/r_1?messageId=m_x'), true)
     assert.equal(await api.receive('atoll://app/chat/r_1?messageId=m_x'), false)
     assert.equal(navigations.length, 1)
@@ -87,7 +88,7 @@ test('the deep-link plugin de-duplicates and routes immediately when signed in',
 
 test('the deep-link plugin ignores invalid URLs and routes push payloads', async () => {
   await withGlobals(async ({ instanceContext, navigations }) => {
-    const api = (await deepLinkPlugin.client.context({}))(instanceContext)
+    const api = (await deepLinkPlugin.client.context(testContext({})))(testContext(instanceContext))
     assert.equal(await api.receive('garbage'), false)
     assert.equal(await api.receivePush('?rail=chat&detail=chat&id=r_9'), true)
     assert.equal(navigations.length, 1)
@@ -103,7 +104,7 @@ test('the deep-link plugin consumes native URL events once mounted', async () =>
   globalThis.removeEventListener = bus.removeEventListener.bind(bus)
   try {
     await withGlobals(async ({ instanceContext, navigations }) => {
-      (await deepLinkPlugin.client.context({}))(instanceContext)
+      (await deepLinkPlugin.client.context(testContext({})))(testContext(instanceContext))
       bus.dispatchEvent(new CustomEvent('atoll:deep-link', { detail: { url: 'atoll://app/chat/r_5' } }))
       assert.equal(navigations.length, 1)
       assert.equal(navigations[0].route.rail, 'core.chat')

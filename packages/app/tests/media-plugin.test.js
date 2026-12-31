@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -5,12 +6,12 @@ import { test } from 'node:test'
 import mediaPlugin from '../src/plugins/media-plugin.js'
 
 test('media plugin exposes the client facade and a server stub', async () => {
-  const server = mediaPlugin.server.context({})({})
+  const server = mediaPlugin.server.context(testContext({}))(testContext({}))
   assert.equal(typeof server.processAttachment, 'function')
   assert.deepEqual(await server.extractMetadataThumbnails(), [])
   assert.deepEqual(server.capabilities(), { webCodecs: false })
 
-  const client = (await mediaPlugin.client.context({}))({})
+  const client = (await mediaPlugin.client.context(testContext({})))(testContext({}))
   for (const method of [
     'processAttachment',
     'extractMetadataThumbnails',

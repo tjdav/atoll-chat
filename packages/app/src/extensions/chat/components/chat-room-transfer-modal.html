@@ -49,9 +49,9 @@
     const setStatus = (message) => { state.statusMsg = message }
 
     try {
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
-      const selfId = auth.session?.()?.user_id ?? null
+      const selfId = auth.session()?.user_id ?? null
       const { members, truncated } = await fetchRoomMembers(roomId, { token })
       for (const member of members) {
         if (!member.userId || member.isBot || member.userId === selfId) continue

@@ -178,7 +178,7 @@
     const loadDevices = async () => {
       state.statusMsg = i18n.t('settingsdevicesmodal.text.loadingDevices')
       state.loading = true
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       let devices = []
       if (token) {
         try {
@@ -304,7 +304,7 @@
     }
 
     const uploadBundle = async () => {
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       if (!token || !pendingBundle) {
         setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
         return false
@@ -349,7 +349,7 @@
           return
         }
 
-        const token = auth.getToken?.()
+        const token = auth.getToken()
         if (!token) {
           setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
           return
@@ -446,7 +446,7 @@
     listEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-revoke-id]')
       const id = btn?.dataset.revokeId
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       if (!id || !token) return
       await fetch(`/api/v1/users/me/devices/${encodeURIComponent(id)}`, {
         method: 'DELETE',

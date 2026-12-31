@@ -243,12 +243,12 @@
 
     const refreshProfileAvatar = async (profile, userId) => {
       if (!profile || !userId) return
-      const src = await Promise.resolve(chat.userAvatar?.(userId)).catch?.(() => '') ?? ''
+      const src = await Promise.resolve(chat.userAvatar(userId)).catch(() => '') ?? ''
       if (!profile.isConnected) return
       if (src) profile.setAttribute('avatar-src', src)
       else profile.removeAttribute('avatar-src')
     }
-    chat.onUserAvatarChange?.((userId) => {
+    chat.onUserAvatarChange((userId) => {
       for (const profile of listEl.querySelectorAll('ui-profile[data-user-id]')) {
         if (!userId || profile.dataset.userId === userId) {
           void refreshProfileAvatar(profile, profile.dataset.userId)
@@ -389,7 +389,7 @@
 
     const runMemberAction = async (action, item, row) => {
       closeTransient(row)
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       const options = { token }
       const { kickMember, promoteMember, demoteMember } = await import('../../../lib/chat/room-members.js')
       const result = action === 'confirm-kick'
@@ -436,11 +436,11 @@
 
     const loadMembers = async () => {
       const loadVersion = statusVersion
-      await blocked?.ready?.()
+      await blocked.ready()
       const { fetchRoomMembers, displayNameFor, ownRole } = await import('../../../lib/chat/room-members.js')
       const { visibleMembers } = await import('../../../lib/chat/member-filter.js')
-      const token = auth.getToken?.()
-      const selfId = auth.session?.()?.user_id ?? null
+      const token = auth.getToken()
+      const selfId = auth.session()?.user_id ?? null
       let members = []
       let truncated = false
       let failed = false
@@ -453,14 +453,14 @@
         failed = true
       }
 
-      const nicknames = await chat.listNicknames?.(roomId).catch?.(() => []) ?? []
+      const nicknames = await chat.listNicknames(roomId).catch(() => []) ?? []
       const aliases = new Map(nicknames.map((row) => [row.user_id, row.nickname]))
       // Peer names are learned from their encrypted messages, never the server.
-      const peerNames = await chat.listPeerNames?.().catch?.(() => ({})) ?? {}
-      members = visibleMembers(members, (userId) => blocked?.isBlocked?.(userId) ?? false)
+      const peerNames = await chat.listPeerNames().catch(() => ({})) ?? {}
+      members = visibleMembers(members, (userId) => blocked.isBlocked(userId) ?? false)
 
-      moderationMode = await chat.effectiveModerationMode?.(roomId) ?? moderationMode
-      myRole = ownRole(members, selfId, chat.roomRole?.(roomId) ?? null)
+      moderationMode = await chat.effectiveModerationMode(roomId) ?? moderationMode
+      myRole = ownRole(members, selfId, chat.roomRole(roomId) ?? null)
 
       let fallbackSelf = false
       if (members.length === 0) {
@@ -516,7 +516,7 @@
       const username = String(event.detail?.username ?? '').trim()
       if (!username) return
 
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       setStatus(i18n.t('chatroommembersmodal.text.adding', { username }))
       try {
         const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
@@ -542,8 +542,8 @@
           throw error
         }
 
-        await Promise.resolve(chat.rememberPeerName?.(targetUserId, username)).catch(() => false)
-        await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
+        await Promise.resolve(chat.rememberPeerName(targetUserId, username)).catch(() => false)
+        await crypto.mlsSync.addMember({ roomId, targetUserId })
         surface.dispatchEvent(new CustomEvent('member-added'))
         await load()
         setStatus(i18n.t('chatroommembersmodal.text.added', { username }))
@@ -558,7 +558,7 @@
       }
     }, { signal })
 
-    chat.onMembershipChange?.((event) => {
+    chat.onMembershipChange((event) => {
       if (event?.roomId !== roomId || event.type === 'self-removed') return
       if (event.type === 'removed' && event.userId && locallyRemoved.delete(event.userId)) return
       void load()

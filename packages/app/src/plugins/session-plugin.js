@@ -53,16 +53,16 @@ export default definePlugin({
 
       /** Decrypts the room's RMK from room_secrets, or null. */
       const roomRmk = async (instanceContext, roomId) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id
+        const userId = instanceContext.auth.session()?.user_id
         if (!userId) return null
         try {
           const { decryptJson } = await import('../lib/crypto/rmk.js')
-          const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+          const sqlite = await instanceContext.storage.openSqlite(userId)
           const secret = await sqlite?.repos?.roomSecrets?.get?.(roomId)
           if (!secret?.rmk_encrypted) return null
-          const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+          const rawExportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
           const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
-          const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
+          const key = instanceContext.auth.roomSecretsKey(exportBytes)
           const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
           const encoded = await decryptJson(key, sealed)
           return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
@@ -138,7 +138,7 @@ export default definePlugin({
 
         let turn = null
         try {
-          turn = await instanceContext?.turn?.credentials?.()
+          turn = await instanceContext.turn.credentials()
         } catch {}
         const iceServers = turn ? [{
           urls: turn.urls,
@@ -159,7 +159,7 @@ export default definePlugin({
         })
 
         // Receive side: verify + decrypt session.signal, then feed the peer.
-        if (instanceContext?.socket?.on && !signalUnsub) {
+        if (!signalUnsub) {
           const signaling = await createSignaler(instanceContext, roomId, sessionId).catch(() => null)
           if (signaling) {
             signalUnsub = instanceContext.socket.on(SOCKET_EVENTS.sessionSignal, async (event) => {
@@ -192,7 +192,7 @@ export default definePlugin({
             if (!joinedState || joinedState.sessionId !== sessionId || joinedState.state !== 'connected') return
             // Backgrounded tabs spend no battery or data on heartbeats; the
             // server may drop the participant and the next tick detects it.
-            if (instanceContext?.lifecycle?.isForeground?.() === false) return
+            if (instanceContext.lifecycle.isForeground() === false) return
             let status = null
             try {
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
@@ -235,14 +235,14 @@ export default definePlugin({
        * a peer's identity public key.
        */
       const createSignaler = async (instanceContext, roomId, sessionId, ed25519PrivateKey) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? null
+        const userId = instanceContext.auth.session()?.user_id ?? null
         if (!userId) return null
 
         const { createSessionSignaler } = await import('../lib/crypto/session-signaling.js')
-        const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        const rawExportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
         const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
         const identityPrivateKey = ed25519PrivateKey ??
-          await instanceContext?.auth?.deriveIdentityKey?.(exportBytes)
+          await instanceContext.auth.deriveIdentityKey(exportBytes)
         const clientId = await getClientId(getToken())
 
         const signaler = createSessionSignaler({
@@ -693,10 +693,8 @@ export default definePlugin({
           }
         }
 
-        if (instanceContext?.socket?.on) {
-          for (const name of [SOCKET_EVENTS.sessionCreated, SOCKET_EVENTS.sessionUpdated, SOCKET_EVENTS.sessionDeleted]) {
-            instanceContext.socket.on(name, (event) => { void handleSessionEvent(name, event) })
-          }
+        for (const name of [SOCKET_EVENTS.sessionCreated, SOCKET_EVENTS.sessionUpdated, SOCKET_EVENTS.sessionDeleted]) {
+          instanceContext.socket.on(name, (event) => { void handleSessionEvent(name, event) })
         }
 
         return api

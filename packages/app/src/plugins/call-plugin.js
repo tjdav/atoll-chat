@@ -121,34 +121,34 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
-        const getMyUserId = () => instanceContext?.auth?.session?.()?.user_id ?? 'local'
+        const getMyUserId = () => instanceContext.auth.session()?.user_id ?? 'local'
         let ringtone = null
         let ringtoneGeneration = 0
         let preview = null
         let previewGeneration = 0
 
         // User preferences (settings UI) drive the initial draft and ringtone.
-        const defaultMode = instanceContext?.preferences?.get?.('app:defaultCallMode')
+        const defaultMode = instanceContext.preferences.get('app:defaultCallMode')
         if (defaultMode === 'video' || defaultMode === 'voice') {
           preCallDraftState = { ...preCallDraftState, mode: defaultMode }
         }
 
-        const defaultRoomName = () => instanceContext?.i18n?.t?.('calls.room') || 'Room'
+        const defaultRoomName = () => instanceContext.i18n.t('calls.room') || 'Room'
 
         /** Resolves a room's decrypted name, preferring the cached display name. */
         const resolveRoomName = async (roomId, fallback = null, { refresh = true } = {}) => {
           let roomName = fallback && fallback !== roomId ? fallback : defaultRoomName()
           try {
-            const cached = await instanceContext?.chat?.cachedRoomName?.(roomId)
+            const cached = await instanceContext.chat.cachedRoomName(roomId)
             if (cached) return cached
           } catch {}
           if (!refresh) return roomName
           try {
-            let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
-            if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
+            let metadata = await instanceContext.chat.roomMetadata(roomId)
+            if (!metadata?.name) metadata = await instanceContext.chat.refreshRoomMetadata(roomId)
             if (metadata) {
               const resolved = await Promise.resolve(
-                instanceContext?.chat?.roomTitle?.(roomId, metadata)
+                instanceContext.chat.roomTitle(roomId, metadata)
               ).catch(() => null)
               if (resolved) roomName = resolved
               else if (metadata.name) roomName = metadata.name
@@ -169,9 +169,9 @@ export default definePlugin({
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
           if (initiatorId && initiatorId !== getMyUserId()) {
             try {
-              const nicknames = await instanceContext?.chat?.listNicknames?.(roomId) ?? []
+              const nicknames = await instanceContext.chat.listNicknames(roomId) ?? []
               const nickname = nicknames.find?.((row) => row?.user_id === initiatorId)?.nickname
-              const peerNames = await instanceContext?.chat?.listPeerNames?.() ?? {}
+              const peerNames = await instanceContext.chat.listPeerNames() ?? {}
               const resolvedCaller = String(nickname ?? '').trim() || String(peerNames?.[initiatorId] ?? '').trim()
               if (resolvedCaller) callerName = resolvedCaller
             } catch {}
@@ -200,7 +200,7 @@ export default definePlugin({
 
         const currentPlatform = () => detectCallPlatform()
         const selectedRingtoneSound = () => normalizeRingtoneSound(
-          instanceContext?.preferences?.get?.('app:ringtoneSound'),
+          instanceContext.preferences.get('app:ringtoneSound'),
           currentPlatform()
         )
 
@@ -225,7 +225,7 @@ export default definePlugin({
           stopPreview()
           const generation = ++ringtoneGeneration
           const sound = selectedRingtoneSound()
-          const ringtoneEnabled = instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false
+          const ringtoneEnabled = instanceContext.preferences.get('app:ringtoneEnabled') !== false
           void (async () => {
             const native = await startNativeIncomingRingtone({ sound, preview: false })
             if (generation !== ringtoneGeneration) {
@@ -290,11 +290,11 @@ export default definePlugin({
             const token = getSessionToken()
             if (!token || !roomId || typeof globalThis.fetch !== 'function') return []
             // The route id can be a call id: only known rooms have history.
-            const userId = instanceContext?.auth?.session?.()?.user_id
+            const userId = instanceContext.auth.session()?.user_id
             const sqlite = userId
-              ? await instanceContext?.storage?.openSqlite?.(userId).catch?.(() => null)
+              ? await instanceContext.storage.openSqlite(userId).catch(() => null)
               : null
-            const room = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+            const room = await sqlite?.repos?.rooms?.get?.(roomId).catch(() => null)
             if (!room) return []
             const roomName = await resolveRoomName(roomId, room?.name ?? null)
             let entries = []
@@ -360,8 +360,8 @@ export default definePlugin({
               receivedAt: Date.now()
             }
             startRingtone()
-            if (instanceContext?.router?.getRoute?.().overlay !== 'call-incoming') {
-              instanceContext?.router?.present?.({ route: 'call-incoming', id: incomingCall.roomId })
+            if (instanceContext.router.getRoute().overlay !== 'call-incoming') {
+              instanceContext.router.present({ route: 'call-incoming', id: incomingCall.roomId })
             }
             notify()
             return incomingCall
@@ -409,9 +409,9 @@ export default definePlugin({
             stopPreview()
             let turn = null
             try {
-              const capabilities = await instanceContext?.capabilities?.get?.()
+              const capabilities = await instanceContext.capabilities.get()
               if (capabilities?.call_backend !== 'livekit') {
-                turn = await instanceContext.turn?.credentials?.()
+                turn = await instanceContext.turn.credentials()
               }
             } catch {}
             const iceServers = turn ? [{
@@ -434,7 +434,7 @@ export default definePlugin({
                   const keyBody = await keysRes.json().catch(() => ({}))
                   const entries = Array.isArray(keyBody.keys) ? keyBody.keys : []
                   const expiresAt = new Date(Date.now() + 45_000).toISOString()
-                  const callerName = opts.callerName || instanceContext?.auth?.session?.()?.displayName || placeholderName(getMyUserId())
+                  const callerName = opts.callerName || instanceContext.auth.session()?.displayName || placeholderName(getMyUserId())
                   const roomName = opts.roomName || await resolveRoomName(roomId)
                   await Promise.all(entries.map(async (entry) => {
                     if (!entry?.subscription_id || !entry?.public_key) return
@@ -624,7 +624,7 @@ export default definePlugin({
                 onRemoteStream: () => notify(),
                 onPeerState: (_peerKey, peerState) => {
                   // A failed connection may mean stale TURN credentials.
-                  if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
+                  if (peerState === 'failed') void instanceContext.turn.credentials(true).catch(() => null)
                   notify()
                 }
               })
@@ -680,7 +680,7 @@ export default definePlugin({
               }
             }
 
-            if (!livekitJoin && typeof instanceContext.socket?.on === 'function') {
+            if (!livekitJoin) {
               const unsub = instanceContext.socket.on(SOCKET_EVENTS.callSignal, async (event) => {
                 if (!active || !peerManager || !exchange) return
                 if (event?.call_id && event.call_id !== active.callId && event.call_id !== active.call_id) return
@@ -923,7 +923,7 @@ export default definePlugin({
                 if (endRes?.status === 403 && token) {
                   // Notify while still in call occupancy; the signal endpoint
                   // rejects senders that have already left.
-                  await leaveNotifier?.().catch?.(() => null)
+                  await leaveNotifier?.().catch(() => null)
                   await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/leave`, {
                     method: 'POST',
                     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -945,8 +945,7 @@ export default definePlugin({
 
         // Incoming calls arrive as room events; without this they never reach
         // the incoming-call modal.
-        if (typeof instanceContext.socket?.on === 'function') {
-          instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
+        instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
             if (!event?.call_id || !event?.room_id) return
             if (active) return
             if (event.initiator_id && event.initiator_id === getMyUserId()) return
@@ -1004,30 +1003,29 @@ export default definePlugin({
             }
             notify()
           })
-        }
 
         void configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
         const syncNativeAlertPrefs = () => {
           void setNativeCallPreferences({
-            ringtone: instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false,
-            sound: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
-            vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false,
-            previews: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
-            language: instanceContext?.i18n?.getLocale?.() ?? 'en',
+            ringtone: instanceContext.preferences.get('app:ringtoneEnabled') !== false,
+            sound: instanceContext.preferences.get('app:notificationSound') !== false,
+            vibration: instanceContext.preferences.get('app:notificationVibration') !== false,
+            previews: instanceContext.preferences.get('app:notificationPreviews') !== false,
+            language: instanceContext.i18n.getLocale() ?? 'en',
             ringtoneSound: selectedRingtoneSound()
           })
         }
         syncNativeAlertPrefs()
-        instanceContext?.preferences?.subscribe?.('app:ringtoneEnabled', syncNativeAlertPrefs)
-        instanceContext?.preferences?.subscribe?.('app:ringtoneSound', () => {
+        instanceContext.preferences.subscribe('app:ringtoneEnabled', syncNativeAlertPrefs)
+        instanceContext.preferences.subscribe('app:ringtoneSound', () => {
           stopPreview()
           syncNativeAlertPrefs()
         })
-        instanceContext?.preferences?.subscribe?.('app:notificationSound', syncNativeAlertPrefs)
-        instanceContext?.preferences?.subscribe?.('app:notificationVibration', syncNativeAlertPrefs)
-        instanceContext?.preferences?.subscribe?.('app:notificationPreviews', syncNativeAlertPrefs)
-        instanceContext?.i18n?.subscribe?.(() => syncNativeAlertPrefs())
-        instanceContext?.lifecycle?.onPause?.(() => { stopPreview() })
+        instanceContext.preferences.subscribe('app:notificationSound', syncNativeAlertPrefs)
+        instanceContext.preferences.subscribe('app:notificationVibration', syncNativeAlertPrefs)
+        instanceContext.preferences.subscribe('app:notificationPreviews', syncNativeAlertPrefs)
+        instanceContext.i18n.subscribe(() => syncNativeAlertPrefs())
+        instanceContext.lifecycle.onPause(() => { stopPreview() })
 
         const acceptNativeCall = async (action = {}) => {
           const nativeCallId = String(action.callId ?? action.call_id ?? '')
@@ -1044,7 +1042,7 @@ export default definePlugin({
           }
           const started = await api.acceptIncoming()
           if (started) {
-            instanceContext?.router?.navigate?.({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+            instanceContext.router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
           }
           return started
         }

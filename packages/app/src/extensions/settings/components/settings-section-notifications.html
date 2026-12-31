@@ -88,15 +88,13 @@
     const refreshPush = async () => {
       state.pushHidden = true
       state.pushActionHidden = true
-      if (!push?.supported?.()) {
+      if (!push.supported()) {
         state.pushHidden = false
         state.pushKind = 'unsupported'
         state.pushLabel = i18n.t('settings.pushUnsupported')
         return
       }
-      const info = typeof push.status === 'function'
-        ? await push.status().catch(() => null)
-        : null
+      const info = await push.status().catch(() => null)
       state.pushHidden = false
       if (!info) {
         state.pushKind = 'error'
@@ -143,7 +141,7 @@
 
     /** Muted rooms are managed right here instead of hunting for each room. */
     const renderMutedRooms = async () => {
-      const muted = new Set(chat?.mutedRooms?.() ?? [])
+      const muted = new Set(chat.mutedRooms() ?? [])
       const rooms = muted.size > 0 ? await chat.listRooms().catch(() => []) : []
       const rows = rooms.filter((room) => muted.has(room.id))
       state.hasMutedRooms = rows.length > 0
@@ -163,8 +161,8 @@
       pushBusy = true
       pushBtn.disabled = true
       try {
-        if (state.pushActionKind === 'disable') await push.unsubscribe?.()
-        else await push.subscribe?.()
+        if (state.pushActionKind === 'disable') await push.unsubscribe()
+        else await push.subscribe()
       } catch {}
       finally {
         pushBusy = false
@@ -172,14 +170,14 @@
         await refreshPush()
       }
     }, { signal })
-    push.onStatusChange?.(() => {
+    push.onStatusChange(() => {
       if (!pushBusy) void refreshPush()
     }, signal)
 
     mutedListEl.addEventListener('click', async (event) => {
       const btn = event.target.closest('[data-unmute-room]')
       if (!btn) return
-      chat.setRoomMuted?.(btn.dataset.unmuteRoom, false)
+      chat.setRoomMuted(btn.dataset.unmuteRoom, false)
       await renderMutedRooms()
     }, { signal })
 

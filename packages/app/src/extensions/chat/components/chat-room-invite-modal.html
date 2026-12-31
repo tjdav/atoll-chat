@@ -52,7 +52,7 @@
       else router.present({ route: 'room-settings', id: roomId })
     }, { signal })
     const listEl = refs('listEl')
-    const token = auth.getToken?.()
+    const token = auth.getToken()
     const invitesLib = await import('../../../lib/chat/invites.js')
     const { shareContent } = await import('../../../lib/share/share.js')
     const linkFor = (code) => invitesLib.inviteLink(location.origin, code)

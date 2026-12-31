@@ -76,8 +76,8 @@ export default definePlugin({
         async sync(options = {}) {
           setStatus('syncing')
           try {
-            const userId = options.userId ?? instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
-            const sqlite = instanceContext?.auth?.session?.()?.user_id && instanceContext?.storage?.openSqlite
+            const userId = options.userId ?? instanceContext.auth.session()?.user_id ?? '__anon__'
+            const sqlite = instanceContext.auth.session()?.user_id && instanceContext.storage.openSqlite
               ? await instanceContext.storage.openSqlite(userId).catch(() => null)
               : null
 
@@ -89,7 +89,7 @@ export default definePlugin({
             }
 
             const token = options.token ??
-              (await instanceContext?.secureStorage?.get?.('session_token')) ??
+              (await instanceContext.secureStorage.get('session_token')) ??
               getSessionToken()
 
             // No session yet: keep local data instead of sending an
@@ -191,7 +191,7 @@ export default definePlugin({
               })
             }
 
-            if (appliedPreferences) await instanceContext?.preferences?.reload?.()
+            if (appliedPreferences) await instanceContext.preferences.reload()
 
             if (Array.isArray(delta.bot_updates) && delta.bot_updates.length > 0) {
               await notifyBotUpdates(delta.bot_updates)

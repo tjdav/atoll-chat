@@ -34,17 +34,17 @@ export default definePlugin({
           args: [],
           handler: async (_args, invocation, ctx) => {
             const capabilities = await Promise.resolve()
-              .then(() => ctx?.capabilities?.get?.())
+              .then(() => ctx.capabilities.get())
               .catch(() => null)
             // Room-scoped fields (§ V2-14): "—" when no room is selected.
             const roomId = invocation?.roomId ?? null
             const epoch = roomId
-              ? await Promise.resolve(ctx?.crypto?.mls?.getEpoch?.(roomId)).catch(() => null)
+              ? await ctx.crypto.mls().getEpoch(roomId).catch(() => null)
               : null
             let pendingAdds = null
             let pendingRemoves = null
             if (roomId) {
-              const token = ctx?.auth?.getToken?.() ?? null
+              const token = ctx.auth.getToken() ?? null
               if (token && typeof globalThis.fetch === 'function') {
                 const count = (path, key) => globalThis.fetch(path, {
                   headers: { authorization: `Bearer ${token}` }
@@ -66,9 +66,9 @@ export default definePlugin({
               cardData: {
                 kind: 'status',
                 rows: [
-                  { label: 'Connection', value: ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected' },
-                  { label: 'Updates', value: String(ctx?.sync?.status?.() ?? 'idle') },
-                  { label: 'Waiting to send', value: `${ctx?.outbox?.pending?.() ?? 0} pending` },
+                  { label: 'Connection', value: ctx.socket.connected() ? 'Connected' : 'Disconnected' },
+                  { label: 'Updates', value: String(ctx.sync.status() ?? 'idle') },
+                  { label: 'Waiting to send', value: `${ctx.outbox.pending() ?? 0} pending` },
                   { label: 'Server', value: String(capabilities?.version ?? 'unknown') },
                   { label: 'Chat', value: roomId ?? '—' },
                   { label: 'Chat version', value: roomValue(epoch) },
@@ -86,9 +86,9 @@ export default definePlugin({
           args: [{ name: 'mode', type: 'select', options: ['light', 'dark', 'system'], required: false }],
           handler: (args, _invocation, ctx) => {
             const modes = ['light', 'dark', 'system']
-            const current = ctx?.settings?.get?.('theme') ?? 'system'
+            const current = ctx.settings.get('theme') ?? 'system'
             const mode = args?.[0] ?? modes[(modes.indexOf(current) + 1) % modes.length]
-            ctx?.settings?.set?.('theme', mode)
+            ctx.settings.set('theme', mode)
             return { type: 'local_message', content: `Theme: ${mode}` }
           }
         }],
@@ -102,7 +102,7 @@ export default definePlugin({
           handler: async (_args, invocation, ctx) => {
             const roomId = invocation?.roomId
             if (!roomId) return { type: 'local_message', content: 'No room to leave', isError: true }
-            const result = await ctx?.chat?.leaveRoom?.(roomId) ?? { ok: false, status: 0 }
+            const result = await ctx.chat.leaveRoom(roomId) ?? { ok: false, status: 0 }
             // A zero status is the local-only path (no session); a real HTTP
             // status means the server refused, e.g. an owner who must transfer.
             if (!result.ok && result.status) {
@@ -112,7 +112,7 @@ export default definePlugin({
                 isError: true
               }
             }
-            ctx?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+            ctx.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
             return { type: 'none' }
           }
         }],
@@ -122,8 +122,8 @@ export default definePlugin({
           description: 'Show current account identity',
           args: [],
           handler: (_args, _invocation, ctx) => {
-            const session = ctx?.auth?.session?.() ?? null
-            const token = ctx?.auth?.getToken?.() ?? ''
+            const session = ctx.auth.session() ?? null
+            const token = ctx.auth.getToken() ?? ''
             const prefix = token
               ? Array.from(new TextEncoder().encode(token).slice(0, 4), (byte) => byte.toString(16).padStart(2, '0')).join('')
               : 'none'
@@ -291,19 +291,15 @@ export default definePlugin({
           // Route local_message results through core.chat's chat:post-local-message publicEvent when available
           if (normalized.type === 'local_message' && invocation.roomId) {
             const emitFn = invocation.emitLocalMessage ??
-              (instanceContext?.extensions?.emit
-                ? (payload) => instanceContext.extensions.emit(cmd.extensionId ?? 'core.chat', 'chat:post-local-message', payload)
-                : null)
-            if (typeof emitFn === 'function') {
-              await emitFn({
-                roomId: invocation.roomId,
-                content: normalized.content,
-                sourceExtId: cmd.extensionId ?? 'core.chat',
-                ...(normalized.contentType ? { contentType: normalized.contentType } : {}),
-                // Public-event schemas only carry primitives: cards cross as JSON.
-                ...(normalized.cardData ? { cardData: JSON.stringify(normalized.cardData) } : {})
-              })
-            }
+              ((payload) => instanceContext.extensions.emit(cmd.extensionId ?? 'core.chat', 'chat:post-local-message', payload))
+            await emitFn({
+              roomId: invocation.roomId,
+              content: normalized.content,
+              sourceExtId: cmd.extensionId ?? 'core.chat',
+              ...(normalized.contentType ? { contentType: normalized.contentType } : {}),
+              // Public-event schemas only carry primitives: cards cross as JSON.
+              ...(normalized.cardData ? { cardData: JSON.stringify(normalized.cardData) } : {})
+            })
           }
 
           return normalized

@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ExtensionRegistry, ExtensionRuntime, validateExtensionShape, validateLink } from '@atoll/extend'
@@ -49,7 +50,7 @@ test('operator helper facade is exposed to standard extensions with queue and ke
       return () => {}
     }
   }
-  const services = resolveHostServices({ bot })
+  const services = resolveHostServices(testContext({ bot }))
   const registry = new ExtensionRegistry()
   registry.add(operatorConsole)
   const runtime = new ExtensionRuntime({ registry, services })
@@ -85,8 +86,8 @@ test('bot plugin encrypts operator queue responses to the bot command key', asyn
     return { ok: true, status: 200, json: async () => ({}) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       auth: { session: () => ({ user_id: 'op_1' }) },
       secureStorage: {
@@ -94,7 +95,7 @@ test('bot plugin encrypts operator queue responses to the bot command key', asyn
         set: async (key, value) => { secureValues.set(key, value); return value },
         delete: async (key) => secureValues.delete(key)
       }
-    })
+    }))
     const key = await plugin.ensureUserEncryptionKey()
     assert.equal(key.secretKey.length, 32)
     assert.equal(calls.some((c) => c.url === '/api/v1/users/me/encryption-key' && c.options.method === 'PUT'), true)

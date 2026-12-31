@@ -173,13 +173,13 @@
       let seq = 0
       const load = async () => {
         const mine = ++seq
-        const src = await Promise.resolve(chat?.userAvatar?.(userId)).catch?.(() => '') ?? ''
+        const src = await Promise.resolve(chat.userAvatar(userId)).catch(() => '') ?? ''
         if (mine !== seq || renderAbort.signal.aborted) return
         if (src) tile.setAttribute('avatar-src', src)
         else tile.removeAttribute('avatar-src')
       }
       void load()
-      chat?.onUserAvatarChange?.((changedUserId) => {
+      chat.onUserAvatarChange((changedUserId) => {
         if (!changedUserId || changedUserId === userId) void load()
       }, renderAbort.signal)
     }
@@ -240,9 +240,9 @@
 
       const incall = document.createElement('calls-in-call')
       incall.dataset.callState = 'active'
-      const isPhone = platform?.category?.() === 'mobile' || (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
+      const isPhone = platform.category() === 'mobile' || (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
       incall.setAttribute('auto-hide', 'true')
-      incall.setAttribute('can-flip', String(Boolean(isVideoMode && (platform?.category?.() ?? 'desktop') !== 'desktop'))) // phone/tablet multi-camera
+      incall.setAttribute('can-flip', String(Boolean(isVideoMode && (platform.category() ?? 'desktop') !== 'desktop'))) // phone/tablet multi-camera
       incall.setAttribute('hide-speaker', String(!isPhone))
       incall.setAttribute('flip-label', i18n.t('calls.switchCamera'))
       incall.dataset.callMuted = String(active.muted)
@@ -264,7 +264,7 @@
         await routeCallAudio(incall, isPhone ? speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       }, { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
-      incall.addEventListener('call-flip-camera', () => { if (typeof call.switchCamera === 'function') void call.switchCamera() }, { signal: renderAbort.signal })
+      incall.addEventListener('call-flip-camera', () => { void call.switchCamera() }, { signal: renderAbort.signal })
       incall.addEventListener('call-minimize', () => {
         call.setMinimized(true)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })

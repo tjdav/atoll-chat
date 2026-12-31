@@ -246,7 +246,7 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
       const result = await validateInstance(target.origin)
       setActiveInstance(result.origin)
       rememberInstance(result.origin)
-      await capabilities?.refresh?.(result.origin)
+      await capabilities.refresh(result.origin)
       refresh()
       await onSwitched?.({ origin: result.origin, type: classifyInstanceOrigin(result.origin), sameOrigin: false })
       onConnectResult?.(true)
@@ -267,7 +267,7 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
   const reset = async () => {
     clearError()
     clearActiveInstance()
-    capabilities?.clear?.()
+    capabilities.clear()
     await onReset?.()
     if (isNativeRuntime()) {
       globalThis.location?.replace?.('/')

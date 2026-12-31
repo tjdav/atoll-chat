@@ -43,22 +43,22 @@
     const roomId = router.getRoute().id || 'default'
     const surface = refs('surface')
     const listEl = refs('listEl')
-    const selfId = auth.session?.()?.user_id ?? null
+    const selfId = auth.session()?.user_id ?? null
 
-    const aliases = new Map((await chat.listNicknames?.(roomId) ?? []).map((row) => [row.user_id, row.nickname]))
+    const aliases = new Map((await chat.listNicknames(roomId) ?? []).map((row) => [row.user_id, row.nickname]))
 
     const { fetchRoomMembers, displayNameFor, normalizeMember } =
       await import('../../../lib/chat/room-members.js')
     let members = []
     try {
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       members = (await fetchRoomMembers(roomId, { token })).members
     } catch {}
 
     // Offline fallback: everyone who has spoken in the room (including the
     // local sender, which is how a nickname for "You" is possible offline).
     if (members.length === 0) {
-      const messages = await chat.listMessages?.(roomId).catch?.(() => []) ?? []
+      const messages = await chat.listMessages(roomId).catch(() => []) ?? []
       const ids = [...new Set(messages.map((message) => message.sender).filter(Boolean))]
       members = ids.map((id, index) => normalizeMember({ user_id: id }, index))
     }
@@ -99,10 +99,10 @@
         const value = String(input.value ?? '').trim()
         if (!userId) continue
         if (value) {
-          await chat.setNickname?.(roomId, userId, value)
+          await chat.setNickname(roomId, userId, value)
           saved += 1
         } else if (aliases.has(userId)) {
-          await chat.removeNickname?.(roomId, userId)
+          await chat.removeNickname(roomId, userId)
         }
       }
       state.statusMsg = saved > 0 ? `Saved ${saved} nickname(s).` : 'Nicknames cleared.'

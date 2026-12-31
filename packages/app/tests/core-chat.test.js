@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -28,13 +29,13 @@ const plaintextCrypto = () => ({
 })
 
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   await storage.openSqlite('u-chat', { driver: createNodeDriver() })
-  const cryptoApi = (await cryptoPlugin.client.context({}))({})
-  const outbox = (await outboxPlugin.client.context({}))({
+  const cryptoApi = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage
-  })
+  }))
   const socketHandlers = new Map()
   const triggered = []
   const socket = {
@@ -64,7 +65,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
       return () => { routeCallback = null }
     }
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     preferences,
     storage,
@@ -73,7 +74,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
     socket,
     settings,
     router
-  })
+  }))
 
   const room = await chat.createRoom('Design Team')
   assert.equal(room.name, 'Design Team')
@@ -229,7 +230,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
       socketHandlers.get(event)?.({ ...payload, channel })
     }
   }
-  const bobChat = (await chatPlugin.client.context({}))({
+  const bobChat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-bob' }) },
     preferences,
     storage,
@@ -238,7 +239,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
     socket: bobSocket,
     settings,
     router
-  })
+  }))
   bobChat.sendTyping(room.id, true)
   assert.deepEqual(chat.typingUsers(room.id), ['u-bob'])
   bobChat.sendTyping(room.id, false)
@@ -256,13 +257,13 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
 })
 
 const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {}, crypto = null, capabilities = null } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
-  const cryptoApi = (await cryptoPlugin.client.context({}))({})
-  const outbox = (await outboxPlugin.client.context({}))({
+  const cryptoApi = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage
-  })
+  }))
   const socketHandlers = new Map()
   const triggered = []
   const socket = {
@@ -281,7 +282,7 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
     delete: (key) => preferenceValues.delete(key),
     keys: () => [...preferenceValues.keys()]
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage,
     crypto: crypto ?? cryptoApi,
@@ -298,7 +299,7 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
       }
     },
     i18n: i18n ?? { t: (key) => key }
-  })
+  }))
   return { chat, db, socketHandlers, triggered, preferenceValues, routed, close: () => storage.close('u-chat') }
 }
 

@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -11,14 +12,14 @@ import syncPlugin from '../src/plugins/sync-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
 test('preferences reject underscore-prefixed keys', async () => {
-  const api = (await preferencesPlugin.client.context({}))({})
+  const api = (await preferencesPlugin.client.context(testContext({})))(testContext({}))
   assert.throws(() => api.set('_system:thing', 1), /cannot start with _/)
   api.set('app:theme', 'auto')
   assert.equal(api.get('app:theme'), 'auto')
 })
 
 test('socket trigger applies the client- prefix', async () => {
-  const api = (await socketPlugin.client.context({}))({})
+  const api = (await socketPlugin.client.context(testContext({})))(testContext({}))
   const seen = []
   api.on('client-typing', (payload) => seen.push(payload))
   api.trigger('typing', { active: true })
@@ -32,22 +33,22 @@ test('outbox messages enter the queued state', async () => {
     upsert: async (row) => { rows.set(row.outbox_id, row) },
     remove: async (key) => { rows.delete(key) }
   }
-  const api = (await outboxPlugin.client.context({}))({
+  const api = (await outboxPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: { openSqlite: async () => ({ repos: { outbox: repo } }) }
-  })
+  }))
   const entry = await api.enqueue({ id: 'm1', roomId: 'r1', payload: { text: 'hi' } })
   assert.equal(api.pending(), 1)
   assert.equal(entry.state, 'queued')
 })
 
 test('command registry exposes core commands', () => {
-  const api = commandPlugin.client.context({})({})
+  const api = commandPlugin.client.context(testContext({}))(testContext({}))
   assert.ok(api.list().some((command) => command.name === 'help'))
 })
 
 test('command registration rejects duplicates and keeps the original', () => {
-  const api = commandPlugin.client.context({})({})
+  const api = commandPlugin.client.context(testContext({}))(testContext({}))
   const original = api.get('help')
   assert.equal(api.register({ name: 'Help', handler: () => ({ type: 'none' }) }), false)
   assert.equal(api.get('help').handler, original.handler)
@@ -61,10 +62,10 @@ test('command registration rejects duplicates and keeps the original', () => {
 })
 
 test('status shows room-scoped MLS fields and dashes without a room', async () => {
-  const api = commandPlugin.client.context({})({
-    crypto: { mls: { getEpoch: (roomId) => (roomId === 'r1' ? 7 : null) } },
+  const api = commandPlugin.client.context(testContext({}))(testContext({
+    crypto: { mls: () => ({ getEpoch: async (roomId) => (roomId === 'r1' ? 7 : null) }) },
     auth: { getToken: () => 'tok' }
-  })
+  }))
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url) => {
     const adds = String(url).endsWith('/pending-adds')
@@ -91,7 +92,7 @@ test('status shows room-scoped MLS fields and dashes without a room', async () =
 })
 
 test('command history records executed lines, newest first', async () => {
-  const api = commandPlugin.client.context({})({})
+  const api = commandPlugin.client.context(testContext({}))(testContext({}))
   assert.deepEqual(api.history(), [])
   await api.execute('status', [], {})
   await api.execute('theme', ['dark'], {})
@@ -106,13 +107,13 @@ test('command history records executed lines, newest first', async () => {
 })
 
 test('chat send returns a sending state', async () => {
-  const api = (await chatPlugin.client.context({}))({})
+  const api = (await chatPlugin.client.context(testContext({})))(testContext({}))
   const message = await api.send('r1', 'hello')
   assert.equal(message.sendState, 'sending')
 })
 
 test('chat message listeners clean up on abort', async () => {
-  const api = (await chatPlugin.client.context({}))({})
+  const api = (await chatPlugin.client.context(testContext({})))(testContext({}))
   const controller = new AbortController()
   const seen = []
   api.onMessage((message) => seen.push(message), controller.signal)
@@ -122,10 +123,10 @@ test('chat message listeners clean up on abort', async () => {
 })
 
 test('sync skips the network without a session token', async () => {
-  const api = (await syncPlugin.client.context({}))({
+  const api = (await syncPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => null },
     secureStorage: { get: async () => null }
-  })
+  }))
   const originalFetch = globalThis.fetch
   let calls = 0
   globalThis.fetch = async () => {
@@ -143,7 +144,7 @@ test('sync skips the network without a session token', async () => {
 })
 
 test('sync applies the server room order to local storage', async () => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const sqlite = await storage.openSqlite('u-sync', { driver: createNodeDriver() })
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => ({
@@ -155,11 +156,11 @@ test('sync applies the server room order to local storage', async () => {
     })
   })
   try {
-    const api = (await syncPlugin.client.context({}))({
+    const api = (await syncPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u-sync' }) },
       secureStorage: { get: async () => null },
       storage
-    })
+    }))
     const result = await api.sync({ token: 'token' })
     assert.ok(result.delta, 'delta returned')
     const rows = (await sqlite.repos.roomOrder.all()).sort((a, b) => a.position - b.position)

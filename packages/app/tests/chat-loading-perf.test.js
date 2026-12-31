@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -12,7 +13,7 @@ import { createNodeDriver } from './helpers/sqlite.js'
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
 
 const createHarness = async ({ mls } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-load', { driver: createNodeDriver() })
   const prefs = new Map()
   const preferences = {
@@ -27,13 +28,13 @@ const createHarness = async ({ mls } = {}) => {
       ? Buffer.from(exportKey).toString('base64url')
       : null)
   }
-  const auth = (await authPlugin.client.context({}))({ secureStorage })
+  const auth = (await authPlugin.client.context(testContext({})))(testContext({ secureStorage }))
   const mlsEngine = mls ?? {
     hasGroup: () => true,
     decryptMessage: async (_roomId, bytes) => ({ plaintext: new TextDecoder().decode(bytes) }),
     encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { ...auth, session: () => ({ user_id: 'u-load' }) },
     secureStorage,
     storage,
@@ -43,7 +44,7 @@ const createHarness = async ({ mls } = {}) => {
     settings: { get: () => undefined },
     router: { getRoute: () => ({}), subscribe: () => () => {} },
     i18n: { t: (key) => key }
-  })
+  }))
   return { chat, db, preferences, close: () => storage.close('u-load') }
 }
 

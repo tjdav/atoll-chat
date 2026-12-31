@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -25,7 +26,7 @@ const waitFor = async (condition, { timeout = 4000, interval = 25 } = {}) => {
 }
 
 const createRecoveryHarness = async ({ mlsState, lifecycle = null, i18n = null } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-recover', { driver: createNodeDriver() })
   const state = mlsState ?? { hasGroup: false, plaintext: '', decrypts: 0, welcomeReady: false }
   const mls = {
@@ -78,7 +79,7 @@ const createRecoveryHarness = async ({ mlsState, lifecycle = null, i18n = null }
   const routed = []
   const notifications = []
   const chatI18n = i18n ?? { t: (key) => en[key] ?? key }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-recover' }) },
     storage,
     crypto: cryptoApi,
@@ -98,7 +99,7 @@ const createRecoveryHarness = async ({ mlsState, lifecycle = null, i18n = null }
         return { action: 'banner' }
       }
     }
-  })
+  }))
   return {
     chat,
     db,

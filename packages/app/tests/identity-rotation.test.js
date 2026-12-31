@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -5,7 +6,7 @@ import authPlugin from '../src/plugins/auth-plugin.js'
 import securityPlugin from '../src/plugins/security-plugin.js'
 
 test('password change rotates the identity key and unsafe safety number', async () => {
-  const security = (await securityPlugin.client.context({}))({})
+  const security = (await securityPlugin.client.context(testContext({})))(testContext({}))
   const first = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
   const second = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
   const firstPublic = new Uint8Array(await crypto.subtle.exportKey('raw', first.publicKey))
@@ -25,7 +26,7 @@ test('password change rotates the identity key and unsafe safety number', async 
 })
 
 test('auth session changes notify subscribers and honour abort', async () => {
-  const api = (await authPlugin.client.context({}))({})
+  const api = (await authPlugin.client.context(testContext({})))(testContext({}))
   const controller = new AbortController()
   const sessions = []
   api.onSessionChange((session) => sessions.push(session), controller.signal)

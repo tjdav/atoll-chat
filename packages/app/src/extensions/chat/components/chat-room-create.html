@@ -184,7 +184,7 @@
     let stagedAvatarBlob = null
     let nameTouched = false
     let creatingRoom = false
-    const currentSession = auth?.session?.()
+    const currentSession = auth.session()
     state.needsDisplayName = Boolean(currentSession) && !String(currentSession.displayName ?? '').trim()
 
     const compactQuery = globalThis.matchMedia?.('(max-width: 767px)')
@@ -279,7 +279,7 @@
     ensureModalSynced()
     compactQuery?.addEventListener?.('change', syncPresentation, { signal })
 
-    void Promise.resolve(chat.listPeerNames?.())
+    void Promise.resolve(chat.listPeerNames())
       .then((names) => { peerNames = names ?? {} })
       .catch(() => {})
 
@@ -289,7 +289,7 @@
       const seq = ++avatarFallbackSeq
       void Promise.all(people.map(async (person) => ({
         ...person,
-        avatarSrc: await Promise.resolve(chat.userAvatar?.(person.id)).catch?.(() => '') ?? ''
+        avatarSrc: await Promise.resolve(chat.userAvatar(person.id)).catch(() => '') ?? ''
       }))).then((entries) => compositeAvatarMembersDataUrl(entries))
         .then((src) => {
           if (seq !== avatarFallbackSeq) return
@@ -297,7 +297,7 @@
         })
         .catch(() => {})
     }
-    chat.onUserAvatarChange?.(() => updateAvatarFallback(), signal)
+    chat.onUserAvatarChange(() => updateAvatarFallback(), signal)
 
     const updateDefaultName = () => {
       const names = [...selected.values()].map((member) => member.name)
@@ -363,7 +363,7 @@
       state.addBusy = true
       syncModal()
       try {
-        const token = auth.getToken?.()
+        const token = auth.getToken()
         const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
         const usernameToken = await resolveUsernameToken(username)
         const res = await fetch('/api/v1/users/lookup', {
@@ -394,7 +394,7 @@
           name: memberLabel(peerNames[userId], username),
           username
         })
-        await Promise.resolve(chat.rememberPeerName?.(userId, username)).catch(() => false)
+        await Promise.resolve(chat.rememberPeerName(userId, username)).catch(() => false)
         memberInput.value = ''
         state.memberQuery = ''
         setMemberError('')
@@ -487,7 +487,7 @@
       const direct = selected.size === 1
       if (direct) {
         const peerId = [...selected.keys()][0]
-        const existing = await Promise.resolve(chat.findDirectRoomForPeer?.(peerId)).catch(() => null)
+        const existing = await Promise.resolve(chat.findDirectRoomForPeer(peerId)).catch(() => null)
         if (existing?.id) {
           router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: existing.id, overlay: null })
           return
@@ -505,8 +505,8 @@
           }
           state.needsDisplayName = false
           state.displayNameError = ''
-          void Promise.resolve(chat.shareProfile?.()).catch(() => {})
-          void Promise.resolve(chat.repairRoomNames?.()).catch(() => {})
+          void Promise.resolve(chat.shareProfile()).catch(() => {})
+          void Promise.resolve(chat.repairRoomNames()).catch(() => {})
         }
       }
       const memberEntries = [...selected.entries()].map(([userId, member]) => ({ userId, name: member.name }))
@@ -519,7 +519,7 @@
         fallback: i18n.t('chatroomcreate.text.newRoom')
       })
       const autoNamed = !customName
-      const session = auth?.session?.()
+      const session = auth.session()
       // member_names must carry a fallback label for the creator when they
       // have no profile display name yet.
       const memberSnapshot = autoNamed
@@ -543,31 +543,31 @@
       syncModal()
       try {
         const room = await chat.createRoom(name)
-        await chat.updateRoomMetadata?.(room.id, metadataPatch).catch?.(() => null)
-        await crypto?.mlsSync?.createRoomGroup?.(
+        await chat.updateRoomMetadata(room.id, metadataPatch).catch(() => null)
+        await crypto.mlsSync.createRoomGroup(
           room.id,
-          auth?.session?.()?.user_id ?? 'anon'
+          auth.session()?.user_id ?? 'anon'
         ).catch(() => {})
         // Commit pending adds queued by room creation for this account's
         // other devices (and any existing pending adds for the new room).
-        await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }).catch(() => {})
+        await crypto.mlsSync.processPendingAdds({ roomId: room.id }).catch(() => {})
 
         let avatarFailed = false
         if (avatarBlob) {
           try {
             const { ROOM_AVATAR_LIMITS } = await import('../../../lib/chat/room-avatar.js')
-            const meta = await chat.uploadAttachment?.(room.id, avatarBlob, {
+            const meta = await chat.uploadAttachment(room.id, avatarBlob, {
               preset: {
                 image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
               },
               thumbnail: false
             })
             if (!meta) throw new Error('avatar_upload_failed')
-            await chat.updateRoomMetadata?.(room.id, {
+            await chat.updateRoomMetadata(room.id, {
               avatar_file_id: meta.serverAttachmentId ?? meta.id,
               avatar_meta: meta,
               avatar: null
-            }).catch?.(() => null)
+            }).catch(() => null)
           } catch {
             avatarFailed = true
           }
@@ -577,14 +577,14 @@
         let noKeyPackage = 0
         for (const userId of selected.keys()) {
           try {
-            await crypto?.mlsSync?.addMember?.({ roomId: room.id, targetUserId: userId })
+            await crypto.mlsSync.addMember({ roomId: room.id, targetUserId: userId })
           } catch (error) {
             failed.push(userId)
             if (error?.code === 'target_has_no_key_package') noKeyPackage += 1
           }
         }
         if (failed.length > 0) {
-          notificationRouter?.show?.({
+          notificationRouter.show({
             id: `room-invite-failed:${room.id}`,
             roomId: room.id,
             title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
@@ -595,7 +595,7 @@
           })
         }
         if (avatarFailed) {
-          notificationRouter?.show?.({
+          notificationRouter.show({
             id: `room-avatar-failed:${room.id}`,
             roomId: room.id,
             title: i18n.t('chatroomcreate.text.avatarUploadFailedTitle'),
@@ -603,8 +603,8 @@
           })
         }
 
-        void Promise.resolve(chat.shareProfile?.(room.id)).catch(() => {})
-        chat.expectReadyConfirmation?.(room.id)
+        void Promise.resolve(chat.shareProfile(room.id)).catch(() => {})
+        chat.expectReadyConfirmation(room.id)
         router.navigate({
           rail: 'core.chat',
           list: 'chats',

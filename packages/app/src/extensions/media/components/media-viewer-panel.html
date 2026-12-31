@@ -647,7 +647,7 @@
       if (!item?.id) return Promise.resolve(null)
       const existing = prefetchInflight.get(item.id)
       if (existing) return existing
-      const request = Promise.resolve(chat?.loadAttachmentPreview?.(item))
+      const request = Promise.resolve(chat.loadAttachmentPreview(item))
         .catch(() => null)
         .finally(() => {
           if (prefetchInflight.get(item.id) === request) prefetchInflight.delete(item.id)
@@ -663,7 +663,7 @@
         const item = siblings[at + offset]
         if (!item || !isImageItem(item)) continue
         if (prefetchAttempted.has(item.id)) continue
-        if (blobCache.get(item.id) || chat?.attachmentPreviewUrl?.(item)) continue
+        if (blobCache.get(item.id) || chat.attachmentPreviewUrl(item)) continue
         if (!item.serverAttachmentId || !item.inputKey) continue
         const size = Number(item.size)
         if (Number.isFinite(size) && size > maxPrefetchBytes) continue
@@ -727,7 +727,7 @@
     const updateSlidePreview = (item, slide) => {
       if (!item || !slide) return
       const url = item.id !== currentItem?.id && isImageItem(item)
-        ? (chat?.attachmentPreviewUrl?.(item) ?? null)
+        ? (chat.attachmentPreviewUrl(item) ?? null)
         : null
       let preview = slide.querySelector('.media-viewer__slide-preview')
       if (!url) {
@@ -1632,7 +1632,7 @@
     const downloadCurrent = async () => {
       let bytes = currentItem ? blobCache.get(currentItem.id) : null
       if (!bytes && currentItem) {
-        await chat?.loadAttachmentPreview?.(currentItem).catch?.(() => null)
+        await chat.loadAttachmentPreview(currentItem).catch(() => null)
         bytes = blobCache.get(currentItem.id)
       }
       if (!bytes || !currentItem) return
@@ -1835,7 +1835,7 @@
     docSurface.addEventListener('empty-action', backToList, { signal })
 
     const showCachedPreview = (item) => {
-      const url = chat?.attachmentPreviewUrl?.(item) ?? null
+      const url = chat.attachmentPreviewUrl(item) ?? null
       if (!url) return false
       const mime = String(item.mimeType || '')
       hidePlaceholder()
@@ -1865,7 +1865,7 @@
       previewVideo.hidden = true
       previewAudio.hidden = true
       if (kind !== 'audio') {
-        const thumb = chat?.attachmentThumbnailPreviewUrl?.(item) ?? null
+        const thumb = chat.attachmentThumbnailPreviewUrl(item) ?? null
         if (thumb) {
           placeholderEl.style.backgroundImage = `url("${thumb}")`
           placeholderEl.hidden = false
@@ -1922,7 +1922,7 @@
 
     const loadFullPreview = async (item, seq) => {
       const mime = String(item.mimeType || '')
-      let url = chat?.attachmentPreviewUrl?.(item) ?? null
+      let url = chat.attachmentPreviewUrl(item) ?? null
       if (!url) {
         const pending = prefetchInflight.get(item.id)
         url = pending ? await pending : await loadPreviewOnce(item)
@@ -1991,7 +1991,7 @@
     const loadDocumentPreview = async (item, seq) => {
       let bytes = blobCache.get(item.id)
       if (!bytes) {
-        await chat?.loadAttachmentPreview?.(item).catch?.(() => null)
+        await chat.loadAttachmentPreview(item).catch(() => null)
         if (seq !== renderSeq) return
         bytes = blobCache.get(item.id)
       }

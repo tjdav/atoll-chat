@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -134,12 +135,12 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
     async close () { sqliteDb.close() }
   }
 
-  const storageApi = (await storagePlugin.client.context({}))({})
+  const storageApi = (await storagePlugin.client.context(testContext({})))(testContext({}))
   await storageApi.openSqlite('u1', { driver: nodeDriver })
-  const syncApi = (await syncPlugin.client.context({}))({
+  const syncApi = (await syncPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
-  })
+  }))
 
   const origFetch = globalThis.fetch
   const requestedUrls = []
@@ -265,10 +266,10 @@ test('outbox plugin delivers entries per-room in FIFO order', async () => {
       }
     })
   }
-  const outboxApi = (await outboxPlugin.client.context({}))({
+  const outboxApi = (await outboxPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
-  })
+  }))
   const sent = []
   outboxApi.start({ process: async (entry) => { sent.push(entry.id) } })
 

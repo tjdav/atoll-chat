@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -15,7 +16,7 @@ const enc = new TextEncoder()
 const createLifecycleHarness = async () => {
   const exportKey = crypto.getRandomValues(new Uint8Array(64))
   const exportKeyB64 = bytesToBase64Url(exportKey)
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-pubkey', { driver: createNodeDriver() })
   const socketHandlers = new Map()
   const socket = {
@@ -55,7 +56,7 @@ const createLifecycleHarness = async () => {
     notificationRouter: { route: () => {} },
     i18n: { t: (key) => key }
   }
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   return {
     db,
     storage,

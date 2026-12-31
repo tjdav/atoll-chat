@@ -154,7 +154,7 @@
         await auth.deriveIdentityKey(exportBytes)
         await secureStorage.set('derived:identity_private_key', upload.exportKey)
         await auth.storeDerivedKeys(oprfToken)
-        await auth.rememberUsername?.(username, finished.user_id)
+        await auth.rememberUsername(username, finished.user_id)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         location.assign('/app/')

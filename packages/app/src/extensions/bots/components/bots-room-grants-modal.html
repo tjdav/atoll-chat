@@ -192,7 +192,7 @@
       const [grantsRaw, capsulesRaw, metadataRaw] = await Promise.all([
         bot.listRoomBots(roomId),
         bot.listCapsules().catch(() => []),
-        chat?.roomMetadata ? chat.roomMetadata(roomId).catch(() => null) : Promise.resolve(null)
+        chat.roomMetadata(roomId).catch(() => null)
       ])
       const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
       const capsules = Array.isArray(capsulesRaw) ? capsulesRaw : (capsulesRaw?.capsules ?? [])
@@ -203,7 +203,7 @@
       if (signal.aborted) return
       const metadata = metadataRaw && typeof metadataRaw === 'object' ? metadataRaw : {}
       const disabledSurfaceKeys = normalizeDisabledSurfaceKeys(metadata)
-      const canManageSurfaces = canManageRoomBots(chat?.roomRole?.(roomId) ?? null)
+      const canManageSurfaces = canManageRoomBots(chat.roomRole(roomId) ?? null)
 
       title(i18n.t('bots.roomGrantsInstalled'))
       if (grants.length === 0) {
@@ -275,10 +275,6 @@
               saveSurfacesBtn.dataset.action = 'save-room-surfaces'
               saveSurfacesBtn.textContent = i18n.t('bots.roomGrantsSaveSurfaces')
               saveSurfacesBtn.addEventListener('click', () => run(async () => {
-                if (!chat?.updateRoomMetadata) {
-                  setStatus(i18n.t('bots.roomGrantsSurfacesFailed'), true)
-                  return
-                }
                 setStatus(i18n.t('bots.roomGrantsSaving'))
                 let next = metadata
                 for (const surface of surfaces) {

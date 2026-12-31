@@ -1,12 +1,18 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+
+globalThis.document ??= {
+  documentElement: { dataset: {}, style: {} },
+  querySelectorAll: () => []
+}
 
 import settingsPlugin from '../src/plugins/settings-plugin.js'
 import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 
 const settings = async () => {
-  const preferences = (await preferencesPlugin.client.context({}))({})
-  const api = (await settingsPlugin.client.context({}))({ preferences })
+  const preferences = (await preferencesPlugin.client.context(testContext({})))(testContext({}))
+  const api = (await settingsPlugin.client.context(testContext({})))(testContext({ preferences }))
   return { api, preferences }
 }
 

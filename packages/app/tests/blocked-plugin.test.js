@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -21,7 +22,7 @@ function createInstanceContext (userId = 'u-1') {
 
 test('blocked users persist through the blocked_users repo', async () => {
   const { instanceContext, rows } = createInstanceContext()
-  const blocked = (await blockedPlugin.client.context({}))(instanceContext)
+  const blocked = (await blockedPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   await blocked.ready()
   assert.deepEqual(blocked.list(), [])
@@ -44,7 +45,7 @@ test('a new session hydrates the stored block list', async () => {
   const { instanceContext, rows } = createInstanceContext()
   rows.set('u-9', { user_id: 'u-9', blocked_at: 1 })
 
-  const blocked = (await blockedPlugin.client.context({}))(instanceContext)
+  const blocked = (await blockedPlugin.client.context(testContext({})))(testContext(instanceContext))
   await blocked.ready()
   assert.deepEqual(blocked.list(), ['u-9'])
 })
@@ -56,7 +57,7 @@ test('changing users clears the cache and reloads', async () => {
   ])
   let session = { user_id: 'u-1' }
 
-  const blocked = (await blockedPlugin.client.context({}))({
+  const blocked = (await blockedPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => session },
     storage: {
       openSqlite: async (id) => ({
@@ -71,7 +72,7 @@ test('changing users clears the cache and reloads', async () => {
         }
       })
     }
-  })
+  }))
 
   await blocked.ready()
   assert.deepEqual(blocked.list(), ['a'])
@@ -87,7 +88,7 @@ test('changing users clears the cache and reloads', async () => {
 
 test('onChange notifies subscribers', async () => {
   const { instanceContext } = createInstanceContext()
-  const blocked = (await blockedPlugin.client.context({}))(instanceContext)
+  const blocked = (await blockedPlugin.client.context(testContext({})))(testContext(instanceContext))
   const seen = []
   const off = blocked.onChange((items) => seen.push(items))
 

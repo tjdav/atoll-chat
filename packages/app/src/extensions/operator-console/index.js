@@ -35,7 +35,6 @@ export default defineExtension({
     { key: 'lastBot', type: 'text', scope: 'user', label: 'Last viewed bot', hidden: true }
   ],
   async onRegister (ctx) {
-    if (!ctx?.bot?.listOperatorBots) return
     try {
       const payload = await ctx.bot.listOperatorBots()
       const bots = Array.isArray(payload) ? payload : (payload?.bots ?? [])

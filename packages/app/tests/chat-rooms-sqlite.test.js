@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -50,7 +51,7 @@ const createContext = async ({ userId = 'u1', displayName = undefined } = {}) =>
   const secureStorage = {
     get: async (key) => (key === 'derived:identity_private_key' ? exportKeyB64 : null)
   }
-  const auth = (await authPlugin.client.context({}))({ secureStorage })
+  const auth = (await authPlugin.client.context(testContext({})))(testContext({ secureStorage }))
   return {
     rooms,
     roomSecrets,
@@ -145,7 +146,7 @@ const withFetch = async (rooms, run) => {
 test('listRooms caches remote rooms in SQLite', async () => {
   const { rooms, instanceContext } = await createContext()
   await withFetch([{ id: 'r1', name: 'Design' }, { id: 'r2', name: 'Engineering' }], async () => {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const list = await chat.listRooms()
     assert.deepEqual(
       list.map((room) => [room.id, room.name]).sort(),
@@ -160,7 +161,7 @@ test('listRooms keeps a locally stored name when the server omits it', async () 
   const { rooms, instanceContext } = await createContext()
   rooms.set('r1', { room_id: 'r1', name: 'Local name', created_at: 5, updated_at: 5 })
   await withFetch([{ id: 'r1' }], async () => {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const list = await chat.listRooms()
     assert.equal(list[0].name, 'Local name')
   })
@@ -168,7 +169,7 @@ test('listRooms keeps a locally stored name when the server omits it', async () 
 
 test('createRoom stores the RMK encrypted and the metadata encrypted', async () => {
   const { rooms, roomSecrets, auth, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const room = await chat.createRoom('Ops')
   assert.equal(rooms.get(room.id).name, 'Ops')
@@ -198,7 +199,7 @@ const copyStorage = (from, to) => {
 
 test('direct room titles are per viewer and survive server sync', async () => {
   const bob = await createContext({ userId: 'bob123' })
-  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const bobChat = (await chatPlugin.client.context(testContext({})))(testContext(bob.instanceContext))
   const room = await bobChat.createRoom('Alice')
   await bobChat.updateRoomMetadata(room.id, {
     name: 'Alice',
@@ -212,7 +213,7 @@ test('direct room titles are per viewer and survive server sync', async () => {
 
   const alice = await createContext({ userId: 'alice1' })
   copyStorage(bob, alice)
-  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const aliceChat = (await chatPlugin.client.context(testContext({})))(testContext(alice.instanceContext))
   const cached = await aliceChat.listCachedRooms()
   assert.equal(cached[0].name, 'Bob')
   assert.equal(alice.rooms.get(room.id).name, 'Bob')
@@ -229,13 +230,13 @@ test('direct room titles are per viewer and survive server sync', async () => {
 
 test('legacy direct rooms avoid own names and refresh when peer names or nicknames change', async () => {
   const bob = await createContext({ userId: 'bob123' })
-  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const bobChat = (await chatPlugin.client.context(testContext({})))(testContext(bob.instanceContext))
   const room = await bobChat.createRoom('Alice')
   await bobChat.updateRoomMetadata(room.id, { name: 'Alice', direct: true })
 
   const alice = await createContext({ userId: 'alice1' })
   copyStorage(bob, alice)
-  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const aliceChat = (await chatPlugin.client.context(testContext({})))(testContext(alice.instanceContext))
   const legacy = await aliceChat.listCachedRooms()
   assert.equal(legacy[0].name, '@bob123')
   assert.equal(alice.rooms.get(room.id).name, '@bob123')
@@ -252,7 +253,7 @@ test('legacy direct rooms avoid own names and refresh when peer names or nicknam
 
 test('auto-named groups stay viewer-relative while custom groups keep shared names', async () => {
   const bob = await createContext({ userId: 'bob123' })
-  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const bobChat = (await chatPlugin.client.context(testContext({})))(testContext(bob.instanceContext))
   const auto = await bobChat.createRoom('Alice + Carol')
   await bobChat.updateRoomMetadata(auto.id, {
     name: 'Alice + Carol',
@@ -264,7 +265,7 @@ test('auto-named groups stay viewer-relative while custom groups keep shared nam
 
   const alice = await createContext({ userId: 'alice1' })
   copyStorage(bob, alice)
-  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const aliceChat = (await chatPlugin.client.context(testContext({})))(testContext(alice.instanceContext))
   const rooms = await aliceChat.listCachedRooms()
   const byId = new Map(rooms.map((entry) => [entry.id, entry.name]))
   assert.equal(byId.get(auto.id), 'Bob + Carol')
@@ -304,7 +305,7 @@ test('legacy direct titles backfill peer names and repair missing viewer entries
     return { ok: false, status: 404, json: async () => ({}) }
   }
   try {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const legacy = await chat.createRoom('Grandalf')
     await chat.updateRoomMetadata(legacy.id, { name: 'Grandalf', direct: true })
     const fresh = await chat.createRoom('Thomas')
@@ -345,7 +346,7 @@ test('repairRoomNames fills the creator entry into direct-room metadata', async 
     return { ok: false, status: 404, json: async () => ({}) }
   }
   try {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const room = await chat.createRoom('Thomas')
     await chat.updateRoomMetadata(room.id, {
       name: 'Thomas',
@@ -395,7 +396,7 @@ test('findDirectRoomForPeer selects the most recently active direct room', async
     return { ok: false, status: 404, json: async () => ({}) }
   }
   try {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const older = await chat.createRoom('Grandalf')
     await chat.updateRoomMetadata(older.id, { name: 'Grandalf', direct: true })
     const newer = await chat.createRoom('Grandalf')
@@ -427,7 +428,7 @@ test('updateRoomMetadata re-encrypts metadata and PATCHes the server', async () 
     return { ok: true, json: async () => ({ room_id: 'r', metadata_version: 2 }) }
   }
   try {
-    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
     const room = await chat.createRoom('Ops')
     const next = await chat.updateRoomMetadata(room.id, { name: 'Renamed', description: 'daily' })
 

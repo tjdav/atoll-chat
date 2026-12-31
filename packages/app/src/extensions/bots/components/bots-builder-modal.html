@@ -444,7 +444,7 @@
         uiPreviewStatus.textContent = i18n.t('bots.builderPreviewUiWorking')
         try {
           if (!compose || compose.kind !== 'composition') throw new Error(i18n.t('bots.builderComposeFirst'))
-          if (typeof bot.ensureUserEncryptionKey === 'function') await bot.ensureUserEncryptionKey()
+          await bot.ensureUserEncryptionKey()
           const compiled = await bot.buildCompile(buildUiPreviewCompileRequest({
             composition: compose,
             intent: intentInput.value,

@@ -103,7 +103,7 @@
     const updateRowAvatar = (row, item) => {
       const ticket = String(Number(row.dataset.avatarTicket || 0) + 1)
       row.dataset.avatarTicket = ticket
-      if (!item?.roomId || !chat?.roomDefaultAvatar) {
+      if (!item?.roomId || !chat.roomDefaultAvatar) {
         row.removeAttribute('avatar-src')
         return
       }
@@ -168,7 +168,7 @@
       return null
     }
 
-    chat?.onUserAvatarChange?.(() => {
+    chat.onUserAvatarChange(() => {
       for (const container of [todayList, yesterdayList, earlierList]) {
         for (const row of container.querySelectorAll('.history-row')) {
           const item = findItem(row.dataset.callId)
@@ -264,7 +264,7 @@
     // A room-scoped route can show the server's history for that room; keep
     // the loading state until it settles so an empty history is not flashed.
     const routeId = router.getRoute().id
-    const serverHistory = Boolean(routeId && typeof call.loadServerHistory === 'function')
+    const serverHistory = Boolean(routeId)
     if (serverHistory) activeServerLoads += 1
     sync()
     if (serverHistory) {

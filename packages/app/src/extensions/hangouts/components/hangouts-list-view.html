@@ -55,7 +55,7 @@
       if (item?.createdByMe || item?.serverCanDelete) return true
       const roomId = item?.roomId || activeRoomId()
       const mode = moderationModes.get(roomId) || 'messenger'
-      return canDo(chat.roomRole?.(roomId) ?? null, 'deleteSession', mode)
+      return canDo(chat.roomRole(roomId) ?? null, 'deleteSession', mode)
     }
 
     const ensurePermissions = (roomId) => {
@@ -63,8 +63,8 @@
       requestedModes.add(roomId)
       void import('../../../lib/chat/permissions.js').then(async ({ canDo: check }) => {
         canDo = check
-        const mode = await Promise.resolve(chat.effectiveModerationMode?.(roomId) ?? 'messenger')
-          .catch?.(() => 'messenger') ?? 'messenger'
+        const mode = await Promise.resolve(chat.effectiveModerationMode(roomId) ?? 'messenger')
+          .catch(() => 'messenger') ?? 'messenger'
         moderationModes.set(roomId, mode)
         if (!signal.aborted) sync()
       }).catch(() => {})

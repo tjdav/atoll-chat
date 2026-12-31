@@ -70,7 +70,7 @@
     let localSeq = 0
     const syncLocal = async () => {
       const seq = ++localSeq
-      const local = await chat.listLocal?.(activeRoomId()) ?? []
+      const local = await chat.listLocal(activeRoomId()) ?? []
       if (seq !== localSeq || signal.aborted) return
       const next = local.length > 0
       if (state.hasLocal !== next) state.hasLocal = next
@@ -82,9 +82,9 @@
       const roomId = activeRoomId()
       let src = ''
       try {
-        const metadata = await chat.roomMetadata?.(roomId)
+        const metadata = await chat.roomMetadata(roomId)
         src = await resolveStoredRoomAvatar(chat, metadata)
-        if (!src) src = await Promise.resolve(chat.roomDefaultAvatar?.(roomId, metadata)).catch?.(() => '') ?? ''
+        if (!src) src = await Promise.resolve(chat.roomDefaultAvatar(roomId, metadata)).catch(() => '') ?? ''
       } catch {}
       if (seq !== avatarSeq || signal.aborted) return
       if (state.avatarSrc !== src) state.avatarSrc = src
@@ -116,8 +116,8 @@
           const botId = grant?.bot_id ?? grant?.botId
           return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
         }))
-        const role = chat.roomRole?.(roomId) ?? null
-        const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null) ?? null
+        const role = chat.roomRole(roomId) ?? null
+        const metadata = await chat.roomMetadata(roomId).catch(() => null) ?? null
         has = collectRoomCapsuleSurfaces({
           grants: active,
           metas,
@@ -130,9 +130,9 @@
     }
 
     chat.onLocalChange(syncLocal, signal)
-    chat.onRoomsChange?.(() => { void syncAvatar(); void syncCapsules() }, signal)
-    chat.onUserAvatarChange?.(() => { void syncAvatar() }, signal)
-    chat.onPeerProfileChange?.(() => { void syncAvatar() }, signal)
+    chat.onRoomsChange(() => { void syncAvatar(); void syncCapsules() }, signal)
+    chat.onUserAvatarChange(() => { void syncAvatar() }, signal)
+    chat.onPeerProfileChange(() => { void syncAvatar() }, signal)
     router.subscribe(() => {
       void syncLocal()
       void syncAvatar()

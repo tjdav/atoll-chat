@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -28,8 +29,8 @@ const createSecureStorage = (initial = {}) => {
 }
 
 const createAuth = async ({ secureStorage = createSecureStorage(), storeActions = { set () {} } } = {}) => {
-  const factory = await authPlugin.client.context({})
-  return factory({ secureStorage, storeActions })
+  const factory = await authPlugin.client.context(testContext({}))
+  return factory(testContext({ secureStorage, storeActions }))
 }
 
 test('auth boot clears a rejected token and records the HTTP status', async () => {

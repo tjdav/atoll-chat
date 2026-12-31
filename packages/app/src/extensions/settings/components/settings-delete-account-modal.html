@@ -31,7 +31,7 @@
 
   export async function client({ refs, auth, storage, secureStorage, signal }) {
     refs('modal').addEventListener('modal-confirm', async () => {
-      const token = auth.getToken?.()
+      const token = auth.getToken()
       if (token) {
         const { passkeyRequiredFromResponse, verifyPasskeyStepup } = await import('../../../lib/auth/passkeys.js')
         const deleteAccount = () => fetch('/api/v1/users/me', {

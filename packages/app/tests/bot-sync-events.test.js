@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -7,19 +8,19 @@ import storagePlugin from '../src/plugins/storage-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
 test('sync bot_updates dispatch in order to bot plugin listeners and surface hints', async () => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const sqlite = await storage.openSqlite('u-bot-sync', { driver: createNodeDriver() })
-  const sync = (await syncPlugin.client.context({}))({
+  const sync = (await syncPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-bot-sync' }) },
     storage,
     secureStorage: { get: async () => null }
-  })
-  const bot = (await botPlugin.client.context({}))({
+  }))
+  const bot = (await botPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-bot-sync' }) },
     capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
     storage: { repos: async () => sqlite.repos },
     sync
-  })
+  }))
 
   const syncEvents = []
   const surfaces = []
@@ -75,28 +76,28 @@ test('sync bot_updates dispatch in order to bot plugin listeners and surface hin
 })
 
 test('bot listener subscriptions clean up when their signal aborts', async () => {
-  const sync = (await syncPlugin.client.context({}))({
+  const sync = (await syncPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => null },
     secureStorage: { get: async () => null }
-  })
-  const bot = (await botPlugin.client.context({}))({
+  }))
+  const bot = (await botPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
     sync
-  })
-  const storage = (await storagePlugin.client.context({}))({})
+  }))
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const sqlite = await storage.openSqlite('u-bot-sync-cleanup', { driver: createNodeDriver() })
-  const syncWithStorage = (await syncPlugin.client.context({}))({
+  const syncWithStorage = (await syncPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-bot-sync-cleanup' }) },
     storage,
     secureStorage: { get: async () => null }
-  })
-  const listenerBot = (await botPlugin.client.context({}))({
+  }))
+  const listenerBot = (await botPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-bot-sync-cleanup' }) },
     capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
     storage: { repos: async () => sqlite.repos },
     sync: syncWithStorage
-  })
+  }))
   const controller = new AbortController()
   const seen = []
   listenerBot.onSurfaceUpdated((payload) => seen.push(payload), controller.signal)

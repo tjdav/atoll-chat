@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
@@ -46,13 +47,13 @@ const waitFor = async (condition, timeoutMs = 3000) => {
 }
 
 const createHarness = async (database = null) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-queue', { driver: createNodeDriver(database ?? undefined) })
-  const cryptoApi = (await cryptoPlugin.client.context({}))({})
-  const outbox = (await outboxPlugin.client.context({}))({
+  const cryptoApi = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-queue' }) },
     storage
-  })
+  }))
   const chatContext = {
     auth: { session: () => ({ user_id: 'u-queue' }) },
     storage,
@@ -63,8 +64,8 @@ const createHarness = async (database = null) => {
     preferences: { get: () => null, set: () => {}, delete: () => {}, keys: () => [] },
     i18n: { t: (key) => key }
   }
-  const chatFactory = await chatPlugin.client.context({})
-  const chat = chatFactory(chatContext)
+  const chatFactory = await chatPlugin.client.context(testContext({}))
+  const chat = chatFactory(testContext(chatContext))
   return {
     chat,
     chatFactory,

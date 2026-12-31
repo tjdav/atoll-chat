@@ -28,6 +28,7 @@ Last verified against **Coralite 1.5.0** on 2026-11-28 using `packages/design` a
 - `client.context` / `server.context` Phase 1: async API factory using `pluginContext`.
 - Only `store` uses init. Nine plugins (auth, sync, preferences, chat, socket, outbox, push, deepLink, turn) create their API in context Phase 1.
 - No singleton guards, ever.
+- Never optional-chain guaranteed plugin or framework services/methods; only guard nullable results, optional callbacks or documented optional inputs.
 - Canonical 34-plugin order is defined once in V2-00b and enforced by V2-00g.
 
 ## Styling and structure

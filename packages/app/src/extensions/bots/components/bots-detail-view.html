@@ -255,13 +255,13 @@
           } else {
             const [bindingsRaw, roomsRaw] = await Promise.all([
               bot.listCapsuleAssetBindings(capsule.id, activeVersion).catch(() => []),
-              chat?.listRooms ? chat.listRooms().catch(() => []) : Promise.resolve([])
+              chat.listRooms().catch(() => [])
             ])
             if (signal.aborted) return
             const bindings = normalizeAssetBindings(bindingsRaw)
             const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
             const sessionsByRoom = {}
-            if (assetSlots.some((slot) => slot.scope === 'session') && typeof session?.list === 'function' && rooms.length > 0) {
+            if (assetSlots.some((slot) => slot.scope === 'session') && rooms.length > 0) {
               await Promise.all(rooms.map(async (room) => {
                 try {
                   const list = await session.list(room.id)
@@ -843,8 +843,8 @@
           await sync()
         } catch {}
       }
-      bot.subscribeInboxHints?.(refresh, local.signal)
-      bot.onReconnect?.(refresh, local.signal)
+      bot.subscribeInboxHints(refresh, local.signal)
+      bot.onReconnect(refresh, local.signal)
       const timer = setInterval(refresh, 15_000)
       local.signal.addEventListener('abort', () => clearInterval(timer), { once: true })
     }

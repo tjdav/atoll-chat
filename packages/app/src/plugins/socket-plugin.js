@@ -21,7 +21,7 @@ export default definePlugin({
         /** disconnected | connecting | connected | reconnecting */
         state: () => client.state(),
         connect: async () => {
-          const caps = await instanceContext?.capabilities?.get?.()
+          const caps = await instanceContext.capabilities.get()
           const wsCaps = caps?.websocket
           if (!wsCaps?.url) return
           client.connect({
@@ -32,7 +32,7 @@ export default definePlugin({
             // native vault, which would prompt for biometrics on every socket
             // resume/reconnect after backgrounding.
             getToken: async () =>
-              getSessionToken() ?? (await instanceContext?.secureStorage?.get?.('session_token'))
+              getSessionToken() ?? (await instanceContext.secureStorage.get('session_token'))
           })
         },
         disconnect: () => client.disconnect(),

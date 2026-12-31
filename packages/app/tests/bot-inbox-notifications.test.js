@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -30,8 +31,8 @@ const createHarness = async ({ prefs = { allow_direct_messages: true, blocked: f
     }
     return { ok: false, status: 404, json: async () => ({}) }
   }
-  const factory = await botPlugin.client.context({})
-  const plugin = factory({
+  const factory = await botPlugin.client.context(testContext({}))
+  const plugin = factory(testContext({
     auth: { session: () => ({ user_id: 'u_me' }) },
     capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
     sync: { onBotUpdate: (callback) => { syncCallback = callback } },
@@ -45,7 +46,7 @@ const createHarness = async ({ prefs = { allow_direct_messages: true, blocked: f
     notificationRouter: { route: (notification, context) => { routed.push({ notification, context }) } },
     lifecycle: { isForeground: () => true, backgroundedFor: () => 0 },
     i18n: { t: (key) => key }
-  })
+  }))
   return {
     plugin,
     routed,

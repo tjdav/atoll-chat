@@ -181,19 +181,17 @@
       }, { signal })
       surfaceEl.appendChild(surfaceHost)
 
-      surfaceSyncOff = typeof bot.onSurfaceUpdated === 'function'
-        ? bot.onSurfaceUpdated((payload) => {
-            if (surfaceGeneration !== stateGeneration || signal.aborted) return
-            const surfaceId = payload?.surfaceId ?? payload?.surface_id
-            if (surfaceId && surfaceId !== model.surface.id) return
-            const botId = payload?.botId ?? payload?.bot_id
-            if (botId && botId !== model.botId) return
-            const sequence = Number(payload?.sequence)
-            void refreshSurfaceState(model, surfaceGeneration, {
-              eventSequence: Number.isFinite(sequence) ? sequence : null
-            })
-          }, signal)
-        : null
+      surfaceSyncOff = bot.onSurfaceUpdated((payload) => {
+        if (surfaceGeneration !== stateGeneration || signal.aborted) return
+        const surfaceId = payload?.surfaceId ?? payload?.surface_id
+        if (surfaceId && surfaceId !== model.surface.id) return
+        const botId = payload?.botId ?? payload?.bot_id
+        if (botId && botId !== model.botId) return
+        const sequence = Number(payload?.sequence)
+        void refreshSurfaceState(model, surfaceGeneration, {
+          eventSequence: Number.isFinite(sequence) ? sequence : null
+        })
+      }, signal)
 
       activeBridge = capsule.createActionBridge({
         manifest: {
@@ -265,16 +263,12 @@
           const botId = grant.bot_id ?? grant.botId
           return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
         })),
-        (typeof bot.listRoomSurfaces === 'function'
-          ? Promise.resolve(bot.listRoomSurfaces(roomId)).catch(() => [])
-          : Promise.resolve([])),
-        (typeof session?.list === 'function'
-          ? Promise.resolve(session.list(roomId)).catch(() => [])
-          : Promise.resolve([]))
+        Promise.resolve(bot.listRoomSurfaces(roomId)).catch(() => []),
+        Promise.resolve(session.list(roomId)).catch(() => [])
       ])
       if (signal.aborted) return
-      const role = chat.roomRole?.(roomId) ?? null
-      const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null) ?? null
+      const role = chat.roomRole(roomId) ?? null
+      const metadata = await chat.roomMetadata(roomId).catch(() => null) ?? null
       if (signal.aborted) return
       const sessionsById = new Map((Array.isArray(sessions) ? sessions : [])
         .filter((entry) => entry?.id)

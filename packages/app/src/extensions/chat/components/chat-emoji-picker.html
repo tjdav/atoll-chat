@@ -71,11 +71,11 @@
         if (signal.aborted) return
         const picker = document.createElement('emoji-picker')
         picker.dataset.source = '/assets/emoji-data.json'
-        picker.setAttribute('locale', i18n?.locale === 'fr' ? 'fr' : 'en')
+        picker.setAttribute('locale', i18n.locale === 'fr' ? 'fr' : 'en')
         picker.addEventListener('emoji-click', (event) => {
           const emoji = event.detail?.unicode
           if (!emoji) return
-          storeActions?.set?.('emojiSelected', { emoji, context, messageId: host.getAttribute('message-id') || null, ts: Date.now() })
+          storeActions.set('emojiSelected', { emoji, context, messageId: host.getAttribute('message-id') || null, ts: Date.now() })
         }, { signal })
         container.appendChild(picker)
       } catch {
@@ -104,7 +104,7 @@
         img.height = 64
         cell.appendChild(img)
         cell.addEventListener('click', () => {
-          storeActions?.set?.('stickerSelected', {
+          storeActions.set('stickerSelected', {
             pack_id: manifest.id,
             sticker_id: sticker.id,
             ts: Date.now()

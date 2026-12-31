@@ -49,7 +49,7 @@ export function bindUserAvatar({ chat, userId, name = '', img, initialsEl = null
 
   const load = async () => {
     const mine = ++generation
-    if (!userId || !chat?.userAvatar) {
+    if (!userId) {
       show('')
       return
     }
@@ -58,7 +58,7 @@ export function bindUserAvatar({ chat, userId, name = '', img, initialsEl = null
     show(src)
   }
 
-  const off = chat?.onUserAvatarChange?.((changedUserId) => {
+  const off = chat.onUserAvatarChange((changedUserId) => {
     if (!changedUserId || changedUserId === userId) void load()
   }, signal)
   signal?.addEventListener?.('abort', () => { if (typeof off === 'function') off() }, { once: true })

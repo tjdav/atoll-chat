@@ -82,7 +82,7 @@
           anchor.rel = 'noopener noreferrer'
         }
         if (mentions.length > 0) {
-          decorateMentions(output, text, mentions, auth?.session?.()?.user_id ?? null)
+          decorateMentions(output, text, mentions, auth.session()?.user_id ?? null)
         }
       } catch {
         if (current === generation) output.textContent = text

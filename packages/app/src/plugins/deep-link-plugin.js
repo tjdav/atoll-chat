@@ -61,11 +61,11 @@ export default definePlugin({
         : null
 
       return (instanceContext) => {
-        const navigate = (route) => instanceContext?.router?.navigate?.(route)
+        const navigate = (route) => instanceContext.router.navigate(route)
 
         /** Replays links queued before authentication. */
         const consume = () => {
-          if (!instanceContext?.auth?.session?.()) return false
+          if (!instanceContext.auth.session()) return false
           const queue = readQueue()
           if (queue.length === 0) return false
           writeQueue([])
@@ -88,7 +88,7 @@ export default definePlugin({
             if (parsed.key === last.key && now - last.at < DEDUP_MS) return false
             last = { key: parsed.key, at: now }
 
-            if (!instanceContext?.auth?.session?.()) {
+            if (!instanceContext.auth.session()) {
               writeQueue([...readQueue(), parsed.route])
               return false
             }
@@ -147,7 +147,7 @@ export default definePlugin({
           if (launchUrl) await api.receive(launchUrl, 'launch')
         })()
 
-        instanceContext?.auth?.onSessionChange?.((session) => {
+        instanceContext.auth.onSessionChange((session) => {
           if (session) consume()
         })
         consume()

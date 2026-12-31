@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -18,7 +19,7 @@ function stubFetch(responses = []) {
   return { calls, restore: () => { globalThis.fetch = original } }
 }
 
-const chat = async () => (await chatPlugin.client.context({}))({})
+const chat = async () => (await chatPlugin.client.context(testContext({})))(testContext({}))
 
 test('read state is debounced and then posts the exact server payload', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -30,11 +31,11 @@ test('Capacitor plugins take precedence over the web fallback', async () => {
     assert.equal(await callNative('Biometrics', 'verify'), true)
     assert.deepEqual(await callNative('Pickers', 'contact'), { name: 'Alice' })
 
-    const biometrics = (await biometricsPlugin.client.context({}))({})
+    const biometrics = (await biometricsPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(biometrics.platform(), 'ios')
     assert.equal(await biometrics.verify(), true)
 
-    const pickers = (await pickersPlugin.client.context({}))({})
+    const pickers = (await pickersPlugin.client.context(testContext({})))(testContext({}))
     assert.deepEqual(await pickers.contact(), { name: 'Alice' })
   })
 })
@@ -106,7 +107,7 @@ test('secure storage delegates to the native plugin on Capacitor without a JS ca
       }
     }
   }, async () => {
-    const storage = (await secureStoragePlugin.client.context({}))({})
+    const storage = (await secureStoragePlugin.client.context(testContext({})))(testContext({}))
     assert.equal(await storage.get('token'), 'native-secret')
     assert.equal(await storage.set('token', 'native-secret'), 'native-secret')
     assert.equal(await storage.get('token'), 'native-secret')
@@ -126,7 +127,7 @@ test('secure storage fails closed on Capacitor when the native plugin is missing
   await withWindow({
     Capacitor: { getPlatform: () => 'android', Plugins: {} }
   }, async () => {
-    const storage = (await secureStoragePlugin.client.context({}))({})
+    const storage = (await secureStoragePlugin.client.context(testContext({})))(testContext({}))
     await assert.rejects(() => storage.get('derived:key'), /SecureStorage native plugin is unavailable/)
     await assert.rejects(() => storage.set('derived:key', 'android-secret'), /SecureStorage native plugin is unavailable/)
     await assert.rejects(() => storage.delete('derived:key'), /SecureStorage native plugin is unavailable/)
@@ -136,7 +137,7 @@ test('secure storage fails closed on Capacitor when the native plugin is missing
 
 test('secure storage falls back to an in-memory store on web', async () => {
   await withWindow({}, async () => {
-    const storage = (await secureStoragePlugin.client.context({}))({})
+    const storage = (await secureStoragePlugin.client.context(testContext({})))(testContext({}))
     assert.equal(await storage.get('missing'), null)
     await storage.set('derived:key', 'secret')
     assert.equal(await storage.get('derived:key'), 'secret')
@@ -162,7 +163,7 @@ test('native secure storage failures reject instead of falling back', async () =
       }
     }
   }, async () => {
-    const storage = (await secureStoragePlugin.client.context({}))({})
+    const storage = (await secureStoragePlugin.client.context(testContext({})))(testContext({}))
     await assert.rejects(() => storage.get('token'), /keystore unavailable/)
     await assert.rejects(() => storage.set('token', 'cached'), /keystore unavailable/)
     await assert.rejects(() => storage.delete('token'), /keystore unavailable/)
@@ -185,7 +186,7 @@ test('biometrics unwraps native Capacitor results and refreshes enrolled state',
       }
     }
   }, async () => {
-    const api = (await biometricsPlugin.client.context({}))({})
+    const api = (await biometricsPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(api.platform(), 'android')
     assert.equal(await api.available(), true)
     assert.equal(api.enrolled(), true)
@@ -211,7 +212,7 @@ test('deepLink listens to Tauri atoll:deep-link events and calls UnlistenFn on c
       }
     }
   }, async () => {
-    const deepLink = (await deepLinkPlugin.client.context({}))({})
+    const deepLink = (await deepLinkPlugin.client.context(testContext({})))(testContext({}))
     const received = []
     const stop = await deepLink.onOpenUrl((url) => received.push(url))
     registeredHandler({ payload: 'atoll://join?code=abc123' })
@@ -233,14 +234,14 @@ test('biometrics falls back to a WebAuthn platform credential', async () => {
   Object.defineProperty(globalThis.navigator, 'credentials', { configurable: true, value: credentials })
   globalThis.PublicKeyCredential = { isUserVerifyingPlatformAuthenticatorAvailable: async () => true }
   try {
-    const api = (await biometricsPlugin.client.context({}))({
+    const api = (await biometricsPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
       secureStorage: {
         get: async (key) => stored.get(key) ?? null,
         set: async (key, value) => stored.set(key, value),
         delete: async (key) => stored.delete(key)
       }
-    })
+    }))
 
     assert.equal(await api.available(), true)
     assert.equal(await api.enrol(), true)

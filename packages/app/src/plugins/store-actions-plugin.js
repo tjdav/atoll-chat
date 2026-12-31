@@ -23,14 +23,13 @@ export default definePlugin({
   client: {
     context: (pluginContext) => {
       // The framework store is part of the plugin's global context.
-      const store = pluginContext?.store
+      const store = pluginContext.store
       return () => ({
-        get: (key) => store?.[key],
+        get: (key) => store[key],
         set: (key, value) => {
-          if (store) store[key] = value
+          store[key] = value
         },
         subscribe(key, callback, options) {
-          if (!store?.subscribe) return () => {}
           const unsubscribe = store.subscribe(key, callback)
           options?.signal?.addEventListener('abort', unsubscribe, { once: true })
           return unsubscribe

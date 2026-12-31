@@ -16,14 +16,14 @@ export default definePlugin({
         const api = createBotApi()
         const enabled = async () => {
           try {
-            const capabilities = await instanceContext?.capabilities?.get?.() ?? {}
+            const capabilities = await instanceContext.capabilities.get() ?? {}
             return Boolean(capabilities.bots_enabled && capabilities.capsules_enabled)
           } catch { return false }
         }
-        const createSurfaceStateCache = (options = {}) => surfaceState.createSurfaceStateCache({
-          repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
-          ...options
-        })
+        const createSurfaceStateCache = async (options = {}) => {
+          const repo = options.repo ?? (await instanceContext.storage.repos()).surfaceStateCache
+          return surfaceState.createSurfaceStateCache({ ...options, repo })
+        }
         return {
           enabled,
           surfaceState,
@@ -41,7 +41,7 @@ export default definePlugin({
           mount: (options = {}) => {
             const result = host.mountCapsule(options)
             if (!result.mounted) {
-              if (instanceContext?.store?.set) instanceContext.store.set('toast', { message: `Capsule failed: ${result.error}`, kind: 'error' })
+              instanceContext.storeActions.set('toast', { message: `Capsule failed: ${result.error}`, kind: 'error' })
               return result
             }
             return result

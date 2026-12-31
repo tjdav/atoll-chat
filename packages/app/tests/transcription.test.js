@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -227,9 +228,9 @@ test('web transcribe rejects unsupported languages without Whisper fallback', as
 test('transcription plugin exposes TinyASR catalog and deletion', async () => {
   const cacheStore = createModelCache({ caches: null })
   const manifest = manifestFixture('https://chat.test/models/stt/v1/')
-  const api = (await transcriptionPlugin.client.context({}))({
+  const api = (await transcriptionPlugin.client.context(testContext({})))(testContext({
     capabilities: { get: async () => ({ stt_models_base_url: 'https://chat.test/models/stt/v1/' }) }
-  })
+  }))
   assert.deepEqual(api.modes(), ['fast'])
   assert.deepEqual(api.multilingualModels(), [])
 

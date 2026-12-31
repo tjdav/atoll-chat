@@ -455,7 +455,7 @@
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
     const { ROOM_THEMES, normalizeRoomTheme, roomThemePreferenceKey } = await import('../../../lib/chat/themes.js')
     const themeKey = roomThemePreferenceKey(roomId)
-    state.roomTheme = normalizeRoomTheme(preferences?.get?.(themeKey))
+    state.roomTheme = normalizeRoomTheme(preferences.get(themeKey))
     const themeOrder = ROOM_THEMES.map((theme) => theme.id)
     const surface = refs('surface')
     const focusThemeOption = (id) => {
@@ -466,10 +466,10 @@
     const chooseRoomTheme = (id, focus = false) => {
       const next = normalizeRoomTheme(id)
       state.roomTheme = next
-      preferences?.set?.(themeKey, next)
+      preferences.set(themeKey, next)
       if (focus) focusThemeOption(next)
     }
-    preferences?.subscribe?.(themeKey, (value) => {
+    preferences.subscribe(themeKey, (value) => {
       state.roomTheme = normalizeRoomTheme(value)
     }, { signal })
     surface.addEventListener('click', (event) => {
@@ -494,13 +494,13 @@
     const readAloudKey = `room:readAloud:${roomId}`
     const readAloudToggle = refs('readAloudToggle')
     const syncReadAloudAvailability = () => {
-      state.readAloudUnavailable = speech.availability?.() === 'unavailable'
+      state.readAloudUnavailable = speech.availability() === 'unavailable'
       if (state.readAloudUnavailable) readAloudToggle.setAttribute('disabled', '')
       else readAloudToggle.removeAttribute('disabled')
     }
     syncReadAloudAvailability()
-    void speech.ready?.()?.then?.(syncReadAloudAvailability)
-    const stopReadAloudAvailability = speech.onAvailabilityChange?.(syncReadAloudAvailability)
+    void speech.ready().then(syncReadAloudAvailability)
+    const stopReadAloudAvailability = speech.onAvailabilityChange(syncReadAloudAvailability)
     if (typeof stopReadAloudAvailability === 'function') {
       signal.addEventListener('abort', stopReadAloudAvailability, { once: true })
     }
@@ -645,7 +645,7 @@
     refs('blockBtn').addEventListener('click', async () => {
       const peerId = state.peerId
       if (!peerId) return
-      await blocked.ready?.()
+      await blocked.ready()
       if (blocked.isBlocked(peerId)) await blocked.remove(peerId)
       else await blocked.add(peerId)
       state.peerBlocked = blocked.isBlocked(peerId)
@@ -658,10 +658,10 @@
     }, { signal })
 
     // Reflect the stored timer and mute; both persist per room across reloads.
-    refs('timerSelect').value = String(chat.disappearingTimer?.(roomId) ?? 0)
-    refs('muteToggle').checked = Boolean(chat.isRoomMuted?.(roomId))
+    refs('timerSelect').value = String(chat.disappearingTimer(roomId) ?? 0)
+    refs('muteToggle').checked = Boolean(chat.isRoomMuted(roomId))
     refs('muteToggle').addEventListener('change', () => {
-      chat.setRoomMuted?.(roomId, refs('muteToggle').checked)
+      chat.setRoomMuted(roomId, refs('muteToggle').checked)
     }, { signal })
     // Per-room override of the global message-preview privacy setting.
     const previewsKey = `room:previews:${roomId}`
@@ -674,8 +674,8 @@
     readAloudToggle.checked = storedAutoRead != null
       ? Boolean(storedAutoRead)
       : settings.get('readAloudAuto') === true
-    refs('readReceiptsToggle').checked = chat.readReceipts?.(roomId) !== false
-    refs('typingIndicatorsToggle').checked = chat.typingIndicators?.(roomId) !== false
+    refs('readReceiptsToggle').checked = chat.readReceipts(roomId) !== false
+    refs('typingIndicatorsToggle').checked = chat.typingIndicators(roomId) !== false
     // The select is managed outside reactive state: every reactive write
     // re-renders the modal and would reset it. A local value plus the keeper
     // below survives those renders.
@@ -688,16 +688,16 @@
       const target = event.target
       if (!target) return
       if (target.dataset?.action === 'room-read-receipts') {
-        chat.setRoomReadReceipts?.(roomId, target.checked)
+        chat.setRoomReadReceipts(roomId, target.checked)
       } else if (target.dataset?.action === 'room-typing-indicators') {
-        chat.setRoomTypingIndicators?.(roomId, target.checked)
+        chat.setRoomTypingIndicators(roomId, target.checked)
       } else if (target.dataset?.action === 'room-read-aloud') {
         if (!state.readAloudUnavailable) preferences.set(readAloudKey, Boolean(target.checked))
       } else if (target.name === 'retentionDays') {
         retentionTouched = true
         retentionSelection = target.value
       } else if (target.dataset?.action === 'auto-download') {
-        chat.setAutoDownload?.(roomId, target.dataset.kind, target.checked)
+        chat.setAutoDownload(roomId, target.dataset.kind, target.checked)
       }
     }, { signal })
 
@@ -713,11 +713,11 @@
     const previewRetention = async () => {
       if (!roomId) return
       const raw = retentionValue()
-      const effective = Number(chat.roomLimits?.(roomId)?.effectiveRetentionDays ?? 0)
+      const effective = Number(chat.roomLimits(roomId)?.effectiveRetentionDays ?? 0)
       const days = raw === '' ? effective : Number(raw)
       state.retentionStatusMessage = ''
       try {
-        const preview = await chat.roomRetentionPreview?.(roomId, days)
+        const preview = await chat.roomRetentionPreview(roomId, days)
         const messages = Number(preview?.messages_affected ?? 0)
         const attachments = Number(preview?.attachments_affected ?? 0)
         state.retentionPreviewMessage = messages + attachments === 0
@@ -734,14 +734,14 @@
       const days = raw === '' ? null : Number(raw)
       state.retentionPreviewMessage = ''
       try {
-        const result = await chat.updateRoomRetention?.(roomId, days)
+        const result = await chat.updateRoomRetention(roomId, days)
         const savedRetention = result?.retentionDays ?? days
         const effective = result?.effectiveRetentionDays ?? 0
         retentionSelection = savedRetention == null ? '' : String(savedRetention)
         refs('retentionSelect').value = retentionSelection
         state.retentionCurrentLabel = currentRetentionText(savedRetention, effective)
         state.retentionStatusMessage = savedRetentionText(savedRetention, effective)
-        state.maxFileSizeLabel = formatMax(chat.roomLimits?.(roomId))
+        state.maxFileSizeLabel = formatMax(chat.roomLimits(roomId))
       } catch (error) {
         state.retentionStatusMessage = error?.status === 403
           ? i18n.t('chatroomsettingsmodal.text.retentionForbidden')
@@ -756,7 +756,7 @@
       const key = SECTION_STATE[section]
       if (!key) return
       state[key] = !state[key]
-      preferences?.set?.(sectionPreference(section), state[key])
+      preferences.set(sectionPreference(section), state[key])
     }
 
     const formatBytes = (bytes) => {
@@ -767,7 +767,7 @@
     }
 
     const refreshStorage = async () => {
-      const usage = await chat.roomStorageUsage?.(roomId).catch?.(() => null)
+      const usage = await chat.roomStorageUsage(roomId).catch(() => null)
       state.storageLabel = i18n.t('chatroomsettingsmodal.text.storageUsed', {
         files: formatBytes(usage?.attachmentBytes ?? 0),
         count: usage?.attachmentCount ?? 0,
@@ -779,7 +779,7 @@
       if (!roomId) return
       const raw = refs('moderationSelect').value
       try {
-        const saved = await chat.updateRoomModeration?.(roomId, raw === '' ? null : raw)
+        const saved = await chat.updateRoomModeration(roomId, raw === '' ? null : raw)
         state.moderationStatusMsg = i18n.t('chatroomsettingsmodal.text.moderationSaved', {
           mode: saved ?? i18n.t('chatroomsettingsmodal.text.moderationInherit')
         })
@@ -791,7 +791,7 @@
     }
 
     const clearCache = async () => {
-      const result = await chat.clearRoomCache?.(roomId).catch?.(() => null)
+      const result = await chat.clearRoomCache(roomId).catch(() => null)
       state.cacheStatusMessage = i18n.t('chatroomsettingsmodal.text.cacheCleared', { count: result?.cleared ?? 0 })
       await refreshStorage()
     }
@@ -821,12 +821,12 @@
         router.dismiss()
         return
       }
-      const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
+      const current = await chat.roomMetadata(roomId).catch(() => null)
       if (current?.name_auto && name === (autoNameTitle || state.roomNameText)) {
         router.dismiss()
         return
       }
-      await chat.updateRoomMetadata?.(roomId, { name, name_auto: false }).catch?.(() => null)
+      await chat.updateRoomMetadata(roomId, { name, name_auto: false }).catch(() => null)
       router.dismiss()
     }, { signal })
 
@@ -837,9 +837,9 @@
     /** Display source for the stored avatar: attachment first, legacy data URL after. */
     const storedAvatar = async (meta) => {
       if (meta?.avatar_meta) {
-        const cached = chat.attachmentPreviewUrl?.(meta.avatar_meta)
+        const cached = chat.attachmentPreviewUrl(meta.avatar_meta)
         if (cached) return cached
-        const loaded = await chat.loadAttachmentPreview?.(meta.avatar_meta).catch?.(() => null)
+        const loaded = await chat.loadAttachmentPreview(meta.avatar_meta).catch(() => null)
         if (loaded) return loaded
       }
       return meta?.avatar ?? ''
@@ -864,16 +864,16 @@
     // The attachment download needs the session: retry once it is restored.
     const resolveAvatar = async () => {
       if (avatarDirty || initialAvatar) return
-      const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
+      const current = await chat.roomMetadata(roomId).catch(() => null)
       let src = await storedAvatar(current)
-      if (!src) src = await Promise.resolve(chat.roomDefaultAvatar?.(roomId, current)).catch?.(() => '') ?? ''
+      if (!src) src = await Promise.resolve(chat.roomDefaultAvatar(roomId, current)).catch(() => '') ?? ''
       if (!src) return
       initialAvatar = src
       state.avatarPreview = src
       setProfileAvatar(src)
     }
-    auth?.onSessionChange?.(() => { void resolveAvatar() }, signal)
-    chat.onUserAvatarChange?.(() => {
+    auth.onSessionChange(() => { void resolveAvatar() }, signal)
+    chat.onUserAvatarChange(() => {
       if (avatarDirty) return
       initialAvatar = ''
       void resolveAvatar()
@@ -890,7 +890,7 @@
       }
       try {
         const { ROOM_AVATAR_LIMITS } = await import('../../../lib/chat/room-avatar.js')
-        const meta = await chat.uploadAttachment?.(roomId, blob, {
+        const meta = await chat.uploadAttachment(roomId, blob, {
           preset: {
             image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
           },
@@ -898,17 +898,17 @@
           thumbnail: false
         })
         if (!meta) return
-        const preview = chat.attachmentPreviewUrl?.(meta) ??
-          await chat.loadAttachmentPreview?.(meta).catch?.(() => null)
+        const preview = chat.attachmentPreviewUrl(meta) ??
+          await chat.loadAttachmentPreview(meta).catch(() => null)
         if (preview) {
           state.avatarPreview = preview
           setProfileAvatar(preview)
         }
-        await chat.updateRoomMetadata?.(roomId, {
+        await chat.updateRoomMetadata(roomId, {
           avatar_file_id: meta.serverAttachmentId ?? meta.id,
           avatar_meta: meta,
           avatar: null
-        }).catch?.(() => null)
+        }).catch(() => null)
       } catch {
         state.avatarPreview = initialAvatar || ''
         setProfileAvatar(state.avatarPreview || state.avatarFallback)
@@ -920,11 +920,11 @@
       initialAvatar = ''
       state.avatarPreview = ''
       setProfileAvatar(state.avatarFallback)
-      await chat.updateRoomMetadata?.(roomId, {
+      await chat.updateRoomMetadata(roomId, {
         avatar: null,
         avatar_file_id: null,
         avatar_meta: null
-      }).catch?.(() => null)
+      }).catch(() => null)
     }, { signal })
 
     // Permission matrix (V2-47b): owner-only settings are hidden, not just
@@ -933,7 +933,7 @@
     // Applied after every listener is attached (async client race); the
     // template defaults to hidden so members never see owner controls.
     const { canDo, moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
-    const role = chat.roomRole?.(roomId) ?? null
+    const role = chat.roomRole(roomId) ?? null
     const applyPermissions = (mode) => {
       state.canManage = canDo(role, 'editMetadata', mode)
       state.canTransfer = canDo(role, 'transferOwnership', mode)
@@ -948,9 +948,9 @@
     applyPermissions('messenger')
 
     // Initial values last: the read awaits storage and must not gate input.
-    const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
+    const metadata = await chat.roomMetadata(roomId).catch(() => null)
     const resolvedTitle = metadata
-      ? await Promise.resolve(chat.roomTitle?.(roomId, metadata)).catch?.(() => '') || ''
+      ? await Promise.resolve(chat.roomTitle(roomId, metadata)).catch(() => '') || ''
       : ''
     autoNameTitle = metadata?.name_auto ? resolvedTitle : ''
     state.roomNameText = resolvedTitle || metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
@@ -965,12 +965,12 @@
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
       const { compositeAvatarMembersDataUrl, excludeRoomAvatarSelf } = await import('../../../lib/chat/room-avatar.js')
       const [memberResult, nicknameRows, peerNames] = await Promise.all([
-        fetchRoomMembers(roomId, { token: auth?.getToken?.() }).catch(() => ({ members: [] })),
-        chat.listNicknames?.(roomId).catch?.(() => []) ?? [],
-        chat.listPeerNames?.().catch?.(() => ({})) ?? {}
+        fetchRoomMembers(roomId, { token: auth.getToken() }).catch(() => ({ members: [] })),
+        chat.listNicknames(roomId).catch(() => []) ?? [],
+        chat.listPeerNames().catch(() => ({})) ?? {}
       ])
       const aliases = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
-      const selfId = auth?.session?.()?.user_id ?? null
+      const selfId = auth.session()?.user_id ?? null
       const nameFor = (member) => displayNameFor(member, {
         nickname: aliases.get(member.userId),
         peerName: peerNames[member.userId],
@@ -986,7 +986,7 @@
         memberResult.members.length === 2 &&
         peers.length === 1
       if (state.isDirect) {
-        await blocked.ready?.()
+        await blocked.ready()
         state.peerId = peers[0].userId
         state.peerName = nameFor(peers[0])
         state.peerBlocked = blocked.isBlocked(state.peerId)
@@ -995,7 +995,7 @@
         id: member.userId ?? member.key,
         name: nameFor(member),
         avatarSrc: member.userId && !member.isBot
-          ? await Promise.resolve(chat.userAvatar?.(member.userId)).catch?.(() => '') ?? ''
+          ? await Promise.resolve(chat.userAvatar(member.userId)).catch(() => '') ?? ''
           : ''
       })))
       state.avatarFallback = await compositeAvatarMembersDataUrl(fallbackMembers)
@@ -1007,11 +1007,11 @@
 
     // Limits live on the server (not in the encrypted metadata); refresh them
     // once so the owner sees the current retention before editing.
-    await chat.refreshRoomMetadata?.(roomId).catch?.(() => null)
+    await chat.refreshRoomMetadata(roomId).catch(() => null)
     // The boot sync can land after this overlay opens: resolve the avatar
     // again once the metadata is refreshed.
     await resolveAvatar()
-    const limits = chat.roomLimits?.(roomId) ?? null
+    const limits = chat.roomLimits(roomId) ?? null
     if (!retentionTouched) {
       retentionSelection = limits?.retentionDays == null ? '' : String(limits.retentionDays)
       refs('retentionSelect').value = retentionSelection
@@ -1022,19 +1022,19 @@
     )
     state.maxFileSizeLabel = formatMax(limits)
 
-    refs('autoPhotosToggle').checked = Boolean(chat.autoDownload?.(roomId, 'image'))
-    refs('autoVideosToggle').checked = Boolean(chat.autoDownload?.(roomId, 'video'))
-    refs('autoDocsToggle').checked = Boolean(chat.autoDownload?.(roomId, 'document'))
+    refs('autoPhotosToggle').checked = Boolean(chat.autoDownload(roomId, 'image'))
+    refs('autoVideosToggle').checked = Boolean(chat.autoDownload(roomId, 'video'))
+    refs('autoDocsToggle').checked = Boolean(chat.autoDownload(roomId, 'document'))
     await refreshStorage()
 
     for (const [section, key] of Object.entries(SECTION_STATE)) {
-      state[key] = Boolean(preferences?.get?.(sectionPreference(section)) ?? false)
+      state[key] = Boolean(preferences.get(sectionPreference(section)) ?? false)
     }
-    refs('moderationSelect').value = chat.roomModerationOverride?.(roomId) ?? ''
+    refs('moderationSelect').value = chat.roomModerationOverride(roomId) ?? ''
     // A room override wins over the instance mode for every permission check.
-    const caps = await capabilities?.get?.().catch?.(() => null)
+    const caps = await capabilities.get().catch(() => null)
     state.botsEnabled = Boolean(caps?.bots_enabled ?? caps?.botsEnabled)
-    const effectiveMode = await chat.effectiveModerationMode?.(roomId).catch?.(() => null)
+    const effectiveMode = await chat.effectiveModerationMode(roomId).catch(() => null)
       ?? moderationModeFromCapabilities(caps)
     applyPermissions(effectiveMode)
   }

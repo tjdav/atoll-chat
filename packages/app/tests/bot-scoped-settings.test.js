@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -22,8 +23,8 @@ test('bot plugin lists room/bot settings and encrypts room setting writes with t
     }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       chat: { roomPublisherKey: async (roomId, epoch, options) => {
@@ -33,7 +34,7 @@ test('bot plugin lists room/bot settings and encrypts room setting writes with t
         return { epoch: 0, secretKey: roomSecret, publicKey: 'pub' }
       } },
       secureStorage: { get: async () => null }
-    })
+    }))
     const roomSettings = await plugin.listRoomSettings('room_1', 'bot_1')
     assert.equal(roomSettings.settings[0].key, 'theme')
     assert.equal(calls[0].url, '/api/v1/rooms/room_1/bots/bot_1/settings')

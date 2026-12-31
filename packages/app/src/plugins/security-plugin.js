@@ -46,11 +46,11 @@ export default definePlugin({
             } catch {}
           }
 
-          const target = userId ?? instanceContext?.auth?.session?.()?.user_id ?? null
-          if (target && instanceContext?.storage?.remove) {
+          const target = userId ?? instanceContext.auth.session()?.user_id ?? null
+          if (target && instanceContext.storage.remove) {
             await safe(() => instanceContext.storage.remove(target))
           }
-          await safe(() => instanceContext?.secureStorage?.clear?.())
+          await safe(() => instanceContext.secureStorage.clear())
 
           blobCache.clear()
           try {

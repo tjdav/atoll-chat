@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -22,7 +23,7 @@ const createContext = () => {
 
 test('local messages are stored in the SQLite local_messages table', async () => {
   const { rows, instanceContext } = createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const first = await chat.addLocal('r1', 'hello from extension', 'core.recipes')
   await chat.addLocal('r1', 'second')
@@ -49,7 +50,7 @@ test('local messages are stored in the SQLite local_messages table', async () =>
 
 test('local message notifications identify composer-submitted results', async () => {
   const { instanceContext } = createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const seen = []
   chat.onLocalChange((roomId, detail) => seen.push({ roomId, detail }))
 

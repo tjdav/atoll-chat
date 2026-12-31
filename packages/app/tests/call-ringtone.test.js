@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -67,11 +68,11 @@ const withAudio = async (AudioCtor, fn) => {
 }
 
 const createApi = async (instanceContext) => {
-  const factory = await callPlugin.client.context({})
-  return factory({
+  const factory = await callPlugin.client.context(testContext({}))
+  return factory(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     ...instanceContext
-  })
+  }))
 }
 
 test('Android incoming ringtone uses the native bridge and stops when the caller cancels', async () => {

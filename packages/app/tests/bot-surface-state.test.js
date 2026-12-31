@@ -1,7 +1,9 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import botPlugin from '../src/plugins/bot-plugin.js'
+import capsulePlugin from '../src/plugins/capsule-plugin.js'
 import {
   createSurfaceStateCache,
   isNewerSurfaceSequence,
@@ -93,12 +95,12 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     return { ok: true, status: 200, json: async () => ({ ok: true }) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
-      storage: { repos: { surfaceStateCache: memoryRepo() } },
+      storage: { repos: async () => ({ surfaceStateCache: memoryRepo() }) },
       auth: { session: () => ({ user_id: 'user_admin' }) }
-    })
+    }))
     await plugin.listRoomBots('room_1')
     await plugin.grantBot('room_1', { capsule_id: 'cap_1', scopes: ['read_commands'] })
     await plugin.revokeGrant('room_1', 'bot_1')
@@ -132,11 +134,27 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     assert.equal(typeof plugin.createSurfaceStateCache, 'function')
     assert.equal(typeof plugin.mergeSurfaceSnapshot, 'function')
 
-    const disabledFactory = await botPlugin.client.context({})
-    const disabled = disabledFactory({ capabilities: { get: async () => ({ bots_enabled: false }) } })
+    const disabledFactory = await botPlugin.client.context(testContext({}))
+    const disabled = disabledFactory(testContext({ capabilities: { get: async () => ({ bots_enabled: false }) } }))
     await assert.rejects(() => disabled.listRoomBots('room_1'), (err) => err.code === 'bots_disabled')
     await assert.rejects(() => disabled.listCapsules(), (err) => err.code === 'capsules_disabled')
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('capsule surface-state caches resolve their repository through storage.repos()', async () => {
+  const repo = memoryRepo()
+  const factory = await capsulePlugin.client.context(testContext({}))
+  const plugin = factory(testContext({
+    storage: { repos: async () => ({ surfaceStateCache: repo }) }
+  }))
+  const cache = await plugin.createSurfaceStateCache()
+  await cache.write({
+    surface_id: 'main',
+    bot_id: 'bot_1',
+    sequence: 1,
+    shared_ciphertext: 'cipher'
+  })
+  assert.equal(repo.rows.get('main').sequence, 1)
 })

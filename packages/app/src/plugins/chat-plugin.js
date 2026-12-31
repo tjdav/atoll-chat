@@ -267,9 +267,9 @@ export default definePlugin({
        * setting; absent means follow the global setting.
        */
       const roomFlag = (ctx, roomId, key, globalSetting) => {
-        const override = ctx?.preferences?.get?.(`room:${key}:${roomId}`)
+        const override = ctx.preferences.get(`room:${key}:${roomId}`)
         if (override != null) return Boolean(override)
-        return ctx?.settings?.get?.(globalSetting) !== false
+        return ctx.settings.get(globalSetting) !== false
       }
 
       /**
@@ -278,13 +278,8 @@ export default definePlugin({
        * back to the legacy key/value store).
        */
       const getSqlite = async (instanceContext) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
-        if (typeof instanceContext?.storage?.openSqlite !== 'function') return null
-        try {
-          return await instanceContext.storage.openSqlite(userId)
-        } catch {
-          return null
-        }
+        const userId = instanceContext.auth.session()?.user_id ?? '__anon__'
+        return instanceContext.storage.openSqlite(userId)
       }
 
       const createLruMap = (limit) => {
@@ -316,7 +311,7 @@ export default definePlugin({
       let cacheUserId = null
       let reconciledRoomNamesUserId = null
       const ensureUserCaches = (ctx) => {
-        const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
+        const userId = ctx.auth.session()?.user_id ?? '__anon__'
         if (cacheUserId === userId) return
         cacheUserId = userId
         reconciledRoomNamesUserId = null
@@ -334,10 +329,10 @@ export default definePlugin({
       const roomDisplayNameForViewer = async (ctx, sqlite, roomId, metadata) => {
         if (!metadata) return ''
         if (!metadata.direct && !metadata.name_auto) return String(metadata.name ?? '').trim()
-        const selfId = ctx?.auth?.session?.()?.user_id ?? null
-        const session = ctx?.auth?.session?.()
+        const selfId = ctx.auth.session()?.user_id ?? null
+        const session = ctx.auth.session()
         const selfNames = [
-          ctx?.storeActions?.get?.('user')?.displayName,
+          ctx.storeActions.get('user')?.displayName,
           session?.displayName,
           session?.display_name
         ].filter(Boolean)
@@ -362,7 +357,7 @@ export default definePlugin({
           peerNames,
           nicknames,
           peerIdHint: directPeerCache.get(roomId) ?? null,
-          fallback: ctx?.i18n?.t?.('chat.unnamedRoom') ?? ''
+          fallback: ctx.i18n.t('chat.unnamedRoom') ?? ''
         })
       }
       const invalidateRoomCaches = (ctx, roomId) => {
@@ -579,9 +574,9 @@ export default definePlugin({
           .at(-1)
         if (lastLive && lastLive.plaintext == null) {
           const entry = pendingMessages.get(lastLive.message_id)
-          if (entry?.failed) summary.preview = ctx?.i18n?.t?.('chat.chatNotReady') ?? summary.preview
-          else if (entry) summary.preview = ctx?.i18n?.t?.('chat.gettingChatReadyPreview') ?? summary.preview
-          else if (lastLive.decrypt_state === 'history') summary.preview = ctx?.i18n?.t?.('chat.earlierMessagesUnavailable') ?? summary.preview
+          if (entry?.failed) summary.preview = ctx.i18n.t('chat.chatNotReady') ?? summary.preview
+          else if (entry) summary.preview = ctx.i18n.t('chat.gettingChatReadyPreview') ?? summary.preview
+          else if (lastLive.decrypt_state === 'history') summary.preview = ctx.i18n.t('chat.earlierMessagesUnavailable') ?? summary.preview
         }
         return summary
       }
@@ -590,10 +585,10 @@ export default definePlugin({
       // hasGroup() only reflects the in-memory set; restore from storage
       // before any hasGroup gate (e.g. decrypting history after a reload).
       const ensureMlsGroup = async (instanceContext, roomId) => {
-        const mls = instanceContext?.crypto?.mls?.()
-        if (!mls || mls.hasGroup(roomId)) return Boolean(mls?.hasGroup?.(roomId))
+        const mls = instanceContext.crypto.mls()
+        if (!mls || mls.hasGroup(roomId)) return Boolean(mls.hasGroup(roomId))
         try {
-          const restored = await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
+          const restored = await instanceContext.crypto.mlsSync.restoreRoomGroup(roomId)
           return Boolean(restored ?? mls.hasGroup(roomId))
         } catch {
           return false
@@ -611,7 +606,7 @@ export default definePlugin({
       const HISTORY_RETRY_MS = 30_000
       const syncingRooms = new Map()
       const historyKey = (instanceContext, roomId) =>
-        `${instanceContext?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        `${instanceContext.auth.session()?.user_id ?? ''}:${roomId}`
 
       const beginRoomSync = (roomId) => {
         const count = (syncingRooms.get(roomId) ?? 0) + 1
@@ -680,7 +675,7 @@ export default definePlugin({
       let statusLifecycleBound = false
       let statusRetrying = false
 
-      const isForeground = (ctx) => ctx?.lifecycle?.isForeground?.() !== false
+      const isForeground = (ctx) => ctx.lifecycle.isForeground() !== false
 
       const parseServerTime = (value) => {
         if (typeof value === 'number' && Number.isFinite(value)) {
@@ -831,8 +826,8 @@ export default definePlugin({
             entry.backgroundDue = false
           }
         }
-        ctx?.lifecycle?.onForeground?.(onForeground, statusAbort.signal)
-        ctx?.lifecycle?.onBackground?.(onBackground, statusAbort.signal)
+        ctx.lifecycle.onForeground(onForeground, statusAbort.signal)
+        ctx.lifecycle.onBackground(onBackground, statusAbort.signal)
         globalThis.addEventListener?.('online', () => {
           const now = Date.now()
           let changed = false
@@ -884,7 +879,7 @@ export default definePlugin({
             if (entry.failed) failedMessageRooms.add(entry.roomId)
           }
           for (const roomId of failedMessageRooms) {
-            if (ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+            if (ctx.crypto.mls().hasGroup(roomId)) {
               void requestRoomSelfRepair(ctx, roomId, { allowExistingGroup: true })
             }
           }
@@ -993,7 +988,7 @@ export default definePlugin({
         if (!sqlite) return false
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         if (!room?.server_room) return false
-        const hasGroup = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId))
+        const hasGroup = Boolean(ctx.crypto.mls().hasGroup(roomId))
         if (hasGroup && !allowExistingGroup) return false
         let clientId = null
         try {
@@ -1001,14 +996,14 @@ export default definePlugin({
           clientId = getClientId()
         } catch {}
         if (!clientId) return false
-        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const key = `${ctx.auth.session()?.user_id ?? ''}:${roomId}`
         const now = Date.now()
         const attempts = allowExistingGroup ? exactRepairAttempts : selfRepairAttempts
         const cooldownMs = allowExistingGroup ? EXACT_REPAIR_COOLDOWN_MS : SELF_REPAIR_COOLDOWN_MS
         if (!force && now < (attempts.get(key) ?? 0)) return false
         attempts.set(key, now + cooldownMs)
         try {
-          await ctx?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId })
+          await ctx.crypto.mlsSync.ensureKeyPackages({ clientId })
         } catch {}
         try {
           const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/mls/self-repair`, {
@@ -1074,7 +1069,7 @@ export default definePlugin({
       const loadStoredBotRow = async (sqlite, botId) => {
         if (!botId) return null
         if (botProfileCache.has(botId)) return botProfileCache.get(botId)
-        let row = await sqlite?.repos?.bots?.get?.(botId).catch?.(() => null) ?? null
+        let row = await sqlite?.repos?.bots?.get?.(botId).catch(() => null) ?? null
         if (row) botProfileCache.set(botId, row)
         return row
       }
@@ -1083,7 +1078,7 @@ export default definePlugin({
         if (!botId) return null
         const stored = await loadStoredBotRow(sqlite, botId)
         if (stored && !force && (stored.display_name || stored.status === 'deleted')) return stored
-        const fetchKey = `${ctx?.auth?.session?.()?.user_id ?? ''}:${botId}`
+        const fetchKey = `${ctx.auth.session()?.user_id ?? ''}:${botId}`
         if (!force && Date.now() - (botProfileFetchAt.get(fetchKey) ?? 0) < 15_000) return stored
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return stored
@@ -1107,7 +1102,7 @@ export default definePlugin({
               metadata_json: JSON.stringify(metadata),
               updated_at: Date.now()
             }
-            await sqlite?.repos?.bots?.upsert?.(row).catch?.(() => {})
+            await sqlite?.repos?.bots?.upsert?.(row).catch(() => {})
             botProfileCache.set(botId, row)
             return row
           }
@@ -1123,7 +1118,7 @@ export default definePlugin({
               updated_at: Date.now()
             }
             const row = { ...base, status: 'deleted', updated_at: Date.now() }
-            await sqlite?.repos?.bots?.upsert?.(row).catch?.(() => {})
+            await sqlite?.repos?.bots?.upsert?.(row).catch(() => {})
             botProfileCache.set(botId, row)
             return row
           }
@@ -1134,7 +1129,7 @@ export default definePlugin({
       const loadBotPreferencesMap = async (ctx, botIds) => {
         const ids = [...new Set((botIds ?? []).filter(Boolean))]
         const map = new Map()
-        if (ids.length === 0 || typeof ctx?.bot?.botPreferences !== 'function') return map
+        if (ids.length === 0) return map
         await Promise.all(ids.map(async (botId) => {
           try {
             const prefs = await ctx.bot.botPreferences(botId)
@@ -1198,7 +1193,7 @@ export default definePlugin({
           if (sqlite && row) {
             const metadataNext = { ...metadata, keyHistory: entries }
             const updated = { ...row, metadata_json: JSON.stringify(metadataNext), updated_at: Date.now() }
-            await sqlite.repos?.bots?.upsert?.(updated).catch?.(() => {})
+            await sqlite.repos?.bots?.upsert?.(updated).catch(() => {})
             botProfileCache.set(botId, updated)
           }
         }
@@ -1359,15 +1354,15 @@ export default definePlugin({
           markRoomReady(ctx, roomId)
           return
         }
-        const mls = ctx?.crypto?.mls?.()
-        let ready = Boolean(mls?.hasGroup?.(roomId))
+        const mls = ctx.crypto.mls()
+        let ready = Boolean(mls.hasGroup(roomId))
         if (!ready) {
           try { ready = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
         }
         if (!ready) {
-          try { await ctx?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+          try { await ctx.crypto.mlsSync.pollWelcomes() } catch {}
           try {
-            ready = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
+            ready = Boolean(ctx.crypto.mls().hasGroup(roomId)) ||
               Boolean(await ensureMlsGroup(ctx, roomId))
           } catch {}
         }
@@ -1397,11 +1392,11 @@ export default definePlugin({
           if (removed) notifyRooms()
           return
         }
-        let groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId))
+        let groupReady = Boolean(ctx.crypto.mls().hasGroup(roomId))
         if (!groupReady) {
           try {
-            await ctx?.crypto?.mlsSync?.pollWelcomes?.()
-            groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
+            await ctx.crypto.mlsSync.pollWelcomes()
+            groupReady = Boolean(ctx.crypto.mls().hasGroup(roomId)) ||
               Boolean(await ensureMlsGroup(ctx, roomId))
           } catch {}
         }
@@ -1481,8 +1476,8 @@ export default definePlugin({
           return 'ready'
         }
         if (roomStatusKnown.has(roomId) && !pendingRooms.has(roomId)) return 'ready'
-        const mls = ctx?.crypto?.mls?.()
-        let ready = Boolean(mls?.hasGroup?.(roomId))
+        const mls = ctx.crypto.mls()
+        let ready = Boolean(mls.hasGroup(roomId))
         if (!ready) {
           try { ready = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
         }
@@ -1513,7 +1508,7 @@ export default definePlugin({
       const MLS_CONTROL_TYPES = new Set(['commit', 'proposal'])
       const isMlsControlType = (type) => MLS_CONTROL_TYPES.has(String(type ?? ''))
       const mlsControlEventKey = (ctx, roomId, messageId) =>
-        `mls-control:${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}:${messageId}`
+        `mls-control:${ctx.auth.session()?.user_id ?? ''}:${roomId}:${messageId}`
 
       const markMlsControlProcessed = async (sqlite, key) => {
         mlsControlProcessedCache.add(key)
@@ -1548,12 +1543,12 @@ export default definePlugin({
           return { status: 'already' }
         }
 
-        const mls = ctx?.crypto?.mls?.()
+        const mls = ctx.crypto.mls()
         if (!mls) return { status: 'no-engine' }
-        if (!mls.hasGroup?.(roomId)) {
+        if (!mls.hasGroup(roomId)) {
           try { await ensureMlsGroup(ctx, roomId) } catch {}
         }
-        if (!mls.hasGroup?.(roomId)) return { status: 'no-group' }
+        if (!mls.hasGroup(roomId)) return { status: 'no-group' }
         if (typeof mls.getEpoch !== 'function') return { status: 'no-epoch' }
         const localEpoch = Number(await mls.getEpoch(roomId))
         if (!Number.isFinite(localEpoch)) return { status: 'no-epoch' }
@@ -1569,7 +1564,7 @@ export default definePlugin({
 
         try {
           await mls.decryptMessage(roomId, ciphertext)
-          await ctx?.crypto?.mlsSync?.persistRoomGroup?.(roomId)
+          await ctx.crypto.mlsSync.persistRoomGroup(roomId)
           await markMlsControlProcessed(sqlite, key)
           const nextEpoch = Number(await mls.getEpoch(roomId))
           return { status: 'applied', epoch: nextEpoch }
@@ -1624,7 +1619,7 @@ export default definePlugin({
           String(a.message_id ?? '').localeCompare(String(b.message_id ?? '')))
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         const joinedAt = Number(room?.joined_at ?? 0) || 0
-        const mls = instanceContext?.crypto?.mls?.()
+        const mls = instanceContext.crypto.mls()
         await ensureMlsGroup(instanceContext, roomId)
         const rmk = await roomRmk(instanceContext, sqlite, roomId)
         let changed = false
@@ -1696,7 +1691,7 @@ export default definePlugin({
               row.bot_signature_valid = outcome.verified === true ? 1 : null
             } else {
               const envelope = decodeRoomEnvelope(row.ciphertext)
-              if (mls?.hasGroup?.(roomId)) {
+              if (mls.hasGroup(roomId)) {
                 try {
                   const decrypted = await mls.decryptMessage(roomId, envelope ? envelope.mls : row.ciphertext)
                   if (typeof decrypted?.plaintext === 'string') rawPlaintext = decrypted.plaintext
@@ -1791,7 +1786,7 @@ export default definePlugin({
       const backgroundHistoryPaused = new Map()
 
       const isBackgroundWorkPaused = (ctx) => (
-        ctx?.lifecycle?.isForeground?.() === false ||
+        ctx.lifecycle.isForeground() === false ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
       )
 
@@ -2050,7 +2045,7 @@ export default definePlugin({
 
       const catchUpRoomNow = async (ctx, roomId, sqlite = null, { force = false, throttleMs = 2000 } = {}) => {
         if (!roomId) return false
-        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const key = `${ctx.auth.session()?.user_id ?? ''}:${roomId}`
         const now = Date.now()
         if (!force && now - (roomCatchUpAt.get(key) ?? 0) < throttleMs) return false
         roomCatchUpAt.set(key, now)
@@ -2062,9 +2057,9 @@ export default definePlugin({
         if (!db) return false
         const room = await db.repos.rooms.get(roomId).catch(() => null)
         if (!room || !room.server_room || room.left_at) return false
-        const mls = ctx?.crypto?.mls?.()
+        const mls = ctx.crypto.mls()
         if (!mls || typeof mls.getEpoch !== 'function') return false
-        if (!mls.hasGroup?.(roomId)) {
+        if (!mls.hasGroup(roomId)) {
           try {
             if (!(await ensureMlsGroup(ctx, roomId))) return false
           } catch {
@@ -2073,7 +2068,7 @@ export default definePlugin({
         }
         const epoch = Number(await mls.getEpoch(roomId))
         if (!Number.isFinite(epoch)) return false
-        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const key = `${ctx.auth.session()?.user_id ?? ''}:${roomId}`
         roomCatchUpAt.set(key, Date.now())
         // Anchor on the local MLS epoch, not the latest stored message cursor:
         // the room may already contain messages from a later epoch while our
@@ -2129,7 +2124,7 @@ export default definePlugin({
       /** Authoritative join time for the local user from GET /rooms/:id/members. */
       const resolveSelfJoinedAt = async (ctx, roomId) => {
         const token = getToken()
-        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const selfId = ctx.auth.session()?.user_id ?? null
         if (!token || !selfId || typeof globalThis.fetch !== 'function') return 0
         try {
           const { members, truncated } = await fetchRoomMembers(roomId, { token })
@@ -2157,7 +2152,7 @@ export default definePlugin({
           : await sqlite.repos.rooms.all()
         for (const room of rooms) {
           if (!room || room.left_at || !room.server_room) continue
-          await ctx?.crypto?.mlsSync
+          await ctx.crypto.mlsSync
             ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
             .catch(() => {})
         }
@@ -2180,7 +2175,7 @@ export default definePlugin({
         for (const room of rooms) {
           if (!room || room.left_at || !room.server_room) continue
           try {
-            await ctx?.crypto?.mlsSync?.processPendingAdds?.({
+            await ctx.crypto.mlsSync.processPendingAdds({
               roomId: room.room_id,
               clientId
             })
@@ -2197,7 +2192,7 @@ export default definePlugin({
         if (!token || typeof globalThis.fetch !== 'function') return
         const sqlite = await getSqlite(ctx)
         if (!sqlite) return
-        const mls = ctx?.crypto?.mls?.()
+        const mls = ctx.crypto.mls()
         if (!mls || (typeof mls.hasClient !== 'function' && typeof mls.hasUser !== 'function')) return
         const rooms = onlyRoomId
           ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
@@ -2223,7 +2218,7 @@ export default definePlugin({
           }
           if (role !== 'owner') continue
 
-          let hasGroup = Boolean(mls.hasGroup?.(roomId))
+          let hasGroup = Boolean(mls.hasGroup(roomId))
           if (!hasGroup) {
             try { hasGroup = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
           }
@@ -2283,7 +2278,7 @@ export default definePlugin({
             if ((ownerReconcileAttempts.get(attemptKey) ?? 0) > now) continue
             ownerReconcileAttempts.set(attemptKey, now + OWNER_RECONCILE_RETRY_MS)
             try {
-              await ctx?.crypto?.mlsSync?.addMember?.({
+              await ctx.crypto.mlsSync.addMember({
                 roomId,
                 targetUserId: userId
               })
@@ -2361,17 +2356,17 @@ export default definePlugin({
       }
 
       const roomSecretsKey = async (instanceContext) => {
-        const exportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        const exportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
         if (!exportKey) return null
         const bytes = typeof exportKey === 'string' ? decodeBase64Url(exportKey) : new Uint8Array(exportKey)
-        return instanceContext?.auth?.roomSecretsKey?.(bytes) ?? null
+        return instanceContext.auth.roomSecretsKey(bytes) ?? null
       }
 
       const roomKeyPreferenceKey = (roomId) => `room:key:${String(roomId ?? '').trim()}`
 
       /** Mirrors a room RMK into the account's encrypted preference sync. */
       const backupRoomKey = async (ctx, roomId, rmkBase64) => {
-        if (!ctx?.preferences?.set || !roomId || !rmkBase64) return false
+        if (!roomId || !rmkBase64) return false
         try {
           await ctx.preferences.set(roomKeyPreferenceKey(roomId), rmkBase64)
           return true
@@ -2381,7 +2376,7 @@ export default definePlugin({
       }
 
       const readRoomKeyBackup = (ctx, roomId) => {
-        const value = ctx?.preferences?.get?.(roomKeyPreferenceKey(roomId))
+        const value = ctx.preferences.get(roomKeyPreferenceKey(roomId))
         if (typeof value === 'string' && value) return value
         if (value && typeof value === 'object' && typeof value.rmk === 'string') return value.rmk
         return null
@@ -2430,7 +2425,7 @@ export default definePlugin({
 
       const watchedRoomKeys = new Set()
       const watchRoomKeyPreference = (ctx, roomId) => {
-        if (!roomId || watchedRoomKeys.has(roomId) || !ctx?.preferences?.subscribe) return
+        if (!roomId || watchedRoomKeys.has(roomId) || !ctx.preferences.subscribe) return
         watchedRoomKeys.add(roomId)
         ctx.preferences.subscribe(roomKeyPreferenceKey(roomId), async (value) => {
           if (!value) return
@@ -2456,7 +2451,7 @@ export default definePlugin({
         const key = await roomSecretsKey(instanceContext)
         const metadata = await encryptRoomMetadata(rmk, {
           name: room.name,
-          created_by: instanceContext?.auth?.session?.()?.user_id ?? null
+          created_by: instanceContext.auth.session()?.user_id ?? null
         })
         const metadataBlob = new TextEncoder().encode(JSON.stringify(metadata))
 
@@ -2542,11 +2537,11 @@ export default definePlugin({
       const decryptWireText = async (instanceContext, roomId, input) => {
         const envelope = decodeRoomEnvelope(input)
         const mlsWire = envelope ? envelope.mls : input
-        const mls = instanceContext?.crypto?.mls?.()
-        if (mls && !mls.hasGroup?.(roomId)) {
+        const mls = instanceContext.crypto.mls()
+        if (mls && !mls.hasGroup(roomId)) {
           try { await ensureMlsGroup(instanceContext, roomId) } catch {}
         }
-        if (mls?.hasGroup?.(roomId)) {
+        if (mls.hasGroup(roomId)) {
           try {
             const res = await mls.decryptMessage(roomId, mlsWire)
             if (typeof res?.plaintext === 'string') return res.plaintext
@@ -2754,9 +2749,9 @@ export default definePlugin({
       }
 
       const selfDisplayName = (ctx) => {
-        const session = ctx?.auth?.session?.()
+        const session = ctx.auth.session()
         return String(
-          ctx?.storeActions?.get?.('user')?.displayName ??
+          ctx.storeActions.get('user')?.displayName ??
           session?.displayName ??
           session?.display_name ??
           ''
@@ -2770,7 +2765,7 @@ export default definePlugin({
        */
       const backfillLegacyPeerNames = async (ctx, sqlite) => {
         const token = getToken()
-        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const selfId = ctx.auth.session()?.user_id ?? null
         if (!sqlite || !token || !selfId) return false
         const rows = (await sqlite.repos.rooms.all().catch(() => []))
           .filter((row) => row && !row.left_at && row.server_room && row.metadata_blob)
@@ -2816,7 +2811,7 @@ export default definePlugin({
        */
       const repairDirectRoomMetadata = async (ctx, sqlite) => {
         if (!sqlite) return false
-        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const selfId = ctx.auth.session()?.user_id ?? null
         const selfName = selfDisplayName(ctx)
         if (!selfId || !selfName) return false
         const rows = (await sqlite.repos.rooms.all().catch(() => []))
@@ -2884,7 +2879,7 @@ export default definePlugin({
       const reconcileRoomDisplayNames = async (ctx, sqlite) => {
         if (!sqlite) return false
         ensureUserCaches(ctx)
-        const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
+        const userId = ctx.auth.session()?.user_id ?? '__anon__'
         if (reconciledRoomNamesUserId === userId) return false
         reconciledRoomNamesUserId = userId
         let changed = false
@@ -2997,7 +2992,7 @@ export default definePlugin({
        * copy lets us recover the manifest without touching the MLS ratchet.
        */
       const repairMissingAttachments = async (instanceContext, roomId, sqlite, rmk) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? ''
+        const userId = instanceContext.auth.session()?.user_id ?? ''
         const marker = `attachments-repair:v1:${userId}:${roomId}`
         if (attachmentRepairChecked.has(marker)) return false
         const already = sqlite.repos.processedEvents?.get
@@ -3011,7 +3006,7 @@ export default definePlugin({
         try {
           const [rows, attachmentRows] = await Promise.all([
             sqlite.repos.messages.all().catch(() => []),
-            sqlite.repos.attachments?.all?.().catch?.(() => []) ?? []
+            sqlite.repos.attachments?.all?.().catch(() => []) ?? []
           ])
           const attachedMessages = new Set((attachmentRows ?? []).map((row) => row.message_id))
           const candidates = (rows ?? []).filter((row) =>
@@ -3338,7 +3333,7 @@ export default definePlugin({
       }
 
       const draftCacheKey = (ctx, roomId) =>
-        `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        `${ctx.auth.session()?.user_id ?? ''}:${roomId}`
 
       const notifyProfile = (userId) => {
         for (const cb of profileListeners) cb(userId)
@@ -3357,9 +3352,9 @@ export default definePlugin({
 
       /** The local user's display name, as learned at login. */
       const localSenderName = (ctx) =>
-        ctx?.storeActions?.get?.('user')?.displayName ??
-        ctx?.auth?.session?.()?.displayName ??
-        ctx?.auth?.session?.()?.display_name ??
+        ctx.storeActions.get('user')?.displayName ??
+        ctx.auth.session()?.displayName ??
+        ctx.auth.session()?.display_name ??
         null
 
       /** Makes `roomIds` the local display order (the server's list is authoritative). */
@@ -3428,8 +3423,8 @@ export default definePlugin({
       const cachePeerName = async (ctx, sqlite, userId, name) => cachePeerProfile(ctx, sqlite, userId, name, undefined)
 
       /** Rooms the user muted (mentions still override in the router). */
-      const mutedRoomIds = (ctx) => (ctx?.preferences?.keys?.() ?? [])
-        .filter((key) => key.startsWith('room:muted:') && ctx?.preferences?.get?.(key))
+      const mutedRoomIds = (ctx) => (ctx.preferences.keys() ?? [])
+        .filter((key) => key.startsWith('room:muted:') && ctx.preferences.get(key))
         .map((key) => key.slice('room:muted:'.length))
 
       const notifyMembership = (payload) => {
@@ -3456,8 +3451,8 @@ export default definePlugin({
           ? await roomDisplayNameForViewer(ctx, await getSqlite(ctx), roomId, metadata).catch(() => '')
           : ''
         const roomName = resolvedName || metadata?.name || roomId
-        const translate = ctx?.i18n?.t?.bind(ctx.i18n)
-        ctx?.notificationRouter?.show?.({
+        const translate = ctx.i18n.t.bind(ctx.i18n)
+        ctx.notificationRouter.show({
           id: `member-removed:${roomId}`,
           roomId,
           title: translate ? translate('chat.removedFromRoomTitle') : 'Removed from room',
@@ -3493,8 +3488,8 @@ export default definePlugin({
         bindStatusLifecycle(instanceContext)
         if (!routerBound) {
           routerBound = true
-          let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
-          instanceContext?.router?.subscribe?.((route) => {
+          let lastRoomId = instanceContext.router.getRoute()?.id ?? null
+          instanceContext.router.subscribe((route) => {
             const roomId = route?.id ?? null
             if (roomId) lastVisitedRoomId = roomId
             if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
@@ -3503,33 +3498,33 @@ export default definePlugin({
             if (roomId) {
               Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
               void catchUpRoomNow(instanceContext, roomId, null, { throttleMs: 2000 }).catch(() => false)
-              if (roomId !== 'default' && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+              if (roomId !== 'default') {
                 void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId)).catch(() => {})
               }
             }
           })
-          instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+          instanceContext.lifecycle.onBackground(() => { readStateFlusher.flushAll() })
         }
 
         const readReceiptsFor = (roomId) => roomFlag(instanceContext, roomId, 'readReceipts', 'readReceipts')
         const typingIndicatorsFor = (roomId) => roomFlag(instanceContext, roomId, 'typingIndicators', 'typingIndicators')
 
         const localAvatarForEnvelope = () => {
-          const session = instanceContext?.auth?.session?.()
+          const session = instanceContext.auth.session()
           if (!session) return undefined
           return normalizeUserAvatarMeta(session.avatarMeta)
         }
 
         const userAvatar = async (userId) => {
           if (!userId) return ''
-          const selfId = instanceContext?.auth?.session?.()?.user_id
+          const selfId = instanceContext.auth.session()?.user_id
           if (selfId && userId === selfId) {
-            const session = instanceContext?.auth?.session?.()
+            const session = instanceContext.auth.session()
             if (!session?.avatarFileId || !session?.avatarMeta) return ''
-            try { return await instanceContext?.auth?.loadAvatar?.() ?? '' } catch { return '' }
+            try { return await instanceContext.auth.loadAvatar() ?? '' } catch { return '' }
           }
           const sqlite = await getSqlite(instanceContext)
-          const row = await sqlite?.repos.users.get(userId).catch?.(() => null)
+          const row = await sqlite?.repos.users.get(userId).catch(() => null)
           if (!row?.avatar_meta) return ''
           let parsed = null
           try { parsed = JSON.parse(row.avatar_meta) } catch { return '' }
@@ -3547,7 +3542,7 @@ export default definePlugin({
             return null
           }
           const token = getToken()
-          const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+          const selfId = instanceContext.auth.session()?.user_id ?? null
           if (!token || !selfId) return null
           try {
             const { members, truncated } = await fetchRoomMembers(roomId, { token })
@@ -3580,7 +3575,7 @@ export default definePlugin({
             try {
               const result = await fetchRoomMembers(roomId, { token })
               if (result.truncated) return ''
-              const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+              const selfId = instanceContext.auth.session()?.user_id ?? null
               const { excludeRoomAvatarSelf } = await import('../lib/chat/room-avatar.js')
               members = excludeRoomAvatarSelf(result.members, selfId)
             } catch {
@@ -3588,15 +3583,15 @@ export default definePlugin({
             }
             if (members.length === 0) return ''
             const sqlite = await getSqlite(instanceContext)
-            const nicknameRows = await sqlite?.repos.nicknames.all().catch?.(() => []) ?? []
-            const userRows = await sqlite?.repos.users.all().catch?.(() => []) ?? []
+            const nicknameRows = await sqlite?.repos.nicknames.all().catch(() => []) ?? []
+            const userRows = await sqlite?.repos.users.all().catch(() => []) ?? []
             const aliases = new Map(nicknameRows
               .filter((row) => row.room_id === roomId)
               .map((row) => [row.user_id, row.nickname]))
             const peerNames = Object.fromEntries(userRows
               .filter((row) => row.user_id && row.display_name)
               .map((row) => [row.user_id, row.display_name]))
-            const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+            const selfId = instanceContext.auth.session()?.user_id ?? null
             const entries = []
             for (const member of members.slice(0, 4)) {
               const name = member.isBot
@@ -3630,12 +3625,8 @@ export default definePlugin({
         }
 
         const shareProfile = async (roomId = null) => {
-          if (typeof instanceContext?.auth?.boot === 'function') {
-            try {
-              const session = await instanceContext.auth.boot()
-              if (!session?.user_id) return 0
-            } catch {}
-          }
+          const session = await instanceContext.auth.boot()
+          if (!session?.user_id) return 0
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite || !getToken()) return 0
           roomDefaultAvatarCache.clear()
@@ -3656,12 +3647,12 @@ export default definePlugin({
             try {
               const metaKey = `profile_shared:${row.room_id}`
               if (!roomId) {
-                const previous = await sqlite.meta?.get?.(metaKey).catch?.(() => null)
+                const previous = await sqlite.meta?.get?.(metaKey).catch(() => null)
                 if (previous === signature) continue
               }
-              const mls = instanceContext?.crypto?.mls?.()
+              const mls = instanceContext.crypto.mls()
               await ensureMlsGroup(instanceContext, row.room_id)
-              if (!mls?.hasGroup?.(row.room_id)) continue
+              if (!mls.hasGroup(row.room_id)) continue
               const wirePlaintext = encodeMessage('', {
                 senderName,
                 senderAvatar,
@@ -3681,7 +3672,7 @@ export default definePlugin({
                 ciphertext,
                 silent: true
               })
-              await sqlite.meta?.set?.(metaKey, signature).catch?.(() => {})
+              await sqlite.meta?.set?.(metaKey, signature).catch(() => {})
               sent += 1
             } catch {}
           }
@@ -3888,7 +3879,7 @@ export default definePlugin({
         const outboundInfo = (messageId) => {
           const error = outboundErrors.get(messageId) ?? null
           const entry = error === INTERRUPTED_UPLOAD_ERROR
-            ? instanceContext?.outbox?.get?.(messageId) ?? null
+            ? instanceContext.outbox.get(messageId) ?? null
             : null
           return {
             state: outboundStates.get(messageId) ?? null,
@@ -4265,10 +4256,10 @@ export default definePlugin({
           const secret = await sqlite.repos.roomSecrets.get(roomId)
           if (!secret) return false
           const rmk = await openRoomSecretsKey(instanceContext, secret, roomId)
-          const mls = instanceContext?.crypto?.mls?.()
+          const mls = instanceContext.crypto.mls()
           if (!rmk) return false
           await ensureMlsGroup(instanceContext, roomId)
-          if (!mls?.hasGroup(roomId)) return false
+          if (!mls.hasGroup(roomId)) return false
 
           const roomKeyPlaintext = JSON.stringify({ type: 'room-key', version: 1, rmk: bytesToBase64Url(rmk) })
           const sealed = await mls.encryptMessage(roomId, roomKeyPlaintext)
@@ -4289,7 +4280,7 @@ export default definePlugin({
           const rmk = await roomRmk(instanceContext, sqlite, roomId)
           if (!rmk) return null
           const pair = derivePublisherKeyPair(rmk, epoch)
-          if (pair && !options?.noPublish && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+          if (pair && !options?.noPublish) {
             void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId, pair.epoch)).catch(() => {})
           }
           return pair
@@ -4308,7 +4299,7 @@ export default definePlugin({
             ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
             : metadata
           if (!meta) {
-            const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+            const row = await sqlite?.repos?.rooms?.get?.(roomId).catch(() => null)
             return row?.name || ''
           }
           return roomDisplayNameForViewer(instanceContext, sqlite, roomId, meta)
@@ -4320,7 +4311,7 @@ export default definePlugin({
          */
         async cachedRoomName(roomId) {
           const sqlite = await getSqlite(instanceContext)
-          const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+          const row = await sqlite?.repos?.rooms?.get?.(roomId).catch(() => null)
           return row?.name || null
         },
 
@@ -4345,7 +4336,7 @@ export default definePlugin({
           if (!peerId) return null
           const sqlite = await getSqlite(instanceContext)
           const token = getToken()
-          const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+          const selfId = instanceContext.auth.session()?.user_id ?? null
           if (!sqlite || !token || !selfId) return null
           const rows = (await sqlite.repos.rooms.all().catch(() => []))
             .filter((row) => row && !row.left_at && row.server_room)
@@ -4418,7 +4409,7 @@ export default definePlugin({
               break
             }
           }
-          if (hasPendingMessages && instanceContext?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+          if (hasPendingMessages && instanceContext.crypto.mls().hasGroup(roomId)) {
             await requestRoomSelfRepair(instanceContext, roomId, {
               force: true,
               allowExistingGroup: true
@@ -4436,7 +4427,7 @@ export default definePlugin({
           notifyRooms()
           await retryMessageInternal(instanceContext, roomId, messageId).catch(() => {})
           if (messageStatusValue(messageId) !== 'ready' &&
-              instanceContext?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+              instanceContext.crypto.mls().hasGroup(roomId)) {
             await requestRoomSelfRepair(instanceContext, roomId, {
               force: true,
               allowExistingGroup: true
@@ -4507,14 +4498,14 @@ export default definePlugin({
           // A per-room choice wins; otherwise the global Media & Storage
           // setting decides (off by default).
           const group = autoDownloadGroupFor(kind)
-          const room = instanceContext?.preferences?.get?.(`room:autoDownload:${group}:${roomId}`)
+          const room = instanceContext.preferences.get(`room:autoDownload:${group}:${roomId}`)
           if (room != null) return Boolean(room)
           const globalKey = { photos: 'autoDownloadPhotos', videos: 'autoDownloadVideos', documents: 'autoDownloadDocuments' }[group]
-          return Boolean(instanceContext?.preferences?.get?.(`app:${globalKey}`))
+          return Boolean(instanceContext.preferences.get(`app:${globalKey}`))
         },
 
         setAutoDownload: (roomId, kind, enabled) => {
-          instanceContext?.preferences?.set?.(
+          instanceContext.preferences.set(
             `room:autoDownload:${autoDownloadGroupFor(kind)}:${roomId}`,
             Boolean(enabled)
           )
@@ -4589,13 +4580,13 @@ export default definePlugin({
         },
 
         /** Muted rooms suppress banners/push (mentions still get through). */
-        isRoomMuted: (roomId) => Boolean(instanceContext?.preferences?.get?.(`room:muted:${roomId}`)),
+        isRoomMuted: (roomId) => Boolean(instanceContext.preferences.get(`room:muted:${roomId}`)),
 
         /** Per-user, per-room chat theme (`room:theme:<roomId>`). */
-        roomTheme: (roomId) => currentRoomTheme(instanceContext?.preferences, roomId),
+        roomTheme: (roomId) => currentRoomTheme(instanceContext.preferences, roomId),
         setRoomTheme: (roomId, theme) => {
           const next = normalizeRoomTheme(theme)
-          instanceContext?.preferences?.set?.(roomThemePreferenceKey(roomId), next)
+          instanceContext.preferences.set(roomThemePreferenceKey(roomId), next)
           return next
         },
 
@@ -4606,7 +4597,7 @@ export default definePlugin({
         readReceipts: (roomId) => readReceiptsFor(roomId),
 
         setRoomReadReceipts(roomId, enabled) {
-          instanceContext?.preferences?.set?.(`room:readReceipts:${roomId}`, Boolean(enabled))
+          instanceContext.preferences.set(`room:readReceipts:${roomId}`, Boolean(enabled))
           return Boolean(enabled)
         },
 
@@ -4614,15 +4605,15 @@ export default definePlugin({
         typingIndicators: (roomId) => typingIndicatorsFor(roomId),
 
         setRoomTypingIndicators(roomId, enabled) {
-          instanceContext?.preferences?.set?.(`room:typingIndicators:${roomId}`, Boolean(enabled))
+          instanceContext.preferences.set(`room:typingIndicators:${roomId}`, Boolean(enabled))
           return Boolean(enabled)
         },
 
         mutedRooms: () => mutedRoomIds(instanceContext),
 
         setRoomMuted: (roomId, muted) => {
-          if (muted) instanceContext?.preferences?.set?.(`room:muted:${roomId}`, true)
-          else instanceContext?.preferences?.delete?.(`room:muted:${roomId}`)
+          if (muted) instanceContext.preferences.set(`room:muted:${roomId}`, true)
+          else instanceContext.preferences.delete(`room:muted:${roomId}`)
           notifyRooms()
           return Boolean(muted)
         },
@@ -4659,7 +4650,7 @@ export default definePlugin({
         async rememberPeerName(userId, name) {
           const trimmed = String(name ?? '').trim()
           if (!userId || !trimmed) return false
-          if (userId === instanceContext?.auth?.session?.()?.user_id) return false
+          if (userId === instanceContext.auth.session()?.user_id) return false
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return false
           const existing = await sqlite.repos.users.get(userId).catch(() => null)
@@ -4729,7 +4720,7 @@ export default definePlugin({
         },
 
         /** The signed-in user id, used to label the local user's reactions. */
-        currentUserId: () => instanceContext?.auth?.session?.()?.user_id ?? null,
+        currentUserId: () => instanceContext.auth.session()?.user_id ?? null,
 
         /**
          * The current user's role in a room, from the last `/rooms` payload.
@@ -4756,7 +4747,7 @@ export default definePlugin({
         async effectiveModerationMode(roomId) {
           const override = roomModeration.get(roomId)
           if (override) return override
-          const caps = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+          const caps = await instanceContext.capabilities.get().catch(() => null)
           return String(caps?.moderation_mode ?? '').toLowerCase() === 'discord' ? 'discord' : 'messenger'
         },
 
@@ -4837,7 +4828,7 @@ export default definePlugin({
             if (await roomNeedsClassification(sqlite, roomId)) {
               await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
             }
-            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const me = instanceContext.auth.session()?.user_id ?? null
             const [rows, attachmentRows, reactionRows] = await Promise.all([
               loadRoomMessageRows(sqlite, roomId, 'display'),
               loadRoomAttachmentRows(sqlite, roomId),
@@ -4890,7 +4881,7 @@ export default definePlugin({
           if (await roomNeedsClassification(sqlite, roomId)) {
             await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
           }
-          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const me = instanceContext.auth.session()?.user_id ?? null
           const [rows, attachmentRows, reactionRows] = await Promise.all([
             loadRoomMessageRows(sqlite, roomId, 'display'),
             loadRoomAttachmentRows(sqlite, roomId),
@@ -4947,8 +4938,7 @@ export default definePlugin({
          * per-room outbound queue. The composer never awaits upload or POST.
          */
         async enqueueMessage(roomId, rawPlaintext, opts = {}) {
-          const outbox = instanceContext?.outbox
-          if (!outbox?.enqueue) throw new Error('Outbound queue unavailable')
+          const outbox = instanceContext.outbox
           const plaintext = typeof rawPlaintext === 'string' ? rawPlaintext : ''
           const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
           const voice = normalizeVoice(opts.voice)
@@ -4956,7 +4946,7 @@ export default definePlugin({
           const linkPreview = normalizeLinkPreview(opts.linkPreview)
           const timerSeconds = retentionTimers.has(roomId)
             ? retentionTimers.get(roomId)
-            : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
+            : Number(instanceContext.preferences.get(`room:retention:${roomId}`)) || 0
           const expiresAt = opts.expiresAt ?? expiresAtFor(timerSeconds)
           const pendingInput = Array.isArray(opts.pendingAttachments)
             ? opts.pendingAttachments.filter(Boolean)
@@ -5320,7 +5310,7 @@ export default definePlugin({
             if (url) {
               try {
                 const token = getToken()
-                const caps = token ? await instanceContext?.capabilities?.get?.() : null
+                const caps = token ? await instanceContext.capabilities.get() : null
                 const publicKey = caps?.link_preview_proxy_enabled === true
                   ? (caps?.extension_proxy_key ?? caps?.link_preview_key ?? null)
                   : null
@@ -5334,7 +5324,7 @@ export default definePlugin({
           throwIfAborted()
           const timerSeconds = retentionTimers.has(roomId)
             ? retentionTimers.get(roomId)
-            : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
+            : Number(instanceContext.preferences.get(`room:retention:${roomId}`)) || 0
           // A replay keeps the expiry stamped when it was first composed.
           const expiresAt = replayed?.expiresAt ?? expiresAtFor(timerSeconds)
           const msg = {
@@ -5400,18 +5390,18 @@ export default definePlugin({
                 clientId = getClientId()
               }
 
-              const mls = instanceContext?.crypto?.mls?.()
+              const mls = instanceContext.crypto.mls()
               await ensureMlsGroup(instanceContext, roomId)
-              if (!mls?.hasGroup(roomId)) {
+              if (!mls.hasGroup(roomId)) {
                 // Never send plaintext: try to create the room group first.
                 try {
-                  await instanceContext?.crypto?.mlsSync?.createRoomGroup?.(
+                  await instanceContext.crypto.mlsSync.createRoomGroup(
                     roomId,
-                    instanceContext?.auth?.session?.()?.user_id ?? 'anon'
+                    instanceContext.auth.session()?.user_id ?? 'anon'
                   )
                 } catch {}
               }
-              if (!mls?.hasGroup(roomId)) {
+              if (!mls.hasGroup(roomId)) {
                 throw new Error('MLS group unavailable for this room')
               }
               // Attachment manifests, mention spans, voice metadata and the link
@@ -5520,7 +5510,7 @@ export default definePlugin({
 
         /** Retries a failed send from the outbox once. */
         async retrySend(messageId) {
-          const box = instanceContext?.outbox
+          const box = instanceContext.outbox
           if (!box?.retry) return false
           const existing = box.get?.(messageId)
           if (!existing || existing.state !== 'failed') return false
@@ -5530,7 +5520,7 @@ export default definePlugin({
 
         /** Requeues an interrupted partial upload without its missing attachments. */
         async retrySendWithoutMissingAttachments(messageId) {
-          const box = instanceContext?.outbox
+          const box = instanceContext.outbox
           if (!box?.retry) return false
           const existing = box.get?.(messageId)
           if (!existing || existing.state !== 'failed') return false
@@ -5554,7 +5544,7 @@ export default definePlugin({
 
         /** Drops an unsent/failed message and its local message row. */
         async discardSend(messageId) {
-          const box = instanceContext?.outbox
+          const box = instanceContext.outbox
           const entry = await box?.discard?.(messageId)
           cleanupOutboundHandle(messageId)
           outboundPendingAttachments.delete(messageId)
@@ -5593,7 +5583,7 @@ export default definePlugin({
           const existing = toMessage(existingRow, [existingRow], [], [], null)
           // Only own messages, and only inside the server's edit window.
           if (existing.sender !== 'You') return null
-          const capabilities = await Promise.resolve(instanceContext?.capabilities?.get?.()).catch(() => null)
+          const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
           const windowSeconds = Number(capabilities?.edit_window_seconds) > 0
             ? Number(capabilities.edit_window_seconds)
             : 15 * 60
@@ -5635,9 +5625,9 @@ export default definePlugin({
             try {
               // The edit is MLS-encrypted like a send: the server must never
               // receive the plaintext. Without a group the edit stays local.
-              const mls = instanceContext?.crypto?.mls?.()
+              const mls = instanceContext.crypto.mls()
               await ensureMlsGroup(instanceContext, roomId)
-              if (!mls?.hasGroup?.(roomId)) throw new Error('MLS group unavailable')
+              if (!mls.hasGroup(roomId)) throw new Error('MLS group unavailable')
               const editPlaintext = encodeMessage(nextPlaintext, { mentions: nextMentions })
               const sealed = await mls.encryptMessage(roomId, editPlaintext)
               const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, editPlaintext)
@@ -5670,7 +5660,7 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           const existingRow = await sqlite?.repos.messages.get(messageId)
           if (!existingRow) return null
-          const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
+          const me = instanceContext.auth.session()?.user_id ?? 'you'
           const targetMessageId = existingRow.message_id
           const reactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
             .filter((row) => row.message_id === messageId)
@@ -5757,8 +5747,8 @@ export default definePlugin({
 
         /** Publishes an ephemeral typing event on the room channel (V2-114). */
         sendTyping(roomId, active) {
-          const sock = instanceContext?.socket
-          const userId = instanceContext?.auth?.session?.()?.user_id
+          const sock = instanceContext.socket
+          const userId = instanceContext.auth.session()?.user_id
           if (!sock || !userId || !roomId) return false
           if (!typingIndicatorsFor(roomId)) return false
           sock.trigger(
@@ -5797,19 +5787,19 @@ export default definePlugin({
          * and run boot delta sync + outbox flush.
          */
         startOutbound(signal) {
-          const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
-          if (outboundEventsWiredUserId !== userId && typeof instanceContext?.outbox?.onEvent === 'function') {
+          const userId = instanceContext.auth.session()?.user_id ?? '__anon__'
+          if (outboundEventsWiredUserId !== userId) {
             outboundEventsWiredUserId = userId
             instanceContext.outbox.onEvent((event) => handleOutboundEvent(event))
           }
-          instanceContext?.outbox?.start?.({
+          instanceContext.outbox.start({
             process: (entry, hooks) => this.processOutbound(entry, hooks),
             signal
           })
         },
 
         startRealtime(signal) {
-          const sock = instanceContext?.socket
+          const sock = instanceContext.socket
           if (!sock || typeof sock.on !== 'function') return () => {}
 
           const unsubs = []
@@ -5819,8 +5809,8 @@ export default definePlugin({
             session?.avatarMeta?.inputKey ?? '',
             session?.displayName ?? ''
           ].join(':')
-          lastSelfProfileKey = selfProfileKey(instanceContext?.auth?.session?.())
-          const unsubSelfProfile = instanceContext?.auth?.onSessionChange?.((session) => {
+          lastSelfProfileKey = selfProfileKey(instanceContext.auth.session())
+          const unsubSelfProfile = instanceContext.auth.onSessionChange((session) => {
             const nextKey = selfProfileKey(session)
             if (nextKey === lastSelfProfileKey) return
             lastSelfProfileKey = nextKey
@@ -5835,7 +5825,7 @@ export default definePlugin({
           let keyPackageTimer = null
           let typingTimer = null
           let expiryTimer = null
-          const selfUserId = instanceContext?.auth?.session?.()?.user_id
+          const selfUserId = instanceContext.auth.session()?.user_id
 
           // Disappearing messages are discarded locally every minute (V2-116).
           const purge = () => Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
@@ -5963,7 +5953,7 @@ export default definePlugin({
                 // Catch up pending welcomes, missed MLS control messages, and
                 // retry once before storing it as pending; the retry engine will
                 // keep trying without losing data.
-                try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+                try { await instanceContext.crypto.mlsSync.pollWelcomes() } catch {}
                 try { await ensureMlsGroup(instanceContext, roomId) } catch {}
                 try { await catchUpRoomMls(instanceContext, roomId, sqlite) } catch {}
                 decodedPayload = await decryptWireText(instanceContext, roomId, wire)
@@ -5971,12 +5961,12 @@ export default definePlugin({
             }
             const sender = isSelfSender ? 'You' : (isBotMessage ? (botId ?? 'Bot') : (payload.sender ?? payload.sender_id ?? 'Member'))
             const routeNotification = (notification) => {
-              instanceContext?.notificationRouter?.route?.(notification, {
-                appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
-                backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
-                activeRoomId: instanceContext?.router?.getRoute?.()?.id ?? null,
+              instanceContext.notificationRouter.route(notification, {
+                appState: instanceContext.lifecycle.isForeground() === false ? 'background' : 'foreground',
+                backgroundedForMs: instanceContext.lifecycle.backgroundedFor() ?? 0,
+                activeRoomId: instanceContext.router.getRoute()?.id ?? null,
                 mutedRooms: mutedRoomIds(instanceContext),
-                blockedSenders: instanceContext?.blocked?.list?.() ?? [],
+                blockedSenders: instanceContext.blocked.list() ?? [],
                 ownUserId: selfUserId
               })
             }
@@ -6075,8 +6065,8 @@ export default definePlugin({
                   roomId,
                   senderUserId: senderId ?? null,
                   category: 'message',
-                  title: instanceContext?.i18n?.t?.('app.name') ?? 'Atoll Chat',
-                  body: instanceContext?.i18n?.t?.('notification.newMessage') ?? 'New message'
+                  title: instanceContext.i18n.t('app.name') ?? 'Atoll Chat',
+                  body: instanceContext.i18n.t('notification.newMessage') ?? 'New message'
                 })
               }
               return
@@ -6117,7 +6107,7 @@ export default definePlugin({
             }
             const botProfile = isBotMessage ? await fetchBotProfile(instanceContext, sqlite, botId) : null
             const botPrefs = isBotMessage
-              ? await Promise.resolve(instanceContext?.bot?.botPreferences?.(botId)).catch(() => null)
+              ? await Promise.resolve(instanceContext.bot.botPreferences(botId)).catch(() => null)
               : null
             const plaintext = decoded.text
 
@@ -6177,10 +6167,10 @@ export default definePlugin({
               if (!suppressBotNotification) {
                 // Message previews are a privacy setting with a per-room override:
                 // when off, the banner keeps the sender but not the text.
-                const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
+                const roomPreview = instanceContext.preferences.get(`room:previews:${roomId}`)
                 const previewsEnabled = roomPreview != null
                   ? Boolean(roomPreview)
-                  : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
+                  : instanceContext.preferences.get('app:messagePreviews') !== false
                 let notificationTitle = decoded.senderName || (isBotMessage
                   ? (botProfile?.display_name ?? '')
                   : (payload.sender ?? ''))
@@ -6316,11 +6306,11 @@ export default definePlugin({
             if (!existingRow) return
             const senderId = payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member'
             const reactionId = payload.id ?? `remote:${msgId}:${emoji}:${senderId}`
-            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const me = instanceContext.auth.session()?.user_id ?? null
             // A local optimistic row for this same reaction is superseded by
             // the server-identified event; drop it before inserting the server row.
             if (me && senderId === me && payload.id) {
-              const rows = await sqlite.repos.reactions.all().catch?.(() => []) ?? []
+              const rows = await sqlite.repos.reactions.all().catch(() => []) ?? []
               for (const row of rows) {
                 if (
                   row.message_id === msgId &&
@@ -6340,7 +6330,7 @@ export default definePlugin({
               emoji,
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             })
-            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+            const reactionRows = (await sqlite.repos.reactions.all().catch(() => []) ?? [])
               .filter((row) => row.message_id === msgId)
             const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
             await mirrorMessage(instanceContext, updated)
@@ -6355,9 +6345,9 @@ export default definePlugin({
             if (payload?.id) await sqlite.repos.reactions.remove(payload.id).catch(() => {})
             const existingRow = await sqlite.repos.messages.get(msgId)
             if (!existingRow) return
-            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+            const reactionRows = (await sqlite.repos.reactions.all().catch(() => []) ?? [])
               .filter((row) => row.message_id === msgId)
-            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const me = instanceContext.auth.session()?.user_id ?? null
             const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
             await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
@@ -6385,7 +6375,7 @@ export default definePlugin({
                 ...(roomLimits.get(roomId) ?? {}),
                 retentionDays: payload.retention_days ?? null
               })
-              await instanceContext?.chat?.refreshRoomMetadata?.(roomId).catch?.(() => null)
+              await instanceContext.chat.refreshRoomMetadata(roomId).catch(() => null)
             }
             notifyRooms()
           }, signal))
@@ -6468,12 +6458,12 @@ export default definePlugin({
           unsubs.push(sock.on(SOCKET_EVENTS.epochUpdated, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             const epoch = Number(payload?.epoch)
-            if (roomId && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+            if (roomId) {
               void Promise.resolve(
                 instanceContext.bot.ensureRoomPublisherKey(roomId, Number.isFinite(epoch) ? epoch : null)
               ).catch(() => {})
             }
-            try { await instanceContext?.sync?.sync?.() } catch {}
+            try { await instanceContext.sync.sync() } catch {}
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.publisherKeyUpdated, async (payload) => {
@@ -6504,12 +6494,11 @@ export default definePlugin({
           if (selfUserId) {
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
-            Promise.resolve(instanceContext?.sync?.sync?.()).then(() => shareProfile()).catch(() => {})
+            Promise.resolve(instanceContext.sync.sync()).then(() => shareProfile()).catch(() => {})
             const ensureRoutePublisherKey = () => {
-              const route = instanceContext?.router?.getRoute?.()
+              const route = instanceContext.router.getRoute()
               const roomId = route?.rail === 'core.chat' ? route?.id : null
               if (!roomId || roomId === 'default') return
-              if (typeof instanceContext?.bot?.ensureRoomPublisherKey !== 'function') return
               void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId)).catch(() => {})
             }
             ensureRoutePublisherKey()
@@ -6571,7 +6560,7 @@ export default definePlugin({
             }
             // Publish device key packages and join any pending MLS welcomes.
             const pollWelcomes = () => Promise.resolve((async () => {
-              const joined = await instanceContext?.crypto?.mlsSync?.pollWelcomes?.()
+              const joined = await instanceContext.crypto.mlsSync.pollWelcomes()
               await syncJoinedRooms(joined)
               return joined
             })()).catch(() => {})
@@ -6579,7 +6568,7 @@ export default definePlugin({
             // rotate after 30 days, on boot, on foreground and every 5 minutes.
             const replenishKeyPackages = () => Promise.resolve((async () => {
               const { getClientId } = await import('../lib/auth/client-id.js')
-              return instanceContext?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId: getClientId() })
+              return instanceContext.crypto.mlsSync.ensureKeyPackages({ clientId: getClientId() })
             })()).catch(() => {})
             Promise.resolve((async () => {
               await replenishKeyPackages()
@@ -6590,10 +6579,10 @@ export default definePlugin({
               await reconcileOwnerRooms(instanceContext)
             })()).catch(() => {})
 
-            instanceContext?.lifecycle?.onForeground?.(() => {
+            instanceContext.lifecycle.onForeground(() => {
               replenishKeyPackages()
               resumeBackgroundHistory(instanceContext)
-              void instanceContext?.sync?.sync?.().catch(() => {})
+              void instanceContext.sync.sync().catch(() => {})
               void (async () => {
                 await pollWelcomes()
                 await catchUpMlsRooms(instanceContext)
@@ -6605,7 +6594,7 @@ export default definePlugin({
             sock.onReconnect?.(() => {
               const changed = resetFailedEntries(instanceContext)
               if (changed) notifyRooms()
-              void instanceContext?.sync?.sync?.().catch(() => {})
+              void instanceContext.sync.sync().catch(() => {})
               void (async () => {
                 await pollWelcomes()
                 await catchUpMlsRooms(instanceContext)
@@ -6629,7 +6618,7 @@ export default definePlugin({
             if (!selfUserId) return
             const target = payload?.user_id ?? payload?.user?.id
             if (target && target !== selfUserId) return
-            try { await instanceContext?.auth?.refreshProfile?.() } catch {}
+            try { await instanceContext.auth.refreshProfile() } catch {}
             void shareProfile()
           }, signal))
 
@@ -6782,13 +6771,13 @@ export default definePlugin({
         },
 
         async uploadAttachment(roomId, file, opts = {}) {
-          const processAttachment = instanceContext?.media?.processAttachment ??
+          const processAttachment = instanceContext.media.processAttachment ??
             (await import('../lib/media/pipeline.js')).processAttachment
           const { fileNameForMime } = await import('../lib/media/presets.js')
           const processed = await processAttachment(file, {
             preset: opts.preset,
             // Metadata stripping is on unless the user turned it off.
-            stripMetadata: instanceContext?.settings?.get?.('stripMetadata') !== false,
+            stripMetadata: instanceContext.settings.get('stripMetadata') !== false,
             signal: opts.signal,
             onProgress: opts.onProgress
           })
@@ -6929,7 +6918,7 @@ export default definePlugin({
         async roomSummary(roomId) {
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return { unread: 0, mention: false, preview: '' }
-          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const me = instanceContext.auth.session()?.user_id ?? null
           const [rows, attachmentRows, readRow] = await Promise.all([
             loadRoomMessageRows(sqlite, roomId, 'display'),
             loadRoomAttachmentRows(sqlite, roomId, { preview: true }),
@@ -6944,7 +6933,7 @@ export default definePlugin({
           if (ids.length === 0) return {}
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return {}
-          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const me = instanceContext.auth.session()?.user_id ?? null
           const [messageRows, attachmentRows, readRows, drafts] = await Promise.all([
             loadSummaryRowsForRooms(sqlite, ids),
             loadAttachmentPreviewsForRooms(sqlite, ids),
@@ -7133,10 +7122,10 @@ export default definePlugin({
         setDisappearingTimer: async (roomId, seconds) => {
           const value = Math.max(0, Number(seconds) || 0)
           retentionTimers.set(roomId, value)
-          instanceContext?.preferences?.set?.(`room:retention:${roomId}`, value)
+          instanceContext.preferences.set(`room:retention:${roomId}`, value)
           notifyRooms()
           await Promise.resolve(
-            instanceContext?.chat?.updateRoomMetadata?.(roomId, { disappearing_timer: value })
+            instanceContext.chat.updateRoomMetadata(roomId, { disappearing_timer: value })
           ).catch(() => null)
           await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/retention`, { seconds: value }).catch(() => {})
           return value
@@ -7144,7 +7133,7 @@ export default definePlugin({
 
         disappearingTimer: (roomId) => (retentionTimers.has(roomId)
           ? retentionTimers.get(roomId)
-          : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0),
+          : Number(instanceContext.preferences.get(`room:retention:${roomId}`)) || 0),
 
         purgeExpired: (now) => purgeExpiredRows(instanceContext, now),
 
