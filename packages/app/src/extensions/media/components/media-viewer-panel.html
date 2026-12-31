@@ -223,6 +223,7 @@
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes, classifyAttachment, indexRoomAttachments } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
+    const { getActiveInstance } = await import('../../../lib/instance.js')
     const { openVideoStream, prewarmVideoStream } = await import('../../../lib/media/video-stream.js')
     void prewarmVideoStream()
     const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
@@ -2149,6 +2150,7 @@
       if (canStreamVideo(item)) {
         const handle = await openVideoStream(item, {
           token: auth.getToken() ?? null,
+          origin: getActiveInstance(),
           signal: controller.signal
         })
         if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id || controller.signal.aborted) {

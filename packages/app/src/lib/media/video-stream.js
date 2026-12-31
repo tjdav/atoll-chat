@@ -214,6 +214,14 @@ export async function openVideoStream(meta, options = {}) {
     const controller = globalThis.navigator?.serviceWorker?.controller ?? prewarmed
     if (!controller || options.signal?.aborted) return null
     const streamId = randomStreamId()
+    const requestedOrigin = typeof options.origin === 'string' ? options.origin : ''
+    let origin = ''
+    if (requestedOrigin && requestedOrigin !== globalThis.location?.origin) {
+      try {
+        const parsed = new URL(requestedOrigin)
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') origin = parsed.origin
+      } catch {}
+    }
     const payload = {
       serverAttachmentId: String(meta.serverAttachmentId),
       inputKey: String(meta.inputKey),
@@ -222,7 +230,8 @@ export async function openVideoStream(meta, options = {}) {
       roomId: String(meta.roomId || ''),
       originalPlaintextSize,
       paddedSize,
-      encryptedSize: Number(meta.encryptedSize) || 0
+      encryptedSize: Number(meta.encryptedSize) || 0,
+      origin
     }
     const opened = await openMessage(controller, streamId, payload, options.token ?? null, options.signal)
     if (!opened?.url) {
