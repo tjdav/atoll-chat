@@ -1,7 +1,137 @@
--- The legacy bot tables lived in 0001 on older databases. They are dropped
--- before creating the bot-platform schema so existing and fresh databases
--- converge on the same schema. All legacy data belonged to the removed bot
--- implementation.
+-- Upgrade databases created by older releases whose 0001 still contained the
+-- legacy bot tables and nullable bot foreign keys. 0001 is immutable so the
+-- cleanup happens here, before the bot-platform schema is created. Migrations
+-- run with foreign_keys disabled so tables can be rebuilt safely.
+
+-- Rebuild the core tables that referenced the removed legacy bot_accounts
+-- table (or carried legacy bot checks/columns), preserving all existing rows.
+CREATE TABLE room_messages_new (
+    id                 TEXT PRIMARY KEY,
+    room_id            TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    sender_user_id     TEXT NOT NULL REFERENCES users(id),
+    sender_client_id   TEXT NOT NULL,
+    epoch              INTEGER NOT NULL,
+    seq                INTEGER NOT NULL,
+    content_type       TEXT NOT NULL CHECK(content_type IN ('application', 'commit', 'proposal')),
+    ciphertext         BLOB NOT NULL,
+    reply_to           TEXT REFERENCES room_messages(id),
+    target_user_ids    TEXT,
+    edit_of            TEXT REFERENCES room_messages(id),
+    edit_sequence      INTEGER NOT NULL DEFAULT 0,
+    edited_at          DATETIME,
+    deleted_at         DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO room_messages_new (
+    id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type,
+    ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at,
+    deleted_at, created_at
+)
+SELECT
+    id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type,
+    ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at,
+    deleted_at, created_at
+FROM room_messages;
+DROP TABLE room_messages;
+ALTER TABLE room_messages_new RENAME TO room_messages;
+CREATE INDEX IF NOT EXISTS idx_room_messages_room_epoch_seq ON room_messages(room_id, epoch, seq);
+CREATE INDEX IF NOT EXISTS idx_room_messages_room_created ON room_messages(room_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_room_messages_sender ON room_messages(sender_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_room_messages_room_deleted ON room_messages(room_id, deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_room_messages_edit_of ON room_messages(edit_of) WHERE edit_of IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_room_messages_reply_to ON room_messages(reply_to) WHERE reply_to IS NOT NULL;
+
+CREATE TABLE key_packages_new (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id      TEXT NOT NULL,
+    cipher_suite   INTEGER NOT NULL DEFAULT 1,
+    key_package    BLOB NOT NULL,
+    init_key_hash  BLOB,
+    is_last_resort INTEGER NOT NULL DEFAULT 0,
+    consumed       INTEGER NOT NULL DEFAULT 0,
+    consumed_at    DATETIME,
+    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO key_packages_new (
+    id, user_id, client_id, cipher_suite, key_package, init_key_hash,
+    is_last_resort, consumed, consumed_at, created_at
+)
+SELECT
+    id, user_id, client_id, cipher_suite, key_package, init_key_hash,
+    is_last_resort, consumed, consumed_at, created_at
+FROM key_packages;
+DROP TABLE key_packages;
+ALTER TABLE key_packages_new RENAME TO key_packages;
+CREATE INDEX IF NOT EXISTS idx_kp_claim_order ON key_packages(user_id, consumed, is_last_resort, created_at ASC, id ASC) WHERE consumed = 0;
+
+CREATE TABLE pending_mls_removes_new (
+    id                  TEXT PRIMARY KEY,
+    room_id             TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    target_user_id      TEXT REFERENCES users(id),
+    queued_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    stale_at            DATETIME,
+    consumed_at         DATETIME,
+    cancelled_at        DATETIME,
+    remove_confirmed_at DATETIME,
+    target_client_id    TEXT
+);
+INSERT INTO pending_mls_removes_new (
+    id, room_id, target_user_id, queued_at, stale_at, consumed_at,
+    cancelled_at, remove_confirmed_at, target_client_id
+)
+SELECT
+    id, room_id, target_user_id, queued_at, stale_at, consumed_at,
+    cancelled_at, remove_confirmed_at, target_client_id
+FROM pending_mls_removes;
+DROP TABLE pending_mls_removes;
+ALTER TABLE pending_mls_removes_new RENAME TO pending_mls_removes;
+CREATE INDEX IF NOT EXISTS idx_pending_mls_removes_active
+    ON pending_mls_removes(room_id, consumed_at)
+    WHERE consumed_at IS NULL AND cancelled_at IS NULL;
+
+CREATE TABLE pending_mls_adds_new (
+    id               TEXT PRIMARY KEY,
+    room_id          TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    target_user_id   TEXT REFERENCES users(id),
+    target_client_id TEXT NOT NULL,
+    key_package_id   TEXT NOT NULL REFERENCES key_packages(id),
+    queued_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    consumed_at      DATETIME
+);
+INSERT INTO pending_mls_adds_new (
+    id, room_id, target_user_id, target_client_id, key_package_id, queued_at, consumed_at
+)
+SELECT
+    id, room_id, target_user_id, target_client_id, key_package_id, queued_at, consumed_at
+FROM pending_mls_adds;
+DROP TABLE pending_mls_adds;
+ALTER TABLE pending_mls_adds_new RENAME TO pending_mls_adds;
+CREATE INDEX IF NOT EXISTS idx_pending_mls_adds_active ON pending_mls_adds(room_id, consumed_at) WHERE consumed_at IS NULL;
+
+CREATE TABLE key_transparency_log_new (
+    leaf_index           INTEGER PRIMARY KEY,
+    user_id              TEXT REFERENCES users(id) ON DELETE CASCADE,
+    username_token       TEXT,
+    identity_pubkey      TEXT,
+    leaf_hash            BLOB NOT NULL,
+    added_at             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reason               TEXT,
+    previous_leaf_index  INTEGER
+);
+INSERT INTO key_transparency_log_new (
+    leaf_index, user_id, username_token, identity_pubkey, leaf_hash, added_at,
+    reason, previous_leaf_index
+)
+SELECT
+    leaf_index, user_id, username_token, identity_pubkey, leaf_hash, added_at,
+    reason, previous_leaf_index
+FROM key_transparency_log;
+DROP TABLE key_transparency_log;
+ALTER TABLE key_transparency_log_new RENAME TO key_transparency_log;
+CREATE INDEX IF NOT EXISTS idx_kt_user ON key_transparency_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_kt_added ON key_transparency_log(added_at);
+
 DROP TABLE IF EXISTS room_bot_scopes;
 DROP TABLE IF EXISTS bot_settings;
 DROP TABLE IF EXISTS bot_commands;
@@ -445,3 +575,5 @@ CREATE TABLE IF NOT EXISTS bot_activity_metadata (
 );
 CREATE INDEX IF NOT EXISTS idx_bot_activity_bot_created ON bot_activity_metadata(bot_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_bot_activity_created ON bot_activity_metadata(created_at);
+
+PRAGMA foreign_keys=ON;
