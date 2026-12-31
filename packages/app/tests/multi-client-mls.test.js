@@ -384,7 +384,7 @@ test('processPendingAdds adds a queued user client with metadata and consumes af
   })
 
   assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
-  assert.deepEqual(order, ['member', 'commit', 'consume'])
+  assert.deepEqual(order, ['commit', 'member', 'consume'])
   assert.equal(memberBodies.length, 1)
   assert.equal(memberBodies[0].user_id, 'bob')
   assert.equal(memberBodies[0].client_id, bobClientId)
@@ -477,6 +477,7 @@ test('processPendingAdds rolls back and retries after an epoch mismatch', async 
   const consumed = []
   let welcome = null
   let commitAttempts = 0
+  let memberPosts = 0
   const fetchFn = async (url, opts = {}) => {
     const method = opts.method ?? 'GET'
     const body = opts.body ? JSON.parse(opts.body) : {}
@@ -496,6 +497,7 @@ test('processPendingAdds rolls back and retries after an epoch mismatch', async 
       })
     }
     if (url.endsWith('/members') && method === 'POST') {
+      memberPosts += 1
       welcome = {
         id: `w-race-${commitAttempts}`,
         room_id: roomId,
@@ -540,6 +542,7 @@ test('processPendingAdds rolls back and retries after an epoch mismatch', async 
 
   assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
   assert.equal(commitAttempts, 2)
+  assert.equal(memberPosts, 1, 'the rejected commit attempt did not post a Welcome')
   assert.deepEqual(consumed, ['pa-race'])
   assert.equal(await aliceMls.getEpoch(roomId), 1, 'rolled back before retrying the commit')
 
@@ -553,6 +556,75 @@ test('processPendingAdds rolls back and retries after an epoch mismatch', async 
   await bobDb.destroy()
 })
 
+
+test('processPendingAdds replaces an already-present client when repair is requested', async () => {
+  const aliceDb = createMemoryKv()
+  const aliceMls = createMlsEngine()
+  const bobMls = createMlsEngine()
+  const roomId = 'room-exact-repair'
+  const bobClientId = 'bob-stuck-client'
+
+  const initialKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
+  await aliceMls.addMember(roomId, initialKp.encodedKeyPackage)
+  await persistRoomGroup({ mls: aliceMls, db: aliceDb, roomId })
+  assert.equal(await aliceMls.hasClient(roomId, 'bob', bobClientId), true)
+
+  const repairKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
+  const commits = []
+  const memberBodies = []
+  const consumed = []
+  const fetchFn = async (url, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
+    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
+      return json({
+        pending_adds: consumed.includes('pa-repair') ? [] : [{
+          id: 'pa-repair',
+          target_user_id: 'bob',
+          target_bot_id: null,
+          target_client_id: bobClientId,
+          key_package_id: 'kp-repair',
+          cipher_suite: 1,
+          key_package_data: repairKp.encodedKeyPackage,
+          repair: true
+        }]
+      })
+    }
+    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-repair/consume` && method === 'POST') {
+      consumed.push('pa-repair')
+      return json({ id: 'pa-repair' })
+    }
+    if (url.endsWith('/messages') && method === 'POST') {
+      commits.push(body)
+      return json({ message_id: `m-${commits.length}` }, 201)
+    }
+    if (url.endsWith('/members') && method === 'POST') {
+      memberBodies.push(body)
+      return json({ ok: true }, 201)
+    }
+    return json({}, 404)
+  }
+
+  const result = await processPendingAdds({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId,
+    selfUserId: 'alice',
+    clientId: 'alice-client',
+    token: 'alice-tok',
+    fetchFn
+  })
+
+  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
+  assert.equal(commits.length, 2, 'one remove commit and one re-add commit')
+  assert.equal(memberBodies.length, 1, 'fresh Welcome posted for the re-added client')
+  assert.equal(memberBodies[0].client_id, bobClientId)
+  assert.equal(await aliceMls.hasClient(roomId, 'bob', bobClientId), true)
+  assert.deepEqual(consumed, ['pa-repair'])
+  await aliceDb.destroy()
+})
 
 test('processPendingRemoves removes only the targeted client leaf', async () => {
   const aliceDb = createMemoryKv()

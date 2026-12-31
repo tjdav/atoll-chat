@@ -177,6 +177,7 @@
           signal
         })
         void Promise.resolve(chat?.shareProfile?.()).catch(() => {})
+        void Promise.resolve(chat?.repairRoomNames?.()).catch(() => {})
         pendingRemoval = false
         pendingAvatarBlob = null
         uploadedAvatarMeta = null

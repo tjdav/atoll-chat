@@ -666,12 +666,14 @@ export default definePlugin({
       const STATUS_RETRY_EVERY_MS = 2000
       const STATUS_RETRY_MAX_MS = 8000
       const SELF_REPAIR_COOLDOWN_MS = 30_000
+      const EXACT_REPAIR_COOLDOWN_MS = 5 * 60_000
       const BACKGROUND_RETRY_LIMIT = 3
       const pendingRooms = new Map()
       const pendingMessages = new Map()
       const roomStatusKnown = new Set()
       const readyConfirmations = new Set()
       const selfRepairAttempts = new Map()
+      const exactRepairAttempts = new Map()
       const statusAbort = new AbortController()
       let statusTimer = null
       let statusCtx = null
@@ -875,7 +877,18 @@ export default definePlugin({
             changed = true
           }
         }
-        if (changed) notifyRooms()
+        if (changed) {
+          notifyRooms()
+          const failedMessageRooms = new Set()
+          for (const entry of pendingMessages.values()) {
+            if (entry.failed) failedMessageRooms.add(entry.roomId)
+          }
+          for (const roomId of failedMessageRooms) {
+            if (ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+              void requestRoomSelfRepair(ctx, roomId, { allowExistingGroup: true })
+            }
+          }
+        }
         if (foreground) void retryPendingEntries(ctx)
         else if (backgroundDue) void retryPendingEntries(ctx, { allowBackground: true })
         if (statusTimer) {
@@ -968,15 +981,20 @@ export default definePlugin({
       }
 
       // Requests a pending add for this exact device when its local MLS group is
-      // missing. Existing group members complete the add and deliver a Welcome.
-      const requestRoomSelfRepair = async (ctx, roomId, { force = false } = {}) => {
+      // missing, or an exact-client remove/re-add when the device has a stale
+      // or diverged local group and normal catch-up has failed.
+      const requestRoomSelfRepair = async (ctx, roomId, {
+        force = false,
+        allowExistingGroup = false
+      } = {}) => {
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return false
         const sqlite = await getSqlite(ctx)
         if (!sqlite) return false
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         if (!room?.server_room) return false
-        if (ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) return false
+        const hasGroup = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId))
+        if (hasGroup && !allowExistingGroup) return false
         let clientId = null
         try {
           const { getClientId } = await import('../lib/auth/client-id.js')
@@ -985,8 +1003,10 @@ export default definePlugin({
         if (!clientId) return false
         const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
         const now = Date.now()
-        if (!force && now < (selfRepairAttempts.get(key) ?? 0)) return false
-        selfRepairAttempts.set(key, now + SELF_REPAIR_COOLDOWN_MS)
+        const attempts = allowExistingGroup ? exactRepairAttempts : selfRepairAttempts
+        const cooldownMs = allowExistingGroup ? EXACT_REPAIR_COOLDOWN_MS : SELF_REPAIR_COOLDOWN_MS
+        if (!force && now < (attempts.get(key) ?? 0)) return false
+        attempts.set(key, now + cooldownMs)
         try {
           await ctx?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId })
         } catch {}
@@ -2705,6 +2725,132 @@ export default definePlugin({
         return blob
       }
 
+      /** Stores encrypted metadata and PATCHes it to the server. */
+      const persistRoomMetadata = async (ctx, roomId, metadata) => {
+        const sqlite = await getSqlite(ctx)
+        const wire = await storeRoomMetadata(ctx, roomId, metadata)
+        if (!wire) return null
+        notifyRooms()
+        const token = getToken()
+        if (token && typeof globalThis.fetch === 'function') {
+          try {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+              body: JSON.stringify({ metadata: metadataToWire(wire) })
+            })
+            if (res.ok) {
+              const body = await res.json().catch(() => ({}))
+              if (body.metadata_version) {
+                await sqlite?.driver.run(
+                  'UPDATE rooms SET metadata_version = ? WHERE room_id = ?',
+                  [body.metadata_version, roomId]
+                )
+              }
+            }
+          } catch {}
+        }
+        return metadata
+      }
+
+      const selfDisplayName = (ctx) => {
+        const session = ctx?.auth?.session?.()
+        return String(
+          ctx?.storeActions?.get?.('user')?.displayName ??
+          session?.displayName ??
+          session?.display_name ??
+          ''
+        ).trim()
+      }
+
+      /**
+       * Legacy direct rooms stored the peer label as `metadata.name` only on
+       * the creator. Recover that name for the local peer cache so a second
+       * direct room with the same person resolves immediately.
+       */
+      const backfillLegacyPeerNames = async (ctx, sqlite) => {
+        const token = getToken()
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        if (!sqlite || !token || !selfId) return false
+        const rows = (await sqlite.repos.rooms.all().catch(() => []))
+          .filter((row) => row && !row.left_at && row.server_room && row.metadata_blob)
+        let changed = false
+        for (const row of rows) {
+          const metadata = await readRoomMetadata(ctx, row.room_id).catch(() => null)
+          if (!metadata?.direct || metadata.member_names) continue
+          if (String(metadata.created_by ?? '') !== String(selfId)) continue
+          const legacyName = String(metadata.name ?? '').trim()
+          if (!legacyName || legacyName === 'Untitled room') continue
+          let peerId = directPeerCache.get(row.room_id) ?? null
+          if (!peerId) {
+            try {
+              const { members, truncated } = await fetchRoomMembers(row.room_id, { token })
+              if (truncated) continue
+              const peers = members.filter((member) => !member.isBot && member.userId && member.userId !== selfId)
+              if (peers.length !== 1) continue
+              peerId = peers[0].userId
+              directPeerCache.set(row.room_id, peerId)
+            } catch {
+              continue
+            }
+          }
+          const existing = await sqlite.repos.users.get(peerId).catch(() => null)
+          if (existing?.display_name) continue
+          await sqlite.repos.users.upsert({
+            user_id: peerId,
+            display_name: legacyName,
+            avatar_file_id: existing?.avatar_file_id ?? null,
+            avatar_meta: existing?.avatar_meta ?? null,
+            updated_at: Date.now()
+          })
+          roomDefaultAvatarCache.clear()
+          notifyProfile(peerId)
+          changed = true
+        }
+        return changed
+      }
+
+      /**
+       * Ensures direct-room metadata carries this viewer's display name when a
+       * snapshot already exists but omitted the creator (legacy nameless user).
+       */
+      const repairDirectRoomMetadata = async (ctx, sqlite) => {
+        if (!sqlite) return false
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const selfName = selfDisplayName(ctx)
+        if (!selfId || !selfName) return false
+        const rows = (await sqlite.repos.rooms.all().catch(() => []))
+          .filter((row) => row && !row.left_at && row.server_room && row.metadata_blob)
+        let changed = false
+        for (const row of rows) {
+          const metadata = await readRoomMetadata(ctx, row.room_id).catch(() => null)
+          if (!metadata?.direct) continue
+          const names = metadata.member_names && typeof metadata.member_names === 'object'
+            ? metadata.member_names
+            : null
+          if (!names) continue
+          if (String(names[selfId] ?? '').trim() === selfName) continue
+          const next = {
+            ...metadata,
+            name_auto: true,
+            member_names: { ...names, [selfId]: selfName }
+          }
+          if (await persistRoomMetadata(ctx, row.room_id, next)) changed = true
+        }
+        return changed
+      }
+
+      const repairRoomNames = async (ctx, sqlite = null) => {
+        const db = sqlite ?? await getSqlite(ctx)
+        if (!db) return false
+        ensureUserCaches(ctx)
+        let changed = false
+        try { if (await repairDirectRoomMetadata(ctx, db)) changed = true } catch {}
+        try { if (await updateAutoRoomDisplayNames(ctx, db)) changed = true } catch {}
+        if (changed) notifyRooms()
+        return changed
+      }
+
       /**
        * Recomputes local titles for direct and auto-named group rooms. Used
        * after profile changes, nickname edits, and the one-time startup
@@ -2741,7 +2887,10 @@ export default definePlugin({
         const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
         if (reconciledRoomNamesUserId === userId) return false
         reconciledRoomNamesUserId = userId
-        const changed = await updateAutoRoomDisplayNames(ctx, sqlite)
+        let changed = false
+        try { if (await backfillLegacyPeerNames(ctx, sqlite)) changed = true } catch {}
+        try { if (await repairDirectRoomMetadata(ctx, sqlite)) changed = true } catch {}
+        if (await updateAutoRoomDisplayNames(ctx, sqlite)) changed = true
         if (changed) notifyRooms()
         return changed
       }
@@ -4182,31 +4331,56 @@ export default definePlugin({
         async updateRoomMetadata(roomId, patch = {}) {
           const current = (await readRoomMetadata(instanceContext, roomId)) ?? {}
           const next = { ...current, ...patch }
-          const wire = await storeRoomMetadata(instanceContext, roomId, next)
-          if (!wire) return null
-          notifyRooms()
+          return persistRoomMetadata(instanceContext, roomId, next)
+        },
 
+        /** Re-repairs missing viewer names in direct-room snapshots. */
+        repairRoomNames: () => repairRoomNames(instanceContext),
+
+        /**
+         * Finds an existing direct room with this peer, preferring the most
+         * recently active conversation so duplicate rooms are reused.
+         */
+        async findDirectRoomForPeer(peerId) {
+          if (!peerId) return null
+          const sqlite = await getSqlite(instanceContext)
           const token = getToken()
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
-                method: 'PATCH',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ metadata: metadataToWire(wire) })
-              })
-              if (res.ok) {
-                const body = await res.json().catch(() => ({}))
-                if (body.metadata_version) {
-                  const sqlite = await getSqlite(instanceContext)
-                  await sqlite?.driver.run(
-                    'UPDATE rooms SET metadata_version = ? WHERE room_id = ?',
-                    [body.metadata_version, roomId]
-                  )
-                }
+          const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+          if (!sqlite || !token || !selfId) return null
+          const rows = (await sqlite.repos.rooms.all().catch(() => []))
+            .filter((row) => row && !row.left_at && row.server_room)
+          const matches = []
+          for (const row of rows) {
+            const metadata = await readRoomMetadata(instanceContext, row.room_id).catch(() => null)
+            if (!metadata?.direct) continue
+            let peer = directPeerCache.get(row.room_id) ?? null
+            if (!peer) {
+              try {
+                const { members, truncated } = await fetchRoomMembers(row.room_id, { token })
+                if (truncated) continue
+                const peers = members.filter((member) => !member.isBot && member.userId && member.userId !== selfId)
+                if (peers.length !== 1) continue
+                peer = peers[0].userId
+                directPeerCache.set(row.room_id, peer)
+              } catch {
+                continue
               }
+            }
+            if (peer !== peerId) continue
+            let activity = Number(row.updated_at) || 0
+            try {
+              const latest = await sqlite.driver.all(
+                'SELECT MAX(created_at) AS last_at FROM messages WHERE room_id = ?',
+                [row.room_id]
+              )
+              activity = Math.max(activity, Number(latest?.[0]?.last_at ?? 0) || 0)
             } catch {}
+            const name = await roomDisplayNameForViewer(instanceContext, sqlite, row.room_id, metadata)
+              .catch(() => '') || row.name || metadata?.name || ''
+            matches.push({ id: row.room_id, name, activity })
           }
-          return next
+          matches.sort((a, b) => b.activity - a.activity)
+          return matches[0] ?? null
         },
 
         /** Pulls the room's metadata from the server and decrypts its name. */
@@ -4237,6 +4411,19 @@ export default definePlugin({
           await processPendingAddsForRooms(instanceContext, roomId).catch(() => {})
           await reconcileOwnerRooms(instanceContext, roomId).catch(() => {})
           await retryRoomInternal(instanceContext, roomId, { forceSelfRepair: true }).catch(() => {})
+          let hasPendingMessages = false
+          for (const entry of pendingMessages.values()) {
+            if (entry.roomId === roomId) {
+              hasPendingMessages = true
+              break
+            }
+          }
+          if (hasPendingMessages && instanceContext?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+            await requestRoomSelfRepair(instanceContext, roomId, {
+              force: true,
+              allowExistingGroup: true
+            }).catch(() => {})
+          }
           return roomStatusValue(roomId)
         },
 
@@ -4248,6 +4435,13 @@ export default definePlugin({
           ensureStatusTimer(instanceContext)
           notifyRooms()
           await retryMessageInternal(instanceContext, roomId, messageId).catch(() => {})
+          if (messageStatusValue(messageId) !== 'ready' &&
+              instanceContext?.crypto?.mls?.()?.hasGroup?.(roomId)) {
+            await requestRoomSelfRepair(instanceContext, roomId, {
+              force: true,
+              allowExistingGroup: true
+            }).catch(() => {})
+          }
           return messageStatusValue(messageId)
         },
 
@@ -6365,6 +6559,10 @@ export default definePlugin({
                   historyRetryAfter.delete(key)
                   await syncRoomHistory(instanceContext, roomId, sqlite)
                   await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
+                  resetFailedEntries(instanceContext, roomId)
+                  markRoomReady(instanceContext, roomId)
+                  await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => false)
+                  notifyRooms()
                   void shareProfile(roomId)
                 } finally {
                   endRoomSync(roomId)
@@ -6397,6 +6595,7 @@ export default definePlugin({
               resumeBackgroundHistory(instanceContext)
               void instanceContext?.sync?.sync?.().catch(() => {})
               void (async () => {
+                await pollWelcomes()
                 await catchUpMlsRooms(instanceContext)
                 await processPendingRemovesForRooms(instanceContext)
                 await processPendingAddsForRooms(instanceContext)
@@ -6408,6 +6607,7 @@ export default definePlugin({
               if (changed) notifyRooms()
               void instanceContext?.sync?.sync?.().catch(() => {})
               void (async () => {
+                await pollWelcomes()
                 await catchUpMlsRooms(instanceContext)
                 await processPendingRemovesForRooms(instanceContext)
                 await retryPendingEntries(instanceContext, { force: true })

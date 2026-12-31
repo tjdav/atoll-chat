@@ -10,7 +10,7 @@ import { setSessionToken } from '../src/lib/auth/token-store.js'
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
 const exportKeyB64 = Buffer.from(exportKey).toString('base64url')
 
-const createContext = async ({ userId = 'u1' } = {}) => {
+const createContext = async ({ userId = 'u1', displayName = undefined } = {}) => {
   const rooms = new Map()
   const roomSecrets = new Map()
   const users = new Map()
@@ -58,7 +58,13 @@ const createContext = async ({ userId = 'u1' } = {}) => {
     nicknames,
     auth,
     instanceContext: {
-      auth: { ...auth, session: () => ({ user_id: userId }) },
+      auth: {
+        ...auth,
+        session: () => ({
+          user_id: userId,
+          ...(displayName !== undefined ? { displayName } : {})
+        })
+      },
       secureStorage,
       storage: {
         openSqlite: async () => ({
@@ -70,7 +76,14 @@ const createContext = async ({ userId = 'u1' } = {}) => {
             roomOrder: { all: async () => [] }
           },
           driver: {
+            all: async () => [],
             run: async (sql, params) => {
+              if (sql.includes('UPDATE rooms SET metadata_version = ?')) {
+                const [version, roomId] = params
+                const existing = rooms.get(roomId)
+                if (existing) rooms.set(roomId, { ...existing, metadata_version: version })
+                return { changes: existing ? 1 : 0 }
+              }
               if (sql.includes('UPDATE rooms SET name = ?')) {
                 const [name, roomId] = params
                 const existing = rooms.get(roomId)
@@ -256,6 +269,152 @@ test('auto-named groups stay viewer-relative while custom groups keep shared nam
   const byId = new Map(rooms.map((entry) => [entry.id, entry.name]))
   assert.equal(byId.get(auto.id), 'Bob + Carol')
   assert.equal(byId.get(custom.id), 'Design Team')
+})
+
+test('legacy direct titles backfill peer names and repair missing viewer entries', async () => {
+  const selfId = 'u-me-123456'
+  const peerId = 'peer-grandalf-123456'
+  const { rooms, users, instanceContext } = await createContext({
+    userId: selfId,
+    displayName: 'Thomas'
+  })
+  const originalFetch = globalThis.fetch
+  const calls = []
+  let version = 5
+  setSessionToken('token')
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    calls.push({ path, options })
+    if (path.includes('/members')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          members: [
+            { type: 'user', user_id: selfId, role: 'owner' },
+            { type: 'user', user_id: peerId, role: 'member' }
+          ],
+          next_cursor: null
+        })
+      }
+    }
+    if (options.method === 'PATCH' && path.startsWith('/api/v1/rooms/')) {
+      return { ok: true, status: 200, json: async () => ({ metadata_version: version++ }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const legacy = await chat.createRoom('Grandalf')
+    await chat.updateRoomMetadata(legacy.id, { name: 'Grandalf', direct: true })
+    const fresh = await chat.createRoom('Thomas')
+    await chat.updateRoomMetadata(fresh.id, {
+      name: 'Thomas',
+      direct: true,
+      name_auto: true,
+      created_by: peerId,
+      member_names: { [selfId]: 'Thomas' }
+    })
+    rooms.set(legacy.id, { ...rooms.get(legacy.id), server_room: 1 })
+    rooms.set(fresh.id, { ...rooms.get(fresh.id), server_room: 1 })
+    assert.equal(rooms.get(fresh.id).name, `@${peerId.slice(-6)}`)
+
+    const listed = await chat.listCachedRooms()
+    const byId = new Map(listed.map((room) => [room.id, room.name]))
+    assert.equal(byId.get(legacy.id), 'Grandalf')
+    assert.equal(byId.get(fresh.id), 'Grandalf')
+    assert.equal(users.get(peerId)?.display_name, 'Grandalf')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
+})
+
+test('repairRoomNames fills the creator entry into direct-room metadata', async () => {
+  const selfId = 'peer-grandalf-123456'
+  const { rooms, instanceContext } = await createContext({ userId: selfId, displayName: 'Grandalf' })
+  const originalFetch = globalThis.fetch
+  const calls = []
+  let version = 3
+  setSessionToken('token')
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ path: String(url), options })
+    if (options.method === 'PATCH') {
+      return { ok: true, status: 200, json: async () => ({ metadata_version: version++ }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const room = await chat.createRoom('Thomas')
+    await chat.updateRoomMetadata(room.id, {
+      name: 'Thomas',
+      direct: true,
+      name_auto: true,
+      created_by: selfId,
+      member_names: { 'u-me-123456': 'Thomas' }
+    })
+    rooms.set(room.id, { ...rooms.get(room.id), server_room: 1 })
+    assert.equal(await chat.repairRoomNames(), true)
+    const metadata = await chat.roomMetadata(room.id)
+    assert.deepEqual(metadata.member_names, {
+      'u-me-123456': 'Thomas',
+      [selfId]: 'Grandalf'
+    })
+    assert.ok(calls.some((call) => call.options?.method === 'PATCH'))
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
+})
+
+test('findDirectRoomForPeer selects the most recently active direct room', async () => {
+  const selfId = 'u-me-123456'
+  const peerId = 'peer-grandalf-123456'
+  const { rooms, instanceContext } = await createContext({ userId: selfId, displayName: 'Thomas' })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.includes('/members')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          members: [
+            { type: 'user', user_id: selfId, role: 'owner' },
+            { type: 'user', user_id: peerId, role: 'member' }
+          ],
+          next_cursor: null
+        })
+      }
+    }
+    if (options.method === 'PATCH') {
+      return { ok: true, status: 200, json: async () => ({ metadata_version: 2 }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const older = await chat.createRoom('Grandalf')
+    await chat.updateRoomMetadata(older.id, { name: 'Grandalf', direct: true })
+    const newer = await chat.createRoom('Grandalf')
+    await chat.updateRoomMetadata(newer.id, { name: 'Grandalf', direct: true })
+    const group = await chat.createRoom('Group')
+    await chat.updateRoomMetadata(group.id, { name: 'Group', name_auto: false })
+    for (const id of [older.id, newer.id, group.id]) {
+      rooms.set(id, { ...rooms.get(id), server_room: 1 })
+    }
+    rooms.set(older.id, { ...rooms.get(older.id), updated_at: 1000 })
+    rooms.set(newer.id, { ...rooms.get(newer.id), updated_at: 5000 })
+    rooms.set(group.id, { ...rooms.get(group.id), updated_at: 9000 })
+
+    const found = await chat.findDirectRoomForPeer(peerId)
+    assert.equal(found?.id, newer.id)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
 })
 
 test('updateRoomMetadata re-encrypts metadata and PATCHes the server', async () => {

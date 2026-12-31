@@ -638,6 +638,7 @@ export default Object.freeze({
   'chatroomcreate.text.someMembersNoKeyPackage': "Impossible d’inviter {count} membre(s) : ils n’ont pas encore configuré le chat chiffré sur un appareil.",
   'chatroomcreate.text.createFailed': "Impossible de créer la conversation.",
   'chatroomcreate.text.newRoom': "Nouvelle conversation",
+  'chatroomcreate.text.displayNameHint': "Les personnes avec qui vous discutez verront ce nom.",
   'chatroomcreate.text.avatarUploadFailedTitle': "La photo de la conversation n’a pas été envoyée",
   'chatroomcreate.text.avatarUploadFailedBody': "La conversation a été créée. Réessayez d’ajouter la photo depuis les paramètres du salon.",
   'chatroomcreate.label.selectedMembers': "Personnes sélectionnées",

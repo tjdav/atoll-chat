@@ -55,7 +55,7 @@ test('auth boot clears a rejected token and records the HTTP status', async () =
     assert.equal(session, null)
     assert.equal(auth.bootStatus(), 401)
     assert.equal(getSessionToken(), null)
-    assert.deepEqual(secureStorage.deleted, ['session_token', 'cached_session_identity'])
+    assert.deepEqual(secureStorage.deleted, ['session_token', 'account_username', 'cached_session_identity'])
     assert.equal(secureStorage.values.has('session_token'), false)
     assert.equal(secureStorage.values.has('cached_session_identity'), false)
     assert.equal(storedUser, null)
@@ -208,6 +208,46 @@ test('auth boot ignores a cached identity that belongs to another token', async 
     const restored = await second.boot()
     assert.equal(restored, null)
     assert.equal(second.isOfflineSession(), false)
+  } finally {
+    globalThis.fetch = previousFetch
+    clearSessionToken()
+  }
+})
+
+test('legacy accounts fall back to the remembered username and backfill encrypted display', async () => {
+  clearSessionToken()
+  setSessionToken('legacy-token')
+  const exportKey = crypto.getRandomValues(new Uint8Array(64))
+  const secureStorage = createSecureStorage({
+    session_token: 'legacy-token',
+    'derived:identity_private_key': Buffer.from(exportKey).toString('base64url')
+  })
+  const previousFetch = globalThis.fetch
+  const requests = []
+  try {
+    globalThis.fetch = async (url, options = {}) => {
+      requests.push({ url: String(url), options })
+      if (String(url) === '/api/v1/users/me' && (options.method ?? 'GET') === 'GET') {
+        return { ok: true, status: 200, json: async () => ({ id: 'user-legacy' }) }
+      }
+      if (String(url) === '/api/v1/users/me' && options.method === 'PATCH') {
+        return { ok: true, status: 200, json: async () => ({ ok: true }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+    const auth = await createAuth({ secureStorage })
+    assert.equal(await auth.rememberUsername('grandalf', 'user-legacy'), true)
+    const session = await auth.boot()
+    assert.equal(session.displayName, 'grandalf')
+    const deadline = Date.now() + 500
+    while (Date.now() < deadline && !requests.some((call) => call.options?.method === 'PATCH')) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    const patch = requests.find((call) => call.options?.method === 'PATCH')
+    assert.ok(patch, 'legacy display name was backfilled')
+    const body = JSON.parse(patch.options.body)
+    assert.equal(typeof body.encrypted_display, 'string')
+    assert.ok(body.encrypted_display.length > 20)
   } finally {
     globalThis.fetch = previousFetch
     clearSessionToken()

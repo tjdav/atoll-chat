@@ -88,7 +88,9 @@ export default definePlugin({
       let revalidatePromise = null
       const BOOT_TIMEOUT_MS = 5000
       const SESSION_CACHE_KEY = 'cached_session_identity'
+      const ACCOUNT_USERNAME_KEY = 'account_username'
       const SESSION_CACHE_VERSION = 1
+      const backfilledDisplayNames = new Set()
 
       const deriveIdentityKey = async (exportKey) => {
         const key = await crypto.subtle.importKey('raw', exportKey, 'HKDF', false, ['deriveBits'])
@@ -150,6 +152,55 @@ export default definePlugin({
         } catch {}
       }
 
+      const readStoredUsername = async (instanceContext, userId) => {
+        if (!userId) return ''
+        try {
+          const raw = await instanceContext?.secureStorage?.get?.(ACCOUNT_USERNAME_KEY)
+          if (!raw) return ''
+          const parsed = JSON.parse(String(raw))
+          if (!parsed || parsed.user_id !== userId) return ''
+          return String(parsed.username ?? '').trim()
+        } catch {
+          return ''
+        }
+      }
+
+      const writeStoredUsername = async (instanceContext, userId, username) => {
+        const trimmed = String(username ?? '').trim()
+        if (!trimmed || !userId) return false
+        try {
+          await instanceContext?.secureStorage?.set?.(ACCOUNT_USERNAME_KEY, JSON.stringify({
+            user_id: String(userId),
+            username: trimmed
+          }))
+          return true
+        } catch {
+          return false
+        }
+      }
+
+      // Legacy accounts registered before blank display names defaulted to the
+      // username can be repaired once they sign in again on this device.
+      const maybeBackfillDisplayName = async (instanceContext, me, displayName, token) => {
+        if (!me?.id || me.encrypted_display || !displayName || !token) return
+        const marker = `${me.id}:${displayName}`
+        if (backfilledDisplayNames.has(marker)) return
+        backfilledDisplayNames.add(marker)
+        try {
+          const key = await resolveProfileKey(instanceContext)
+          if (!key) return
+          const encrypted = await sealProfileField(displayName, key)
+          await fetch('/api/v1/users/me', {
+            method: 'PATCH',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ encrypted_display: encrypted })
+          })
+        } catch {}
+      }
+
       const restoreCachedIdentity = async (instanceContext, token) => {
         const cached = await readCachedIdentity(instanceContext, token)
         if (!cached) return null
@@ -174,6 +225,9 @@ export default definePlugin({
         try {
           await instanceContext?.secureStorage?.delete?.('session_token')
         } catch {}
+        try {
+          await instanceContext?.secureStorage?.delete?.(ACCOUNT_USERNAME_KEY)
+        } catch {}
         await clearCachedIdentity(instanceContext)
         session = null
         sessionFromCache = false
@@ -194,6 +248,9 @@ export default definePlugin({
           try {
             displayName = await openProfileField(me.encrypted_display, key)
           } catch {}
+        }
+        if (!String(displayName ?? '').trim()) {
+          displayName = await readStoredUsername(instanceContext, me.id)
         }
         let profileRaw = ''
         if (me.profile && key) {
@@ -383,6 +440,9 @@ export default definePlugin({
           return next
         },
         restoreToken: () => restoreToken(instanceContext),
+        rememberUsername(username, userId = session?.user_id ?? null) {
+          return writeStoredUsername(instanceContext, userId, username)
+        },
         async boot() {
           if (session) return session
           const token = await restoreToken(instanceContext)
@@ -410,6 +470,7 @@ export default definePlugin({
                 const me = await res.json().catch(() => null)
                 if (!me?.id) return null
                 const next = await sessionFromMe(me, instanceContext)
+                void maybeBackfillDisplayName(instanceContext, me, next.displayName, token)
                 bootStatus = null
                 return saveActiveSession(instanceContext, next, token)
               } catch {
@@ -450,6 +511,7 @@ export default definePlugin({
               const me = await res.json().catch(() => null)
               if (!me?.id) return session
               const next = await sessionFromMe(me, instanceContext)
+              void maybeBackfillDisplayName(instanceContext, me, next.displayName, token)
               bootStatus = null
               return saveActiveSession(instanceContext, next, token)
             } catch {
@@ -481,6 +543,7 @@ export default definePlugin({
             const me = await res.json().catch(() => null)
             if (!me?.id) return session
             const next = await sessionFromMe(me, instanceContext)
+            void maybeBackfillDisplayName(instanceContext, me, next.displayName, token)
             bootStatus = null
             return saveActiveSession(instanceContext, next, token)
           } catch {

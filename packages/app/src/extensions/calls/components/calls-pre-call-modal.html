@@ -451,6 +451,8 @@
     }
 
     const findExistingDirectRoom = async (targetUserId) => {
+      const existing = await Promise.resolve(chat?.findDirectRoomForPeer?.(targetUserId)).catch(() => null)
+      if (existing?.id) return existing
       const selfId = auth.session?.()?.user_id
       const token = auth.getToken?.()
       if (!selfId || !token) return null

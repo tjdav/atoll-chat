@@ -639,6 +639,7 @@ export default Object.freeze({
   'chatroomcreate.text.someMembersNoKeyPackage': "Could not invite {count} member(s) because they haven’t set up encrypted chat on a device yet.",
   'chatroomcreate.text.createFailed': "Could not create the chat.",
   'chatroomcreate.text.newRoom': "New chat",
+  'chatroomcreate.text.displayNameHint': "People you chat with will see this name.",
   'chatroomcreate.text.avatarUploadFailedTitle': "Chat photo wasn’t uploaded",
   'chatroomcreate.text.avatarUploadFailedBody': "The chat was created. Try adding the photo again from Room settings.",
   'chatroomcreate.label.selectedMembers': "Selected people",

@@ -4,7 +4,7 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-const KNOWN_MIGRATIONS: [&str; 17] = [
+const KNOWN_MIGRATIONS: [&str; 18] = [
     "0001_v2_schema.sql",
     "0002_room_transfers.sql",
     "0003_kt_rotation.sql",
@@ -22,6 +22,7 @@ const KNOWN_MIGRATIONS: [&str; 17] = [
     "0015_bot_review_fixes.sql",
     "0016_message_idempotency.sql",
     "0017_bot_runtime_failures.sql",
+    "0018_mls_repair_and_cleanup.sql",
 ];
 
 fn migration_file_count() -> i64 {

@@ -380,6 +380,75 @@ test('welcome sync reads fallback joined_at from members and refetches cached hi
   }
 })
 
+test('late Welcome marks a pending room ready without a restart', async () => {
+  const state = { hasGroup: false }
+  const welcome = { active: false }
+  const roomId = 'room-late-welcome'
+  const pollCalls = []
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => state.hasGroup,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      pollWelcomes: async () => {
+        pollCalls.push(roomId)
+        return welcome.active ? [{ roomId }] : []
+      },
+      restoreRoomGroup: async () => state.hasGroup,
+      processPendingAdds: async () => ({ processed: 0, added: 0, targets: [] }),
+      processPendingRemoves: async () => ({ processed: 0, targets: [] })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/mls/self-repair')) return { ok: true, status: 200, json: async () => ({}) }
+    if (path.endsWith('/pending-adds')) return { ok: true, status: 200, json: async () => ({ pending_adds: [] }) }
+    if (path.endsWith('/pending-removes')) return { ok: true, status: 200, json: async () => ({ removes: [] }) }
+    if (path.includes('/messages')) {
+      if (options.method === 'POST') return { ok: true, status: 201, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => ({ messages: [], has_more: false }) }
+    }
+    if (path.includes('/members')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          members: [{ type: 'user', user_id: 'u-me', role: 'owner', joined_at: '2026-01-01T00:00:00Z' }],
+          next_cursor: null
+        })
+      }
+    }
+    if (path === `/api/v1/rooms/${roomId}`) {
+      return { ok: true, status: 200, json: async () => ({ id: roomId, current_user_role: 'member' }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  const controller = new AbortController()
+  try {
+    await addServerRoom(harness.db, roomId)
+    assert.equal(await harness.chat.roomStatus(roomId), 'pending')
+    const stop = harness.chat.startRealtime(controller.signal)
+    assert.equal(await waitFor(() => pollCalls.length >= 1), true)
+    assert.equal(harness.chat.roomStatusNow(roomId), 'pending')
+
+    state.hasGroup = true
+    welcome.active = true
+    harness.socketHandlers.get('mls.welcome_ready')()
+    assert.equal(await waitFor(() => harness.chat.roomStatusNow(roomId) === 'ready'), true,
+      'late Welcome clears the pending status')
+    stop()
+  } finally {
+    controller.abort()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
 test('owner reconciliation repairs missing devices including the owner at client granularity', async () => {
   const presentClients = new Set(['u-owner:owner-web', 'u-pending:pending-device'])
   const addCalls = []
@@ -531,6 +600,75 @@ test('a missing local MLS group requests device self-repair with a cooldown and 
     state.hasGroup = true
     assert.equal(await harness.chat.roomStatus(roomId), 'ready')
     assert.equal(harness.chat.roomStatusNow(roomId), 'ready')
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalLocalStorage
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('explicit Retry requests exact-client repair when a group exists but a message stays locked', async () => {
+  const selfRepairCalls = []
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      decryptMessage: async () => { throw new Error('epoch mismatch') },
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => [],
+      restoreRoomGroup: async () => true,
+      processPendingAdds: async () => ({ processed: 0, added: 0, targets: [] }),
+      processPendingRemoves: async () => ({ processed: 0, targets: [] })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const originalLocalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'client-exact-repair-1234' : null),
+    setItem: () => {}
+  }
+  setSessionToken('token')
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url)
+    if (path.endsWith('/mls/self-repair') && init.method === 'POST') {
+      selfRepairCalls.push(JSON.parse(init.body))
+      return { ok: true, status: 200, json: async () => ({ created: true }) }
+    }
+    if (path.endsWith('/pending-adds')) return { ok: true, status: 200, json: async () => ({ pending_adds: [] }) }
+    if (path.endsWith('/pending-removes')) return { ok: true, status: 200, json: async () => ({ removes: [] }) }
+    if (path === '/api/v1/rooms/room-exact-repair') {
+      return { ok: true, status: 200, json: async () => ({ id: 'room-exact-repair', current_user_role: 'member' }) }
+    }
+    if (path.includes('/messages')) {
+      if (init.method === 'POST') return { ok: true, status: 201, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => ({ messages: [], has_more: false }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const roomId = 'room-exact-repair'
+    await addServerRoom(harness.db, roomId)
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-stuck',
+      room_id: roomId,
+      sender_id: 'u-other',
+      sender_type: 'user',
+      epoch: 1,
+      seq: 1,
+      content_type: 'application',
+      ciphertext: Buffer.from('BAD'),
+      plaintext: null,
+      created_at: 2000,
+      send_state: 'sent'
+    })
+    await harness.chat.roomStatus(roomId)
+    assert.equal(harness.chat.messageStatus('m-stuck'), 'pending')
+    await harness.chat.retryRoom(roomId)
+    assert.equal(selfRepairCalls.length, 1)
+    assert.deepEqual(selfRepairCalls[0], { client_id: 'client-exact-repair-1234' })
   } finally {
     globalThis.fetch = originalFetch
     globalThis.localStorage = originalLocalStorage
@@ -806,12 +944,16 @@ test('MLS catch-up re-includes the current epoch from seq 0 on boot, foreground,
   }
   // Make the catch-up fetch return a commit at (current_epoch=1, seq=0).
   let served = false
+  const pollCalls = []
   const harness = await createHarness({
     mls,
     lifecycle,
     mlsSync: {
       persistRoomGroup: async () => {},
-      pollWelcomes: async () => []
+      pollWelcomes: async () => {
+        pollCalls.push(Date.now())
+        return []
+      }
     }
   })
   const originalFetch = globalThis.fetch
@@ -855,12 +997,18 @@ test('MLS catch-up re-includes the current epoch from seq 0 on boot, foreground,
     assert.ok(messageRequests.some((url) => url.includes('since_epoch=0') && url.includes('since_seq=0')))
 
     const beforeForeground = messageRequests.length
+    const pollsBeforeForeground = pollCalls.length
     for (const cb of lifecycleHandlers.foreground) cb()
     assert.equal(await waitFor(() => messageRequests.length > beforeForeground), true)
+    assert.equal(await waitFor(() => pollCalls.length > pollsBeforeForeground), true,
+      'foreground polls pending Welcomes')
 
     const beforeReconnect = messageRequests.length
+    const pollsBeforeReconnect = pollCalls.length
     for (const cb of harness.reconnectHandlers) cb()
     assert.equal(await waitFor(() => messageRequests.length > beforeReconnect), true)
+    assert.equal(await waitFor(() => pollCalls.length > pollsBeforeReconnect), true,
+      'reconnect polls pending Welcomes')
 
     stop()
     controller.abort()
