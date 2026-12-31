@@ -127,33 +127,46 @@ test('turning notifications off suppresses banners and pushes', async () => {
   assert.deepEqual(api.banners(), [])
 })
 
-test('notification alerts play a tone and vibrate per category', () => {
+test('notification alerts play bundled sounds and vibrate per category', () => {
   const vibrations = []
-  const stops = []
-  class FakeAudioContext {
-    constructor () { this.destination = {}; this.currentTime = 0 }
-    createOscillator () { return { frequency: {}, connect () {}, start () {}, stop (at) { stops.push(at) } } }
-    createGain () { return { gain: {}, connect () {} } }
+  const playedAudio = []
+  class FakeAudio {
+    constructor (src) {
+      this.src = src
+      this.loop = true
+      this.preload = ''
+      this.plays = 0
+      playedAudio.push(this)
+    }
+    play () { this.plays += 1; return Promise.resolve() }
   }
 
-  const played = playNotificationAlert({
+  const mention = playNotificationAlert({
     category: 'mention',
-    AudioContext: FakeAudioContext,
+    Audio: FakeAudio,
     vibrate: (pattern) => { vibrations.push(pattern); return true }
   })
-  assert.deepEqual(played, { sound: true, vibration: true })
+  assert.deepEqual(mention, { sound: true, vibration: true })
   assert.deepEqual(vibrations, [[80, 40, 80]])
-  assert.deepEqual(stops, [0.12])
+  assert.equal(playedAudio.at(-1).src, '/sounds/notification-mention.wav')
+  assert.equal(playedAudio.at(-1).loop, false)
+  assert.equal(playedAudio.at(-1).preload, 'auto')
+  assert.equal(playedAudio.at(-1).plays, 1)
+
+  playNotificationAlert({ category: 'message', Audio: FakeAudio, vibrate: () => true })
+  assert.equal(playedAudio.at(-1).src, '/sounds/notification-message.wav')
+  playNotificationAlert({ category: 'call', Audio: FakeAudio, vibrate: () => true })
+  assert.equal(playedAudio.at(-1).src, '/sounds/ringtone-default.wav')
 
   const silent = playNotificationAlert({
     category: 'call',
     soundEnabled: false,
     vibrationEnabled: false,
-    AudioContext: FakeAudioContext,
+    Audio: FakeAudio,
     vibrate: () => true
   })
   assert.deepEqual(silent, { sound: false, vibration: false })
 
-  // Missing platform APIs (or a blocked audio context) are not an error.
-  assert.deepEqual(playNotificationAlert({ AudioContext: null, vibrate: null }), { sound: false, vibration: false })
+  // Missing platform APIs are not an error.
+  assert.deepEqual(playNotificationAlert({ Audio: null, vibrate: null }), { sound: false, vibration: false })
 })

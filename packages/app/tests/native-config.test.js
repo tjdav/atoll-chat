@@ -94,6 +94,15 @@ test('iOS app entitlements enable APNs and sync supports environment selection',
   assert.match(script, /aps-environment/)
 })
 
+test('native sound resources are generated from the canonical WAV sound set', () => {
+  const pkg = read('../package.json')
+  assert.equal(pkg.scripts['sounds:sync'], 'node scripts/sync-sound-assets.mjs')
+  assert.equal(pkg.scripts['capacitor:sync:before'], 'node scripts/sync-sound-assets.mjs')
+  assert.match(pkg.scripts['capacitor:sync:after'], /configure-android-google-services\.mjs/)
+  const podspec = text('../../capacitor-call-ui/AtollCapacitorCallUI.podspec')
+  assert.match(podspec, /Resources\/\*\.wav/)
+})
+
 test('Android google-services config is injected from GOOGLE_SERVICES_JSON', () => {
   const pkg = read('../package.json')
   assert.match(pkg.scripts['capacitor:sync:after'], /configure-android-google-services\.mjs/)
@@ -105,7 +114,7 @@ test('Android google-services config is injected from GOOGLE_SERVICES_JSON', () 
 test('Trapeze config adds the Android push channel and tap action', () => {
   const trapeze = text('../trapeze.yml')
   assert.match(trapeze, /com\.google\.firebase\.messaging\.default_notification_channel_id/)
-  assert.match(trapeze, /android:value="messages"/)
+  assert.match(trapeze, /android:value="messages_v2"/)
   assert.match(trapeze, /FCM_PLUGIN_ACTIVITY/)
 })
 

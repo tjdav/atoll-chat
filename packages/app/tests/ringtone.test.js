@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import {
   BUILTIN_RINGTONE_SOUNDS,
+  RINGTONE_DEFAULT,
   RINGTONE_SYSTEM,
   availableRingtoneSounds,
   defaultRingtoneForPlatform,
@@ -15,17 +19,19 @@ import {
   ringtoneOptionLabelKey,
   stopWebRingtone
 } from '../src/lib/calls/ringtone.js'
+import { androidSoundFileName, syncSoundAssets } from '../scripts/sync-sound-assets.mjs'
 
 test('ringtone platform detection and defaults', () => {
   assert.equal(detectCallPlatform({}), 'web')
   assert.equal(detectCallPlatform({ Capacitor: { getPlatform: () => 'android' } }), 'android')
   assert.equal(detectCallPlatform({ Capacitor: { getPlatform: () => 'ios' } }), 'ios')
-  assert.equal(defaultRingtoneForPlatform('android'), RINGTONE_SYSTEM)
-  assert.equal(defaultRingtoneForPlatform('ios'), 'atoll-chime')
-  assert.equal(defaultRingtoneForPlatform('web'), 'atoll-chime')
+  assert.equal(defaultRingtoneForPlatform('android'), RINGTONE_DEFAULT)
+  assert.equal(defaultRingtoneForPlatform('ios'), RINGTONE_DEFAULT)
+  assert.equal(defaultRingtoneForPlatform('web'), RINGTONE_DEFAULT)
 })
 
 test('ringtone options and normalization follow platform capabilities', () => {
+  assert.deepEqual(BUILTIN_RINGTONE_SOUNDS, [RINGTONE_DEFAULT])
   assert.deepEqual(availableRingtoneSounds('android'), [
     RINGTONE_SYSTEM,
     ...BUILTIN_RINGTONE_SOUNDS
@@ -33,26 +39,26 @@ test('ringtone options and normalization follow platform capabilities', () => {
   assert.deepEqual(availableRingtoneSounds('ios'), [...BUILTIN_RINGTONE_SOUNDS])
   assert.deepEqual(availableRingtoneSounds('web'), [...BUILTIN_RINGTONE_SOUNDS])
 
-  assert.equal(normalizeRingtoneSound(undefined, 'android'), RINGTONE_SYSTEM)
-  assert.equal(normalizeRingtoneSound(undefined, 'ios'), 'atoll-chime')
-  assert.equal(normalizeRingtoneSound('soft-pulse', 'android'), 'soft-pulse')
-  assert.equal(normalizeRingtoneSound('classic-bell', 'web'), 'classic-bell')
+  assert.equal(normalizeRingtoneSound(undefined, 'android'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound(undefined, 'ios'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('default', 'android'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('soft-pulse', 'android'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('classic-bell', 'web'), RINGTONE_DEFAULT)
   assert.equal(normalizeRingtoneSound('system', 'android'), RINGTONE_SYSTEM)
-  assert.equal(normalizeRingtoneSound('system', 'ios'), 'atoll-chime')
-  assert.equal(normalizeRingtoneSound('system', 'web'), 'atoll-chime')
-  assert.equal(normalizeRingtoneSound('unknown', 'android'), RINGTONE_SYSTEM)
-  assert.equal(normalizeRingtoneSound('', 'ios'), 'atoll-chime')
-  assert.equal(ringtoneOptionLabelKey('soft-pulse'), 'settings.ringtoneSoftPulse')
-  assert.equal(ringtoneOptionLabelKey('classic-bell'), 'settings.ringtoneClassicBell')
+  assert.equal(normalizeRingtoneSound('system', 'ios'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('system', 'web'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('unknown', 'android'), RINGTONE_DEFAULT)
+  assert.equal(normalizeRingtoneSound('', 'ios'), RINGTONE_DEFAULT)
+  assert.equal(ringtoneOptionLabelKey('default'), 'settings.ringtoneDefault')
   assert.equal(ringtoneOptionLabelKey('system'), 'settings.ringtoneSystemDefault')
 })
 
-test('ringtone assets resolve and fall back to Atoll Chime', () => {
-  assert.equal(ringtoneAssetPath('soft-pulse'), '/sounds/ringtone-soft-pulse.m4a')
-  assert.equal(ringtoneAssetPath('classic-bell'), '/sounds/ringtone-classic-bell.m4a')
-  assert.equal(ringtoneAssetPath('system'), '/sounds/ringtone-atoll-chime.m4a')
-  assert.equal(fallbackRingtoneSound('system'), 'atoll-chime')
-  assert.equal(fallbackRingtoneSound('soft-pulse'), 'soft-pulse')
+test('ringtone assets resolve to the bundled WAV default', () => {
+  assert.equal(ringtoneAssetPath('default'), '/sounds/ringtone-default.wav')
+  assert.equal(ringtoneAssetPath('system'), '/sounds/ringtone-default.wav')
+  assert.equal(ringtoneAssetPath('unknown'), '/sounds/ringtone-default.wav')
+  assert.equal(fallbackRingtoneSound('system'), 'default')
+  assert.equal(fallbackRingtoneSound('default'), 'default')
 })
 
 test('web ringtone playback loops or plays once and cleans up', () => {
@@ -73,8 +79,8 @@ test('web ringtone playback loops or plays once and cleans up', () => {
     removeAttribute(name) { if (name === 'src') this.removed = true }
     load() { this.loaded = true }
   }
-  const loop = playWebRingtone('classic-bell', { loop: true, AudioCtor: FakeAudio })
-  assert.equal(loop.src, '/sounds/ringtone-classic-bell.m4a')
+  const loop = playWebRingtone('default', { loop: true, AudioCtor: FakeAudio })
+  assert.equal(loop.src, '/sounds/ringtone-default.wav')
   assert.equal(loop.loop, true)
   assert.equal(loop.paused, false)
   stopWebRingtone(loop)
@@ -83,34 +89,55 @@ test('web ringtone playback loops or plays once and cleans up', () => {
   assert.equal(loop.removed, true)
   assert.equal(loop.loaded, true)
 
-  const once = playWebRingtone('soft-pulse', { loop: false, AudioCtor: FakeAudio })
+  const once = playWebRingtone('default', { loop: false, AudioCtor: FakeAudio })
   assert.equal(once.loop, false)
-  assert.equal(playWebRingtone('soft-pulse', { AudioCtor: null }), null)
+  assert.equal(playWebRingtone('default', { AudioCtor: null }), null)
 })
 
-test('generated ringtone assets are present and identical across web, Android and iOS', async () => {
-  const files = {
-    'atoll-chime': [
-      new URL('../public/sounds/ringtone-atoll-chime.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/android/src/main/res/raw/atoll_ringtone_chime.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/ios/Sources/CallUIPlugin/Resources/ringtone-atoll-chime.m4a', import.meta.url)
-    ],
-    'soft-pulse': [
-      new URL('../public/sounds/ringtone-soft-pulse.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/android/src/main/res/raw/atoll_ringtone_soft_pulse.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/ios/Sources/CallUIPlugin/Resources/ringtone-soft-pulse.m4a', import.meta.url)
-    ],
-    'classic-bell': [
-      new URL('../public/sounds/ringtone-classic-bell.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/android/src/main/res/raw/atoll_ringtone_classic_bell.m4a', import.meta.url),
-      new URL('../../capacitor-call-ui/ios/Sources/CallUIPlugin/Resources/ringtone-classic-bell.m4a', import.meta.url)
-    ]
+test('canonical WAV assets are present and valid', async () => {
+  const files = ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav']
+  for (const name of files) {
+    const bytes = await readFile(new URL(`../public/sounds/${name}`, import.meta.url))
+    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${name} is a RIFF file`)
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WAVE', `${name} is a WAVE file`)
+    assert.ok(bytes.length > 44, `${name} has audio content`)
   }
-  for (const [sound, urls] of Object.entries(files)) {
-    const copies = await Promise.all(urls.map((url) => readFile(url)))
-    assert.equal(copies[0].subarray(4, 8).toString('utf8'), 'ftyp', `${sound} is an M4A container`)
-    assert.ok(copies[0].length > 1024, `${sound} has audio content`)
-    assert.ok(copies[0].equals(copies[1]), `${sound} Android copy matches web`)
-    assert.ok(copies[0].equals(copies[2]), `${sound} iOS copy matches web`)
+})
+
+test('sound sync script generates native copies once and cleans stale files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atoll-sound-sync-'))
+  try {
+    const sourceDir = join(root, 'packages', 'app', 'public', 'sounds')
+    await mkdir(sourceDir, { recursive: true })
+    for (const name of ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav']) {
+      await copyFile(new URL(`../public/sounds/${name}`, import.meta.url), join(sourceDir, name))
+    }
+    const androidDir = join(root, 'packages', 'capacitor-call-ui', 'android', 'src', 'main', 'res', 'raw')
+    const iosDir = join(root, 'packages', 'capacitor-call-ui', 'ios', 'Sources', 'CallUIPlugin', 'Resources')
+    mkdirSync(androidDir, { recursive: true })
+    mkdirSync(iosDir, { recursive: true })
+    writeFileSync(join(androidDir, 'atoll_ringtone_stale.wav'), 'stale')
+    writeFileSync(join(iosDir, 'ringtone-old.m4a'), 'stale')
+    writeFileSync(join(iosDir, 'unrelated.txt'), 'keep')
+
+    const result = syncSoundAssets({ repoRoot: root, sourceDir, quiet: true })
+    assert.deepEqual(result.files, [
+      'notification-mention.wav',
+      'notification-message.wav',
+      'ringtone-default.wav'
+    ])
+    assert.equal(androidSoundFileName('notification-message.wav'), 'atoll_notification_message.wav')
+    assert.equal(existsSync(join(androidDir, 'atoll_ringtone_stale.wav')), false)
+    assert.equal(existsSync(join(iosDir, 'ringtone-old.m4a')), false)
+    assert.equal(existsSync(join(iosDir, 'unrelated.txt')), true)
+    for (const name of result.files) {
+      const source = await readFile(join(sourceDir, name))
+      assert.deepEqual(await readFile(join(androidDir, androidSoundFileName(name))), source)
+      assert.deepEqual(await readFile(join(iosDir, name)), source)
+    }
+    writeFileSync(join(sourceDir, 'notification-bad.wav'), 'not a wav')
+    assert.throws(() => syncSoundAssets({ repoRoot: root, sourceDir, quiet: true }), /not a WAV file/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

@@ -87,19 +87,19 @@ test('Android incoming ringtone uses the native bridge and stops when the caller
     const { socket, handlers } = makeSocket()
     const preferences = makePreferences({
       'app:ringtoneEnabled': true,
-      'app:ringtoneSound': 'soft-pulse',
+      'app:ringtoneSound': 'default',
       'app:notificationSound': true,
       'app:notificationVibration': true
     })
     const api = await createApi({ preferences, socket })
     await tick()
-    assert.equal(alertPrefs?.ringtoneSound, 'soft-pulse')
+    assert.equal(alertPrefs?.ringtoneSound, 'default')
 
     handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
     await tick()
     assert.deepEqual(events.filter(([type]) => type === 'start').at(-1), [
       'start',
-      { sound: 'soft-pulse', preview: false }
+      { sound: 'default', preview: false }
     ])
     assert.equal(api.incoming()?.callId, 'c1')
 
@@ -123,15 +123,15 @@ test('ringtone preview asks the native bridge for a one-shot non-vibrating previ
     const { socket } = makeSocket()
     const preferences = makePreferences({
       'app:ringtoneEnabled': false,
-      'app:ringtoneSound': 'classic-bell',
+      'app:ringtoneSound': 'default',
       'app:notificationSound': true,
       'app:notificationVibration': true
     })
     const api = await createApi({ preferences, socket })
-    assert.equal(await api.previewRingtone('classic-bell'), true)
+    assert.equal(await api.previewRingtone('default'), true)
     assert.deepEqual(events.filter(([type]) => type === 'start').at(-1), [
       'start',
-      { sound: 'classic-bell', preview: true }
+      { sound: 'default', preview: true }
     ])
     api.stopRingtonePreview()
     await tick()
@@ -139,7 +139,7 @@ test('ringtone preview asks the native bridge for a one-shot non-vibrating previ
   })
 })
 
-test('native playback failure falls back to the bundled Atoll Chime for system default', async () => {
+test('native playback failure falls back to the bundled WAV default for system default', async () => {
   const played = []
   class FakeAudio {
     constructor(src) {
@@ -173,7 +173,7 @@ test('native playback failure falls back to the bundled Atoll Chime for system d
       handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
       await tick()
       await tick()
-      assert.equal(played.at(-1)?.src, '/sounds/ringtone-atoll-chime.m4a')
+      assert.equal(played.at(-1)?.src, '/sounds/ringtone-default.wav')
       assert.equal(played.at(-1)?.loop, true)
       api.declineIncoming()
       await tick()
@@ -202,7 +202,7 @@ test('web fallback plays the selected built-in tone and respects the ringtone sw
       const { socket, handlers } = makeSocket()
       const preferences = makePreferences({
         'app:ringtoneEnabled': true,
-        'app:ringtoneSound': 'soft-pulse',
+        'app:ringtoneSound': 'default',
         'app:notificationSound': true,
         'app:notificationVibration': true
       })
@@ -210,7 +210,7 @@ test('web fallback plays the selected built-in tone and respects the ringtone sw
       handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
       await tick()
       await tick()
-      assert.equal(played.at(-1)?.src, '/sounds/ringtone-soft-pulse.m4a')
+      assert.equal(played.at(-1)?.src, '/sounds/ringtone-default.wav')
       assert.equal(played.at(-1)?.loop, true)
       const count = played.length
       handlers.get('call.ended')({ call_id: 'c1', room_id: 'r1' })
@@ -247,7 +247,7 @@ test('incoming call events are ignored while a call is active and start stops a 
       const { socket, handlers } = makeSocket()
       const preferences = makePreferences({
         'app:ringtoneEnabled': true,
-        'app:ringtoneSound': 'atoll-chime',
+        'app:ringtoneSound': 'default',
         'app:notificationSound': true,
         'app:notificationVibration': true
       })

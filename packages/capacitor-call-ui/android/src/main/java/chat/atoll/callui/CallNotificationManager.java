@@ -39,15 +39,17 @@ public final class CallNotificationManager {
     public static final String ACTION_DISMISS = "chat.atoll.callui.DISMISS";
     public static final String EXTRA_ACTION = "atoll_call_action";
     public static final String EXTRA_OPEN_ROOM = "atoll_open_room_id";
-    private static final String CHANNEL_MESSAGES = "messages";
-    private static final String CHANNEL_MESSAGES_SOUND = "messages_sound_v1";
-    private static final String CHANNEL_MESSAGES_VIBRATE = "messages_vibrate_v1";
-    private static final String CHANNEL_MESSAGES_SILENT = "messages_silent_v1";
+    private static final String CHANNEL_MESSAGES = "messages_v2";
+    private static final String CHANNEL_MESSAGES_SOUND = "messages_sound_v2";
+    private static final String CHANNEL_MESSAGES_VIBRATE = "messages_vibrate_v2";
+    private static final String CHANNEL_MESSAGES_SILENT = "messages_silent_v2";
+    private static final String CHANNEL_RING_VIBRATE = "calls_ring_vibrate_v2";
+    private static final String CHANNEL_RING = "calls_ring_v2";
+    private static final String CHANNEL_VIBRATE = "calls_vibrate_v2";
+    private static final String CHANNEL_SILENT = "calls_silent_v2";
+    private static final String RAW_NOTIFICATION_MESSAGE = "atoll_notification_message";
+    private static final String RAW_RINGTONE_DEFAULT = "atoll_ringtone_default";
     private static final int MESSAGE_NOTIFICATION_ID = 5200;
-    private static final String CHANNEL_RING_VIBRATE = "calls_ring_vibrate_v1";
-    private static final String CHANNEL_RING = "calls_ring_v1";
-    private static final String CHANNEL_VIBRATE = "calls_vibrate_v1";
-    private static final String CHANNEL_SILENT = "calls_silent_v1";
     private static final int NOTIFICATION_ID = 4201;
     private static final long[] CALL_VIBRATION_PATTERN = new long[] { 0, 800, 700 };
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -97,16 +99,13 @@ public final class CallNotificationManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-        AudioAttributes attrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
         long[] pattern = new long[] { 0, 800, 700 };
 
+        // The incoming-call MediaPlayer owns the custom ringtone loop; channels
+        // stay silent so the device default ringtone never plays over it.
         NotificationChannel ringVibrate = new NotificationChannel(CHANNEL_RING_VIBRATE, "Incoming calls", NotificationManager.IMPORTANCE_HIGH);
         ringVibrate.setDescription("Incoming call ringtone and vibration");
-        ringVibrate.setSound(sound, attrs);
+        ringVibrate.setSound(null, null);
         ringVibrate.enableVibration(true);
         ringVibrate.setVibrationPattern(pattern);
         ringVibrate.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -115,7 +114,7 @@ public final class CallNotificationManager {
 
         NotificationChannel ring = new NotificationChannel(CHANNEL_RING, "Incoming calls (no vibration)", NotificationManager.IMPORTANCE_HIGH);
         ring.setDescription("Incoming call ringtone");
-        ring.setSound(sound, attrs);
+        ring.setSound(null, null);
         ring.enableVibration(false);
         ring.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ring);
@@ -135,7 +134,10 @@ public final class CallNotificationManager {
         silent.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(silent);
 
-        Uri notificationSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        Uri notificationSound = rawUri(context, RAW_NOTIFICATION_MESSAGE);
+        if (notificationSound == null) {
+            notificationSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        }
         AudioAttributes notificationAttrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -256,18 +258,27 @@ public final class CallNotificationManager {
     }
 
     private static String normalizeRingtoneSound(String sound) {
-        if ("system".equals(sound) || "atoll-chime".equals(sound) || "soft-pulse".equals(sound) || "classic-bell".equals(sound)) {
-            return sound;
-        }
-        return "atoll-chime";
+        return "system".equals(sound) ? "system" : "default";
+    }
+
+    private static boolean hasRawResource(Context context, String name) {
+        return context.getResources().getIdentifier(name, "raw", context.getPackageName()) != 0;
+    }
+
+    private static Uri rawUri(Context context, String name) {
+        if (!hasRawResource(context, name)) return null;
+        return Uri.parse("android.resource://" + context.getPackageName() + "/raw/" + name);
     }
 
     private static int rawResourceFor(Context context, String sound) {
-        String name;
-        if ("soft-pulse".equals(sound)) name = "atoll_ringtone_soft_pulse";
-        else if ("classic-bell".equals(sound)) name = "atoll_ringtone_classic_bell";
-        else name = "atoll_ringtone_chime";
-        return context.getResources().getIdentifier(name, "raw", context.getPackageName());
+        if ("system".equals(sound)) return 0;
+        String id = sound == null ? "default" : sound.replaceAll("[^a-z0-9]+", "_");
+        String name = id.isEmpty() ? RAW_RINGTONE_DEFAULT : "atoll_ringtone_" + id;
+        int resourceId = context.getResources().getIdentifier(name, "raw", context.getPackageName());
+        if (resourceId == 0) {
+            resourceId = context.getResources().getIdentifier(RAW_RINGTONE_DEFAULT, "raw", context.getPackageName());
+        }
+        return resourceId;
     }
 
     /**
@@ -336,10 +347,22 @@ public final class CallNotificationManager {
         SharedPreferences p = prefs(context);
         if (!p.getBoolean("pref_ringtone", true) || !p.getBoolean("pref_sound", true)) return;
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (uri == null) return;
+            String sound = normalizeRingtoneSound(p.getString("pref_ringtone_sound", "default"));
             MediaPlayer player = new MediaPlayer();
-            player.setDataSource(context, uri);
+            if (!"system".equals(sound)) {
+                int rawId = rawResourceFor(context, sound);
+                if (rawId == 0) throw new Exception("missing ringtone resource");
+                AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawId);
+                try {
+                    player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                } finally {
+                    try { afd.close(); } catch (Exception ignored) {}
+                }
+            } else {
+                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (uri == null) return;
+                player.setDataSource(context, uri);
+            }
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -572,7 +595,10 @@ public final class CallNotificationManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             SharedPreferences p = prefs(context);
             if (p.getBoolean("pref_sound", true)) {
-                builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+                Uri notificationSound = rawUri(context, RAW_NOTIFICATION_MESSAGE);
+                builder.setSound(notificationSound != null
+                        ? notificationSound
+                        : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
             }
             if (p.getBoolean("pref_vibration", true)) builder.setVibrate(new long[] { 0, 250 });
         }

@@ -1496,7 +1496,7 @@ FCM requests use HTTP/1.1 to the FCM HTTP v1 API (`fcm.googleapis.com`) with OAu
       "priority": "high",
       "collapse_key": "<room_id>",
       "notification": {
-        "channel_id": "messages"
+        "channel_id": "messages_v2"
       }
     }
   }

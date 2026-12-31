@@ -39,6 +39,7 @@ final class NotificationService: UNNotificationServiceExtension {
                 content.title = "Atoll Chat"
                 content.body = NotificationService.localized("new_message")
             }
+            content.sound = UNNotificationSound(named: UNNotificationSoundName("notification-message.wav"))
         }
         finish(with: content)
     }

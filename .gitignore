@@ -72,6 +72,12 @@ packages/app/src-tauri/gen/
 packages/app/android/
 packages/app/ios/
 
+# Generated native copies of the canonical sound assets in packages/app/public/sounds
+packages/capacitor-call-ui/android/src/main/res/raw/atoll_notification_*.wav
+packages/capacitor-call-ui/android/src/main/res/raw/atoll_ringtone_*.wav
+packages/capacitor-call-ui/ios/Sources/CallUIPlugin/Resources/notification-*.wav
+packages/capacitor-call-ui/ios/Sources/CallUIPlugin/Resources/ringtone-*.wav
+
 # Client — Node.js
 node_modules/
 

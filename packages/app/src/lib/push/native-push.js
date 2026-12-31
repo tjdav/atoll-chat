@@ -81,18 +81,21 @@ export function nativeSubscriptionBody({
 
 /**
  * Android 8+ notification channel shared with the server FCM payload.
- * The same id (`messages`) is configured in AndroidManifest.xml as the
- * default channel and in server/src/push/fcm.rs.
+ * The same id (`messages_v2`) is configured in AndroidManifest.xml as the
+ * default channel and in server/src/push/fcm.rs. The version suffix lets an
+ * upgraded build publish a new custom notification sound: Android channels
+ * keep their original sound forever once created.
  */
 export const NATIVE_NOTIFICATION_CHANNEL = Object.freeze({
-  id: 'messages',
+  id: 'messages_v2',
   name: 'Messages',
   description: 'Chat message notifications',
   importance: 3,
   visibility: 1,
   vibration: true,
   lights: true,
-  lightColor: '#297370'
+  lightColor: '#297370',
+  sound: 'atoll_notification_message'
 })
 
 /**

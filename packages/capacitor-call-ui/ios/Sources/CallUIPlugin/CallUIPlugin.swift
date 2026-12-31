@@ -180,10 +180,7 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
 
     private func normalizeRingtoneSound(_ sound: String?) -> String {
         let clean = (sound ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean == "atoll-chime" || clean == "soft-pulse" || clean == "classic-bell" {
-            return clean
-        }
-        return "atoll-chime"
+        return clean == "default" ? clean : "default"
     }
 
     private func stopIncomingRingtonePlayer() {
@@ -201,7 +198,7 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
             call.resolve(["handled": true])
             return
         }
-        guard let url = Bundle.main.url(forResource: "ringtone-\(sound)", withExtension: "m4a") else {
+        guard let url = Bundle.main.url(forResource: "ringtone-\(sound)", withExtension: "wav") else {
             call.reject("Ringtone asset not found")
             return
         }
