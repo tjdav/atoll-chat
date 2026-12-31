@@ -17,32 +17,35 @@
       <p class="precall-subtitle">{{ callTypeText }}</p>
 
       <div class="precall-target"><slot name="target"></slot></div>
-
-      <div class="precall-toggles" role="group" aria-label="{{ mediaControlsLabel }}">
-        <div class="precall-control">
-          <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="{{ toggleMicLabel }}" aria-pressed="{{ micOn }}">
-            <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
-          </button>
-          <span class="precall-control__label" aria-hidden="true">{{ micText }}</span>
-        </div>
-        <div class="precall-control">
-          <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="{{ toggleCameraLabel }}" aria-pressed="{{ cameraOn }}">
-            <ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="lg" aria-hidden="true"></ui-icon>
-          </button>
-          <span class="precall-control__label" aria-hidden="true">{{ cameraText }}</span>
-        </div>
-        <div class="precall-control" hidden="{{ hideSpeaker }}">
-          <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
-            <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
-          </button>
-          <span class="precall-control__label" aria-hidden="true">{{ speakerText }}</span>
-        </div>
-        <div class="precall-control" hidden="{{ hideFlip }}">
-          <button type="button" class="precall-toggle" ref="flipBtn" data-action="precall-flip-camera" aria-label="{{ flipLabel }}">
-            <ui-icon name="camera-rotate" size="lg" aria-hidden="true"></ui-icon>
-          </button>
-          <span class="precall-control__label" aria-hidden="true">{{ flipText }}</span>
-        </div>
+    </div>
+    <div slot="footer" class="precall-toggles" role="group" aria-label="{{ mediaControlsLabel }}">
+      <div class="precall-control">
+        <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="{{ toggleMicLabel }}" aria-pressed="{{ micOn }}">
+          <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
+          <span class="c-sr-only">{{ micText }}</span>
+        </button>
+        <span class="precall-control__label" aria-hidden="true">{{ micText }}</span>
+      </div>
+      <div class="precall-control">
+        <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="{{ toggleCameraLabel }}" aria-pressed="{{ cameraOn }}">
+          <ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="lg" aria-hidden="true"></ui-icon>
+          <span class="c-sr-only">{{ cameraText }}</span>
+        </button>
+        <span class="precall-control__label" aria-hidden="true">{{ cameraText }}</span>
+      </div>
+      <div class="precall-control" hidden="{{ hideSpeaker }}">
+        <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
+          <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
+          <span class="c-sr-only">{{ speakerText }}</span>
+        </button>
+        <span class="precall-control__label" aria-hidden="true">{{ speakerText }}</span>
+      </div>
+      <div class="precall-control" hidden="{{ hideFlip }}">
+        <button type="button" class="precall-toggle" ref="flipBtn" data-action="precall-flip-camera" aria-label="{{ flipLabel }}">
+          <ui-icon name="camera-rotate" size="lg" aria-hidden="true"></ui-icon>
+          <span class="c-sr-only">{{ flipText }}</span>
+        </button>
+        <span class="precall-control__label" aria-hidden="true">{{ flipText }}</span>
       </div>
     </div>
   </ui-modal>
@@ -50,11 +53,11 @@
 
 <style>
   :host { display: contents; }
-  .precall-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center; min-width: 0; }
+  .precall-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); text-align: center; min-width: 0; min-height: 0; }
   .precall-subtitle { margin: 0; color: var(--color-text-muted); font-size: 14px; }
-  .precall-self { width: 100px; height: 150px; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
+  .precall-self { height: clamp(72px, 15dvh, 132px); aspect-ratio: 2 / 3; width: auto; flex: 0 0 auto; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
   .precall-target { width: 100%; max-width: 360px; min-width: 0; text-align: start; display: flex; flex-direction: column; gap: var(--space-1); }
-  .precall-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4); }
+  .precall-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4); width: 100%; padding-block: var(--space-1); }
   .precall-control { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 64px; }
   .precall-control[hidden] { display: none; }
   .precall-toggle { width: 56px; height: 56px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
