@@ -4,36 +4,29 @@
  * keeps a stream-wide lookahead window queued in the service worker.
  */
 
-export const STREAM_PREFETCH_LOOKAHEAD_BYTES = 16 * 1024 * 1024
+export const STREAM_MIN_PLAYBACK_LOOKAHEAD_BYTES = 4 * 1024 * 1024
 export const STREAM_MAX_LOOKAHEAD_BYTES = 24 * 1024 * 1024
-export const STREAM_INITIAL_PREFETCH_BYTES = 4 * 1024 * 1024
-export const STREAM_PREFETCH_LOOKAHEAD_SECONDS = 5
+export const STREAM_PLAYBACK_LEAD_SECONDS = 3
 export const STREAM_MIN_PREBUFFER_BYTES = 1024 * 1024
 export const STREAM_MAX_INITIAL_PREBUFFER_BYTES = 12 * 1024 * 1024
 export const STREAM_MAX_PREBUFFER_BYTES = 24 * 1024 * 1024
 export const STREAM_REFILL_MIN_BYTES = 4 * 1024 * 1024
 export const STREAM_REFILL_MAX_BYTES = 12 * 1024 * 1024
+export const STREAM_FALLBACK_MAX_BYTES = 64 * 1024 * 1024
 const STREAM_PREBUFFER_SECONDS = 3
 
 const isPositive = (value) => Number.isFinite(value) && value > 0
 
-export function streamInitialPrefetchBytes(totalSize) {
-  return isPositive(totalSize)
-    ? Math.min(totalSize, STREAM_INITIAL_PREFETCH_BYTES)
-    : STREAM_INITIAL_PREFETCH_BYTES
-}
-
-export function streamLookaheadBytes(totalSize, bitrate = 0) {
-  const desired = isPositive(bitrate)
-    ? Math.min(
-        STREAM_MAX_LOOKAHEAD_BYTES,
-        Math.max(
-          STREAM_PREFETCH_LOOKAHEAD_BYTES,
-          Math.ceil(bitrate * STREAM_PREFETCH_LOOKAHEAD_SECONDS)
-        )
-      )
-    : STREAM_PREFETCH_LOOKAHEAD_BYTES
-  return isPositive(totalSize) ? Math.min(totalSize, desired) : desired
+export function streamPlaybackLookaheadBytes({ remaining, bitrate = 0, prebufferBytes = 0 }) {
+  if (!isPositive(remaining)) return 0
+  const bitrateLead = isPositive(bitrate)
+    ? Math.ceil(bitrate * STREAM_PLAYBACK_LEAD_SECONDS)
+    : STREAM_MIN_PLAYBACK_LOOKAHEAD_BYTES
+  const desired = Math.max(
+    STREAM_MIN_PLAYBACK_LOOKAHEAD_BYTES,
+    Math.min(STREAM_MAX_LOOKAHEAD_BYTES, Math.max(bitrateLead, prebufferBytes))
+  )
+  return Math.min(remaining, desired)
 }
 
 export function streamByteOffset({ totalSize, duration, seconds }) {
@@ -69,6 +62,15 @@ export function raisedStreamPrebuffer({ bytes, bitrate, duration, totalSize, rat
     (bitrate * 1.15 - rateBps) * duration + bitrate * 1.5
   ))
   return Math.max(bytes, Math.min(cap, Math.max(needed, bytes)))
+}
+
+export function needsFullFilePrebuffer({ bitrate, duration, totalSize, rateBps }) {
+  if (!isPositive(bitrate) || !isPositive(duration) || !isPositive(totalSize)) return false
+  if (!isPositive(rateBps) || rateBps >= bitrate * 1.15) return false
+  const needed = Math.ceil(
+    (bitrate * 1.15 - rateBps) * duration + bitrate * 1.5
+  )
+  return needed >= totalSize
 }
 
 export function streamRefillBytes({ remaining, bitrate }) {

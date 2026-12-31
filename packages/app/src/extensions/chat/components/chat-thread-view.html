@@ -3385,7 +3385,16 @@
     }, signal)
     chat.onRoomsChange(scheduleRender, signal)
     chat.onPeerProfileChange(scheduleRender, signal)
-    router.subscribe(scheduleRender, signal)
+    const renderRouteKey = (route) => (
+      `${route?.rail ?? ''}|${route?.id ?? ''}|${route?.params?.messageId ?? ''}`
+    )
+    let lastRenderRouteKey = renderRouteKey(router.getRoute())
+    router.subscribe((route) => {
+      const nextKey = renderRouteKey(route)
+      if (nextKey === lastRenderRouteKey) return
+      lastRenderRouteKey = nextKey
+      scheduleRender()
+    }, signal)
     refreshTyping()
     scheduleRender()
   }

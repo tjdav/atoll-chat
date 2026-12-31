@@ -145,20 +145,87 @@ export function createMediaStreamManager(options = {}) {
   const readToken = options.readToken ?? readSessionToken
   const now = options.now ?? (() => Date.now())
   // 2048 chunks = 32 MiB memory-only cache; capped dynamically per window.
-  const maxChunksPerStream = options.maxChunksPerStream ?? 2048
-  const prefetchConcurrency = options.prefetchConcurrency ?? 4
-  const prefetchBatchChunks = options.prefetchBatchChunks ?? 128
+  const maxChunksPerStream = options.maxChunksPerStream ?? 4096
+  const prefetchConcurrency = options.prefetchConcurrency ?? 3
+  const prefetchBatchChunks = options.prefetchBatchChunks ?? 64
+  const responseBatchChunks = options.responseBatchChunks ?? 16
   const prefetchStartupChunks = options.prefetchStartupChunks ?? 32
-  const urgentChunks = options.urgentChunks ?? 32
+  const urgentChunks = options.urgentChunks ?? 4
   const decryptBatchChunks = options.decryptBatchChunks ?? 16
   const prefetchRetryBaseMs = options.prefetchRetryBaseMs ?? 500
   const prefetchRetryMaxMs = options.prefetchRetryMaxMs ?? 8000
+  const retainedMaxBytes = options.retainedMaxBytes ?? 64 * 1024 * 1024
+  const retainedMaxEntries = options.retainedMaxEntries ?? 2
+  const retainedIdleMs = options.retainedIdleMs ?? 5 * 60 * 1000
+  const maxTotalCacheBytes = options.maxTotalCacheBytes ?? 96 * 1024 * 1024
   const maxStreams = options.maxStreams ?? 8
   const ttlMs = options.ttlMs ?? 2 * 60 * 60 * 1000
   const idleMs = options.idleMs ?? 15 * 60 * 1000
   const streams = new Map()
+  const retained = new Map()
 
   const isAbortError = (error) => error?.name === 'AbortError'
+
+  const inputKeyKey = (bytes) => {
+    let out = ''
+    for (let i = 0; i < bytes.byteLength; i += 1) out += bytes[i].toString(16).padStart(2, '0')
+    return out
+  }
+  const cacheKeyFor = ({
+    serverAttachmentId,
+    inputKey,
+    purpose,
+    roomId,
+    totalSize,
+    paddedSize,
+    encryptedSize,
+    mimeType
+  }) => `${serverAttachmentId}\u0000${inputKeyKey(inputKey)}\u0000${purpose}\u0000${roomId}\u0000${totalSize}\u0000${paddedSize}\u0000${encryptedSize}\u0000${mimeType}`
+
+  const removeRetained = (key) => {
+    const entry = retained.get(key)
+    if (!entry) return false
+    if (entry.timer) clearTimeout(entry.timer)
+    retained.delete(key)
+    return true
+  }
+
+  const scheduleRetainedExpiry = (entry) => {
+    if (entry.timer) clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => {
+      if (retained.get(entry.key) === entry) removeRetained(entry.key)
+    }, retainedIdleMs)
+    entry.timer?.unref?.()
+  }
+
+  const totalCachedBytes = () => {
+    let total = 0
+    for (const stream of streams.values()) total += stream.cacheBytes
+    for (const entry of retained.values()) total += entry.bytes
+    return total
+  }
+
+  const enforceRetainedLimits = () => {
+    const at = now()
+    for (const [key, entry] of [...retained]) {
+      if (at - entry.lastAccessAt > retainedIdleMs) removeRetained(key)
+    }
+    let retainedBytes = 0
+    for (const entry of retained.values()) retainedBytes += entry.bytes
+    while (retained.size > retainedMaxEntries || retainedBytes > retainedMaxBytes || totalCachedBytes() > maxTotalCacheBytes) {
+      let oldestKey = null
+      let oldestAt = Infinity
+      for (const [key, entry] of retained) {
+        if (entry.lastAccessAt < oldestAt) {
+          oldestAt = entry.lastAccessAt
+          oldestKey = key
+        }
+      }
+      if (oldestKey === null) break
+      retainedBytes -= retained.get(oldestKey)?.bytes ?? 0
+      removeRetained(oldestKey)
+    }
+  }
 
   const chunkCountFor = (stream) => Math.ceil(stream.paddedSize / CHUNK_SIZE)
 
@@ -186,12 +253,27 @@ export function createMediaStreamManager(options = {}) {
     return value
   }
 
+  const deleteCachedChunk = (stream, index) => {
+    const chunk = stream.cache.get(index)
+    if (!chunk) return false
+    stream.cache.delete(index)
+    stream.cacheBytes = Math.max(0, stream.cacheBytes - chunk.byteLength)
+    return true
+  }
+
   const cacheChunk = (stream, index, plaintext) => {
     const isNew = !stream.cache.has(index)
-    if (isNew) stream.cumulativeDecryptedBytes += plaintext.byteLength
+    if (isNew) {
+      stream.cumulativeDecryptedBytes += plaintext.byteLength
+      stream.cacheBytes += plaintext.byteLength
+    } else {
+      const previous = stream.cache.get(index)
+      stream.cacheBytes = Math.max(0, stream.cacheBytes - (previous?.byteLength ?? 0) + plaintext.byteLength)
+    }
     if (stream.cache.has(index)) stream.cache.delete(index)
     stream.cache.set(index, plaintext)
     trimCache(stream)
+    if (totalCachedBytes() > maxTotalCacheBytes) enforceRetainedLimits()
   }
 
   const trimCache = (stream) => {
@@ -217,7 +299,7 @@ export function createMediaStreamManager(options = {}) {
       // Every cached chunk is inside the active window; keep it so the
       // prebuffer target can be completed.
       if (victim === null) break
-      stream.cache.delete(victim)
+      deleteCachedChunk(stream, victim)
     }
   }
 
@@ -299,9 +381,38 @@ export function createMediaStreamManager(options = {}) {
     }
     try { stream.abortController.abort() } catch {}
     stream.cache.clear()
+    stream.cacheBytes = 0
     stream.inflight.clear()
     stream.cryptPromise = null
     return true
+  }
+
+  const retainStreamCache = (stream) => {
+    if (!stream.cache.size) return
+    const existing = retained.get(stream.cacheKey)
+    if (existing && existing.timer) {
+      clearTimeout(existing.timer)
+      existing.timer = null
+    }
+    const cache = existing ? existing.cache : new Map()
+    let bytes = existing ? existing.bytes : 0
+    for (const [index, chunk] of stream.cache) {
+      if (!cache.has(index)) {
+        cache.set(index, chunk)
+        bytes += chunk.byteLength
+      }
+    }
+    const entry = {
+      key: stream.cacheKey,
+      roomId: stream.roomId,
+      cache,
+      bytes,
+      lastAccessAt: now(),
+      timer: null
+    }
+    retained.set(entry.key, entry)
+    scheduleRetainedExpiry(entry)
+    enforceRetainedLimits()
   }
 
   const purgeExpired = () => {
@@ -309,6 +420,7 @@ export function createMediaStreamManager(options = {}) {
     for (const [id, stream] of streams) {
       if (at - stream.createdAt > ttlMs || at - stream.lastAccessAt > idleMs) removeStream(id)
     }
+    enforceRetainedLimits()
   }
 
   const getStream = (id) => {
@@ -718,7 +830,7 @@ export function createMediaStreamManager(options = {}) {
     let offset = start
     let cancelled = false
     const startupChunks = 32
-    const batchChunks = prefetchBatchChunks
+    const batchChunks = responseBatchChunks
     const lastRangeChunk = Math.floor(end / CHUNK_SIZE)
     return new ReadableStream({
       async pull(controller) {
@@ -805,6 +917,24 @@ export function createMediaStreamManager(options = {}) {
         if (!oldest) break
         removeStream(oldest[0])
       }
+      const cacheKey = cacheKeyFor({
+        serverAttachmentId,
+        inputKey,
+        purpose,
+        roomId,
+        totalSize,
+        paddedSize,
+        encryptedSize,
+        mimeType
+      })
+      const retainedEntry = retained.get(cacheKey)
+      let cache = new Map()
+      let cacheBytes = 0
+      if (retainedEntry) {
+        removeRetained(cacheKey)
+        cache = retainedEntry.cache
+        cacheBytes = retainedEntry.bytes
+      }
       const at = now()
       streams.set(streamId, {
         id: streamId,
@@ -823,10 +953,12 @@ export function createMediaStreamManager(options = {}) {
         lastAccessAt: at,
         abortController: new AbortController(),
         cryptPromise: null,
-        cache: new Map(),
+        cacheKey,
+        cache,
+        cacheBytes,
         inflight: new Map(),
         cacheLimitChunks: maxChunksPerStream,
-        cumulativeDecryptedBytes: 0,
+        cumulativeDecryptedBytes: cacheBytes,
         rangeWaiters: [],
         prefetch: {
           fromByte: 0,
@@ -923,6 +1055,36 @@ export function createMediaStreamManager(options = {}) {
       })
     },
 
+    bufferProgress(streamId, fromByte = 0, aheadBytes = 0, clientId = '') {
+      const stream = getStream(streamId)
+      if (!stream) return null
+      if (clientId && stream.clientId && clientId !== stream.clientId) return null
+      const total = stream.totalSize
+      const maxWindowChunks = Math.max(1, maxChunksPerStream - prefetchBatchChunks * prefetchConcurrency)
+      const maxAheadBytes = maxWindowChunks * CHUNK_SIZE
+      let start = Math.floor(Number(fromByte) || 0)
+      if (!Number.isFinite(start) || start < 0) start = 0
+      if (start >= total) start = Math.max(0, total - 1)
+      const parsed = Math.floor(Number(aheadBytes) || 0)
+      const ahead = Math.max(
+        Math.min(CHUNK_SIZE, total - start),
+        Math.min(Number.isFinite(parsed) && parsed > 0 ? parsed : 0, total - start, maxAheadBytes)
+      )
+      const fromChunk = Math.floor(start / CHUNK_SIZE)
+      const toChunk = Math.min(
+        chunkCountFor(stream) - 1,
+        Math.floor((start + Math.max(1, ahead) - 1) / CHUNK_SIZE)
+      )
+      let cachedChunks = 0
+      for (let index = fromChunk; index <= toChunk; index += 1) {
+        if (stream.cache.has(index)) cachedChunks += 1
+      }
+      return {
+        cachedBytes: cachedChunks * CHUNK_SIZE,
+        targetBytes: Math.max(1, toChunk - fromChunk + 1) * CHUNK_SIZE
+      }
+    },
+
     setPaused(streamId, paused, clientId = '') {
       const stream = getStream(streamId)
       if (!stream) return false
@@ -936,7 +1098,26 @@ export function createMediaStreamManager(options = {}) {
       const stream = streams.get(streamId)
       if (!stream) return false
       if (clientId && stream.clientId && clientId !== stream.clientId) return false
+      retainStreamCache(stream)
       return removeStream(streamId)
+    },
+
+    clearRetained(roomId = '') {
+      let cleared = 0
+      for (const [key, entry] of [...retained]) {
+        if (roomId && entry.roomId !== roomId) continue
+        if (removeRetained(key)) cleared += 1
+      }
+      return cleared
+    },
+
+    clearAll() {
+      for (const id of [...streams.keys()]) removeStream(id)
+      let cleared = 0
+      for (const key of [...retained.keys()]) {
+        if (removeRetained(key)) cleared += 1
+      }
+      return cleared
     },
 
     closeAllForClient(clientId = '') {
@@ -1004,11 +1185,9 @@ export function createMediaStreamManager(options = {}) {
       return {
         streams: streams.size,
         chunks: [...streams.values()].reduce((sum, stream) => sum + stream.cache.size, 0),
-        bytes: [...streams.values()].reduce((sum, stream) => {
-          let total = 0
-          for (const chunk of stream.cache.values()) total += chunk.byteLength
-          return sum + total
-        }, 0)
+        bytes: [...streams.values()].reduce((sum, stream) => sum + stream.cacheBytes, 0),
+        retainedEntries: retained.size,
+        retainedBytes: [...retained.values()].reduce((sum, entry) => sum + entry.bytes, 0)
       }
     }
   }
@@ -1022,6 +1201,27 @@ export function installMediaStreamWorker(scope) {
     if (!data || typeof data !== 'object') return
     if (data.type === 'ATOLL_MEDIA_STREAM_PING') {
       event.ports?.[0]?.postMessage({ type: 'ATOLL_MEDIA_STREAM_PONG', features: ['buffer-v1'] })
+      return
+    }
+    if (data.type === 'ATOLL_MEDIA_STREAM_STATUS') {
+      const port = event.ports?.[0]
+      const progress = manager.bufferProgress(
+        data.streamId,
+        data.fromByte,
+        data.aheadBytes,
+        event.source?.id ?? ''
+      )
+      port?.postMessage({
+        type: 'ATOLL_MEDIA_STREAM_STATUSED',
+        requestId: data.requestId,
+        ok: Boolean(progress),
+        ...(progress ?? {})
+      })
+      return
+    }
+    if (data.type === 'ATOLL_MEDIA_STREAM_CLEAR') {
+      if (data.all) manager.clearAll()
+      else manager.clearRetained(typeof data.roomId === 'string' ? data.roomId : '')
       return
     }
     if (data.type === 'ATOLL_MEDIA_STREAM_PAUSE') {

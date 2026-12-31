@@ -226,11 +226,12 @@
     const { getActiveInstance } = await import('../../../lib/instance.js')
     const { openVideoStream, prewarmVideoStream } = await import('../../../lib/media/video-stream.js')
     const {
+      STREAM_FALLBACK_MAX_BYTES,
       initialStreamPrebuffer,
+      needsFullFilePrebuffer,
       raisedStreamPrebuffer,
       streamByteOffset,
-      streamInitialPrefetchBytes,
-      streamLookaheadBytes,
+      streamPlaybackLookaheadBytes,
       streamRefillBytes
     } = await import('../../../lib/media/stream-prebuffer.js')
     void prewarmVideoStream()
@@ -1997,6 +1998,13 @@
       else hideUnmute()
     }
 
+    const startRevealedVideo = (session) => {
+      if (!session || session.playRequested || videoState?.token !== session.token) return
+      session.playRequested = true
+      revealVideo(session)
+      void attemptVideoPlay(session.token)
+    }
+
     const attemptVideoPlay = async (token) => {
       const session = videoState
       if (!session || session.token !== token || !session.resumePlayback) return
@@ -2069,19 +2077,16 @@
         awaitingFirstFrame: kind === 'stream' && Number(startAt) <= 0,
         prebufferStarted: false,
         prebufferDone: kind !== 'stream',
+        prebufferBytes: 0,
         bitrateBps: 0,
         refilling: false,
-        refillPaused: false
+        refillPaused: false,
+        playRequested: false
       }
       videoState = session
       applyZoom()
       state.hasPreview = true
       try { previewVideo.load?.() } catch {}
-      if (session.kind === 'stream' && handle?.updateWindow) {
-        const totalSize = Number(item?.originalPlaintextSize ?? item?.size)
-        handle.updateWindow({ fromByte: 0, aheadBytes: streamInitialPrefetchBytes(totalSize) })
-      }
-      if (session.kind !== 'stream' && session.startAt <= 0) void attemptVideoPlay(token)
     }
 
     const startVideoFallback = async (item, seq, { startAt = 0, resumePlayback = true } = {}) => {
@@ -2148,25 +2153,72 @@
       const duration = Number(previewVideo.duration)
       const initial = initialStreamPrebuffer({ totalSize, duration })
       const bitrate = initial.bitrate
-      const lookaheadBytes = streamLookaheadBytes(totalSize, bitrate)
       let aheadBytes = initial.bytes
       const signal = videoAbort?.signal
-      let result = null
-      try {
-        result = await session.handle.buffer({
-          fromByte: 0,
-          aheadBytes,
-          lookaheadBytes,
-          signal
-        })
-      } catch {
-        result = null
-      }
-      if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
-      if (!result) {
+      const startFallback = () => {
         void startVideoFallback(item, session.seq, { startAt: 0, resumePlayback: true })
+      }
+      const waitBuffer = async (targetAhead) => {
+        const controller = new AbortController()
+        const onParentAbort = () => controller.abort()
+        if (signal?.aborted) controller.abort()
+        else signal?.addEventListener('abort', onParentAbort, { once: true })
+        let finished = false
+        let pollTimer = null
+        let fallbackRequested = false
+        const startedAt = Date.now()
+        const schedulePoll = () => {
+          if (finished || controller.signal.aborted) return
+          pollTimer = setTimeout(async () => {
+            if (finished || controller.signal.aborted) return
+            let progress = null
+            try {
+              progress = await session.handle.status({ fromByte: 0, aheadBytes: targetAhead })
+            } catch {
+              progress = null
+            }
+            if (finished || controller.signal.aborted) return
+            if (progress && progress.cachedBytes >= 262144) {
+              const elapsedMs = Date.now() - startedAt
+              if (elapsedMs >= 2500) {
+                const rateBps = (progress.cachedBytes * 1000) / elapsedMs
+                if (
+                  totalSize <= STREAM_FALLBACK_MAX_BYTES &&
+                  needsFullFilePrebuffer({ bitrate, duration, totalSize, rateBps })
+                ) {
+                  fallbackRequested = true
+                  controller.abort()
+                  return
+                }
+              }
+            }
+            schedulePoll()
+          }, 500)
+        }
+        schedulePoll()
+        let result = null
+        try {
+          result = await session.handle.buffer({
+            fromByte: 0,
+            aheadBytes: targetAhead,
+            lookaheadBytes: targetAhead,
+            signal: controller.signal
+          })
+        } catch {
+          result = null
+        }
+        finished = true
+        if (pollTimer) clearTimeout(pollTimer)
+        signal?.removeEventListener?.('abort', onParentAbort)
+        return { result, fallbackRequested }
+      }
+      const first = await waitBuffer(aheadBytes)
+      if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
+      if (first.fallbackRequested || !first.result) {
+        startFallback()
         return
       }
+      let result = first.result
       const raised = raisedStreamPrebuffer({
         bytes: aheadBytes,
         bitrate,
@@ -2176,38 +2228,36 @@
       })
       if (raised > aheadBytes) {
         aheadBytes = raised
-        try {
-          result = await session.handle.buffer({
-            fromByte: 0,
-            aheadBytes,
-            lookaheadBytes,
-            signal
-          })
-        } catch {
-          result = null
-        }
+        const retry = await waitBuffer(aheadBytes)
         if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
-        if (!result) {
-          void startVideoFallback(item, session.seq, { startAt: 0, resumePlayback: true })
+        if (retry.fallbackRequested || !retry.result) {
+          startFallback()
           return
         }
+        result = retry.result
       }
       session.bitrateBps = bitrate
+      session.prebufferBytes = aheadBytes
       session.prebufferDone = true
-      if (previewVideo.readyState >= 2) revealVideo(session)
-      void attemptVideoPlay(session.token)
+      if (previewVideo.readyState >= 2) startRevealedVideo(session)
     }
 
     const sendStreamWindow = (session, force = false) => {
       if (!session || session.kind !== 'stream' || !session.prebufferDone || !session.handle?.updateWindow) return
+      if (!force && previewVideo.currentTime < 1) return
       const timestamp = Date.now()
-      if (!force && timestamp - streamWindowLastSentAt < 1000) return
+      if (!force && timestamp - streamWindowLastSentAt < 500) return
       const totalSize = Number(session.item?.originalPlaintextSize ?? session.item?.size)
       const duration = Number(previewVideo.duration)
       if (!Number.isFinite(totalSize) || totalSize <= 0 || !Number.isFinite(duration) || duration <= 0) return
       streamWindowLastSentAt = timestamp
       const fromByte = streamByteOffset({ totalSize, duration, seconds: previewVideo.currentTime })
-      const aheadBytes = streamLookaheadBytes(Math.max(1, totalSize - fromByte), session.bitrateBps)
+      const remaining = Math.max(1, totalSize - fromByte)
+      const aheadBytes = streamPlaybackLookaheadBytes({
+        remaining,
+        bitrate: session.bitrateBps,
+        prebufferBytes: session.prebufferBytes
+      })
       session.handle.updateWindow({ fromByte, aheadBytes })
     }
 
@@ -2267,7 +2317,7 @@
       const bitrate = session.bitrateBps > 0 ? session.bitrateBps : totalSize / duration
       const refillBytes = streamRefillBytes({ remaining, bitrate })
       if (refillBytes <= 0) return
-      const lookaheadBytes = streamLookaheadBytes(remaining, bitrate)
+      const lookaheadBytes = refillBytes
       const token = session.token
       session.refilling = true
       let pausedForRefill = false
@@ -2403,6 +2453,10 @@
       if (!session) return
       if (session.kind === 'stream' && !session.prebufferDone && session.startAt <= 0) return
       if (session.startAt > 0 && previewVideo.seeking) return
+      if (session.startAt <= 0) {
+        startRevealedVideo(session)
+        return
+      }
       revealVideo(session)
     }, { signal })
     previewVideo.addEventListener('seeked', () => {
