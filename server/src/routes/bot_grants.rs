@@ -2,7 +2,8 @@ use crate::auth::AuthUser;
 use crate::bot::events::{actor_user, append_event, event_context};
 use crate::bot::grants::{
     active_grant_scopes, closure, derive_mode, load_grant_view, queue_mls_trigger,
-    replace_grant_scopes, version_capabilities, RoomBotGrantView,
+    replace_declined_capabilities, replace_grant_scopes, version_capabilities,
+    RoomBotGrantView,
 };
 use crate::bot::util::{audit, ensure_bots_enabled, new_id, require_room_role};
 use crate::error::{ApiError, ErrorResponse};
@@ -186,6 +187,7 @@ pub async fn grant_bot(
         id
     };
     replace_grant_scopes(&state.pool, &grant_id, &scopes).await?;
+    replace_declined_capabilities(&state.pool, &grant_id, &ceiling, &scopes).await?;
     if scopes.iter().any(|c| c == "read_content") {
         queue_mls_trigger(&state.pool, &room_id, &bot_id, "add").await?;
     }
@@ -307,6 +309,7 @@ pub async fn patch_grant(
         return Err(ApiError::BadRequest("capability_exceeds_capsule_ceiling".to_string()));
     }
     replace_grant_scopes(&state.pool, &grant_id, &scopes).await?;
+    replace_declined_capabilities(&state.pool, &grant_id, &ceiling, &scopes).await?;
     let had_content = old_scopes.iter().any(|c| c == "read_content");
     let has_content = scopes.iter().any(|c| c == "read_content");
     if has_content && !had_content {
@@ -484,6 +487,7 @@ pub async fn reapprove_grant(
         return Err(ApiError::BadRequest("capability_exceeds_capsule_ceiling".to_string()));
     }
     replace_grant_scopes(&state.pool, &grant_id, &scopes).await?;
+    replace_declined_capabilities(&state.pool, &grant_id, &ceiling, &scopes).await?;
     sqlx::query("UPDATE room_bot_grants SET status = 'active', version_id = ?, granted_by = ?, granted_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(&version_id)
         .bind(&auth.user_id)

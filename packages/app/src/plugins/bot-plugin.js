@@ -17,6 +17,7 @@ export default definePlugin({
       const publisherKeys = await import('../lib/bot/publisher-keys.js')
       const assetCrypto = await import('../lib/bot/assets.js')
       const settingsForm = await import('../lib/bot/settings-form.js')
+      const { formatBotCommandResult } = await import('../lib/bot/command-result.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -43,9 +44,160 @@ export default definePlugin({
         const listOperators = guarded('listOperators')
         const listOperatorBots = guarded('listOperatorBots')
         const currentUserId = () => instanceContext.auth.session()?.user_id ?? null
+        const resolveUserKey = async (options = {}) => {
+          await requireBots()
+          const userId = options.userId ?? currentUserId()
+          if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
+          return userKeys.ensureUserEncryptionKey({
+            api,
+            secureStorage: instanceContext.secureStorage,
+            userId,
+            rotate: Boolean(options.rotate)
+          })
+        }
+        const pendingState = { timer: null, polling: false }
+        const getPendingRepos = async () => {
+          const repos = await instanceContext.storage.repos()
+          return { commands: repos.botCommands, results: repos.botCommandResults }
+        }
+        const loadPendingCommandRows = async () => {
+          try {
+            const { commands } = await getPendingRepos()
+            const rows = await commands.all()
+            return (rows ?? []).filter((row) => row?.id && ['pending', 'queued'].includes(String(row.state)))
+          } catch {
+            return []
+          }
+        }
+        const updatePendingLocalMessage = async (row, content) => {
+          if (!row.room_id || !content) return
+          try {
+            const locals = await instanceContext.chat.listLocal(row.room_id)
+            const match = (locals ?? []).find((entry) => {
+              const card = entry?.cardData
+              if (!card || card.kind !== 'bot_command_pending') return false
+              if (card.commandId === row.id) return true
+              return Array.isArray(card.rows) && card.rows.some((item) => /command id/i.test(String(item?.label ?? '')) && item?.value === row.id)
+            })
+            if (!match) return
+            await instanceContext.chat.updateLocal(row.room_id, match.id, {
+              content,
+              contentType: 'text',
+              cardData: null
+            })
+          } catch {}
+        }
+        const finalizePendingCommand = async (row, outcome) => {
+          const { commands, results } = await getPendingRepos()
+          const result = outcome?.result
+          const text = formatBotCommandResult(result)
+          const state = String(outcome?.state ?? 'completed')
+          const failed = !text && ['failed', 'expired', 'cancelled'].includes(state)
+          const display = text || (failed ? instanceContext.i18n.t('bots.commandNoResult') : instanceContext.i18n.t('bots.commandFinishedNoResult'))
+          if (result !== null && result !== undefined) {
+            const resultType = typeof result === 'string' ? 'text' : (result?.resultType ?? result?.result_type ?? 'text')
+            try {
+              await results.upsert({
+                command_id: row.id,
+                bot_id: row.bot_id ?? '',
+                payload_json: JSON.stringify(result),
+                result_type: resultType,
+                fetched_at: Date.now(),
+                acked_at: Date.now()
+              })
+            } catch {}
+            await updatePendingLocalMessage(row, display)
+            try {
+              await commands.upsert({
+                ...row,
+                state: failed ? 'failed' : 'done',
+                result_type: resultType,
+                result_ciphertext: null,
+                updated_at: Date.now()
+              })
+            } catch {}
+          } else {
+            await updatePendingLocalMessage(row, display)
+            try {
+              await commands.upsert({ ...row, state: failed ? 'failed' : 'done', updated_at: Date.now() })
+            } catch {}
+          }
+        }
+        const schedulePendingPoll = (delay = 0) => {
+          if (pendingState.timer != null) return
+          pendingState.timer = globalThis.setTimeout(() => {
+            pendingState.timer = null
+            void pollPendingCommands()
+          }, Math.max(0, delay))
+          pendingState.timer?.unref?.()
+        }
+        const pollPendingCommands = async () => {
+          if (pendingState.polling) return
+          pendingState.polling = true
+          try {
+            const rows = await loadPendingCommandRows()
+            if (rows.length === 0) return
+            let userKey = null
+            for (const row of rows) {
+              try {
+                if (!userKey) userKey = await resolveUserKey()
+                const outcome = await flows.fetchBotCommandResult({
+                  api,
+                  commandId: row.id,
+                  userSecret: userKey.secretKey ?? userKey,
+                  ack: true
+                })
+                const terminal = outcome.result !== null || ['completed', 'failed', 'expired', 'cancelled'].includes(String(outcome.state))
+                if (terminal) await finalizePendingCommand(row, outcome)
+              } catch {}
+            }
+            const remaining = await loadPendingCommandRows()
+            if (remaining.length > 0) schedulePendingPoll(2000)
+          } finally {
+            pendingState.polling = false
+          }
+        }
+        const recordPendingCommand = async ({ commandId, botId = '', roomId = '', action = '', requestId = '' } = {}) => {
+          if (!commandId) return
+          try {
+            const { commands } = await getPendingRepos()
+            const now = Date.now()
+            await commands.upsert({
+              id: commandId,
+              bot_id: botId,
+              room_id: roomId,
+              action,
+              request_id: requestId,
+              ciphertext: '',
+              state: 'pending',
+              result_type: null,
+              result_ciphertext: null,
+              created_at: now,
+              updated_at: now
+            })
+            schedulePendingPoll(0)
+          } catch {}
+        }
+        const resumePendingCommands = async () => {
+          if (pendingState.timer != null || pendingState.polling) return
+          const rows = await loadPendingCommandRows()
+          if (rows.length > 0) schedulePendingPoll(0)
+        }
         const currentRoomEpoch = async (roomId) => {
           const epoch = await instanceContext.crypto.mls().getEpoch(roomId)
           return Number.isFinite(Number(epoch)) ? Number(epoch) : 0
+        }
+        const resolveRequester = async (entry = {}) => {
+          const userId = String(entry?.requester_user_id ?? entry?.requesterUserId ?? '').trim()
+          if (!userId) return { userId: '', displayName: '', isSelf: false }
+          const selfId = currentUserId()
+          if (selfId && userId === selfId) return { userId, displayName: '', isSelf: true }
+          let displayName = ''
+          try {
+            const names = await instanceContext.chat.listPeerNames()
+            displayName = String(names?.[userId] ?? '').trim()
+          } catch {}
+          return { userId, displayName, isSelf: false }
         }
         const isOperatorOf = async (botId, userId = null) => {
           const current = currentUserId()
@@ -75,6 +227,9 @@ export default definePlugin({
           }
           if (!['room', 'session', 'user'].includes(scopeKind)) {
             throw Object.assign(new Error('invalid_asset_scope'), { code: 'invalid_asset_scope' })
+          }
+          if (scopeKind === 'session') {
+            throw Object.assign(new Error('session_assets_unavailable'), { code: 'session_assets_unavailable' })
           }
           const encrypted = await assetCrypto.encryptCapsuleAssetBytes(fileBytes)
           const keyWraps = []
@@ -285,6 +440,8 @@ export default definePlugin({
         }
 
         const syncEventListeners = new Set()
+        const capsuleChangeListeners = new Set()
+        const roomBotsChangeListeners = new Set()
         const surfaceUpdateListeners = new Set()
         const settingUpdateListeners = new Set()
         const inboxHintListeners = new Set()
@@ -305,6 +462,11 @@ export default definePlugin({
             } catch {}
           }
         }
+        const mutate = (method, guard, sets = []) => async (...args) => {
+          const result = await guarded(method, guard)(...args)
+          for (const set of sets) await notifyListeners(set, result)
+          return result
+        }
         const dispatchBotUpdate = async (update) => {
           if (!update || typeof update !== 'object') return
           const type = String(update.event_type ?? update.eventType ?? '')
@@ -320,6 +482,7 @@ export default definePlugin({
             void notifyInboxUpdate(payload).catch(() => {})
           } else if (type === 'bot.command_created' || type === 'bot.command_result') {
             await notifyListeners(commandUpdateListeners, { type, payload })
+            if (type === 'bot.command_result') schedulePendingPoll(0)
           } else if (type.startsWith('bot.operator_queue.')) {
             await notifyListeners(queueHintListeners, payload)
           }
@@ -343,6 +506,11 @@ export default definePlugin({
         ]) {
           instanceContext.socket.on(eventName, (envelope) => dispatchSocketBotEvent(eventName, envelope))
         }
+        const resumePending = () => { void resumePendingCommands() }
+        instanceContext.lifecycle.onForeground(resumePending)
+        instanceContext.socket.onReconnect(resumePending)
+        instanceContext.auth.onSessionChange(resumePending)
+        void resumePendingCommands()
 
         return {
           enabled,
@@ -358,19 +526,19 @@ export default definePlugin({
           buildCompile: guarded('buildCompile', requireCapsules),
           listCapsules: guarded('listCapsules', requireCapsules),
           getCapsule: guarded('getCapsule', requireCapsules),
-          deployCapsule: guarded('deployCapsule', requireCapsules),
-          patchCapsule: guarded('patchCapsule', requireCapsules),
-          deleteCapsule: guarded('deleteCapsule', requireCapsules),
+          deployCapsule: mutate('deployCapsule', requireCapsules, [capsuleChangeListeners]),
+          patchCapsule: mutate('patchCapsule', requireCapsules, [capsuleChangeListeners]),
+          deleteCapsule: mutate('deleteCapsule', requireCapsules, [capsuleChangeListeners, roomBotsChangeListeners]),
           listVersions: guarded('listVersions', requireCapsules),
-          createVersion: guarded('createVersion', requireCapsules),
-          activateVersion: guarded('activateVersion', requireCapsules),
+          createVersion: mutate('createVersion', requireCapsules, [capsuleChangeListeners]),
+          activateVersion: mutate('activateVersion', requireCapsules, [capsuleChangeListeners, roomBotsChangeListeners]),
           getManifest: guarded('getManifest', requireCapsules),
           listRoomBots: guarded('listRoomBots'),
           getGrant: guarded('getGrant'),
-          grantBot: guarded('grantBot'),
-          patchGrant: guarded('patchGrant'),
-          revokeGrant: guarded('revokeGrant'),
-          reapproveGrant: guarded('reapproveGrant'),
+          grantBot: mutate('grantBot', requireBots, [roomBotsChangeListeners]),
+          patchGrant: mutate('patchGrant', requireBots, [roomBotsChangeListeners]),
+          revokeGrant: mutate('revokeGrant', requireBots, [roomBotsChangeListeners]),
+          reapproveGrant: mutate('reapproveGrant', requireBots, [roomBotsChangeListeners]),
           sendCommand: guarded('sendCommand'),
           getCommand: guarded('getCommand'),
           listCommands: guarded('listCommands'),
@@ -413,6 +581,7 @@ export default definePlugin({
           listOperators,
           listOperatorBots,
           isOperatorOf,
+          resolveRequester,
           bindOperator: guarded('bindOperator'),
           unbindOperator: guarded('unbindOperator'),
           listQueue: guarded('listQueue'),
@@ -421,17 +590,10 @@ export default definePlugin({
           createOperatorConsole: (options = {}) => operatorClient.createOperatorConsole({ api, ...options }),
           openOperatorPayload: (entry, secret) => operatorClient.openQueueEntryPayload(entry, secret),
           sealOperatorResponse: operatorClient.sealOperatorResponse,
-          ensureUserEncryptionKey: async (options = {}) => {
-            await requireBots()
-            const userId = options.userId ?? currentUserId()
-            if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
-            return userKeys.ensureUserEncryptionKey({
-              api,
-              secureStorage: instanceContext.secureStorage,
-              userId,
-              rotate: Boolean(options.rotate)
-            })
-          },
+          ensureUserEncryptionKey: (options = {}) => resolveUserKey(options),
+          recordPendingCommand,
+          resumePendingCommands,
+          listPendingCommands: loadPendingCommandRows,
           publishRoomPublisherKey: (roomId, requestedEpoch = null) =>
             publishPublisherKeyForRoom(roomId, requestedEpoch),
           ensureRoomPublisherKey,
@@ -534,6 +696,8 @@ export default definePlugin({
             return { entry, ciphertext }
           },
           onReconnect: (callback, abortSignal) => instanceContext.socket.onReconnect(callback, abortSignal) ?? (() => {}),
+          onCapsulesChanged: (callback, abortSignal) => addListener(capsuleChangeListeners, callback, abortSignal),
+          onRoomBotsChanged: (callback, abortSignal) => addListener(roomBotsChangeListeners, callback, abortSignal),
           onBotSyncEvent: (callback, abortSignal) => addListener(syncEventListeners, callback, abortSignal),
           onSurfaceUpdated: (callback, abortSignal) => addListener(surfaceUpdateListeners, callback, abortSignal),
           onSettingUpdated: (callback, abortSignal) => addListener(settingUpdateListeners, callback, abortSignal),

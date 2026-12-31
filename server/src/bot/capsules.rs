@@ -1063,7 +1063,85 @@ pub async fn activate_version(
     .ok_or_else(|| ApiError::NotFound("capsule_version_not_found".to_string()))?;
     let version_id: String = row.try_get("id")?;
     let new_caps = version_capabilities(&state.pool, &version_id).await?;
+    let old_version_id = capsule.active_version_id.clone();
+    let slot_compat = |slots_json: &str| -> std::collections::HashMap<String, (String, String)> {
+        let parsed: Vec<Value> = serde_json::from_str(slots_json).unwrap_or_default();
+        parsed
+            .into_iter()
+            .filter_map(|slot| {
+                let id = slot.get("id").and_then(Value::as_str)?.to_string();
+                let kind = slot.get("type").and_then(Value::as_str).unwrap_or("").to_string();
+                let scope = slot.get("scope").and_then(Value::as_str).unwrap_or("room").to_string();
+                Some((id, (kind, scope)))
+            })
+            .collect()
+    };
+    let mut inherited_bindings: Vec<(String, String, String, String, String)> = Vec::new();
+    if let Some(old_id) = old_version_id.as_deref() {
+        if old_id != version_id {
+            let compatible_slot_ids: Vec<String>;
+            let old_slots_json: String = sqlx::query_scalar(
+                "SELECT asset_slots_json FROM bot_capsule_versions WHERE id = ?",
+            )
+            .bind(old_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .unwrap_or_else(|| "[]".to_string());
+            let new_slots_json: String = sqlx::query_scalar(
+                "SELECT asset_slots_json FROM bot_capsule_versions WHERE id = ?",
+            )
+            .bind(&version_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .unwrap_or_else(|| "[]".to_string());
+            let old_slots = slot_compat(&old_slots_json);
+            let new_slots = slot_compat(&new_slots_json);
+            compatible_slot_ids = old_slots
+                .iter()
+                .filter(|(id, signature)| new_slots.get(*id) == Some(signature))
+                .map(|(id, _)| id.clone())
+                .collect();
+            if !compatible_slot_ids.is_empty() {
+                let binding_rows = sqlx::query(
+                    "SELECT slot_id, scope_kind, scope_key, asset_id, updated_by FROM bot_asset_bindings WHERE capsule_version_id = ?",
+                )
+                .bind(old_id)
+                .fetch_all(&state.pool)
+                .await?;
+                for binding in binding_rows {
+                    let slot_id: String = binding.try_get("slot_id")?;
+                    if !compatible_slot_ids.contains(&slot_id) {
+                        continue;
+                    }
+                    inherited_bindings.push((
+                        slot_id,
+                        binding.try_get("scope_kind")?,
+                        binding.try_get("scope_key")?,
+                        binding.try_get("asset_id")?,
+                        binding.try_get("updated_by")?,
+                    ));
+                }
+            }
+        }
+    }
     let mut tx = state.pool.begin().await?;
+    for (slot_id, scope_kind, scope_key, asset_id, updated_by) in &inherited_bindings {
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE INTO bot_asset_bindings
+                (capsule_version_id, slot_id, scope_kind, scope_key, asset_id, updated_by, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            "#,
+        )
+        .bind(&version_id)
+        .bind(slot_id)
+        .bind(scope_kind)
+        .bind(scope_key)
+        .bind(asset_id)
+        .bind(updated_by)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query("UPDATE bot_capsule_versions SET status = 'superseded' WHERE capsule_id = ? AND status = 'active'")
         .bind(capsule_id)
         .execute(&mut *tx)
@@ -1090,15 +1168,21 @@ pub async fn activate_version(
         let grant_id: String = grant.try_get("id")?;
         let room_id: String = grant.try_get("room_id")?;
         let grant_bot_id: String = grant.try_get("bot_id")?;
-        let status: String = grant.try_get("status")?;
         let existing_scopes: Vec<String> =
             sqlx::query_scalar("SELECT scope FROM room_bot_scopes WHERE grant_id = ?")
                 .bind(&grant_id)
                 .fetch_all(&state.pool)
                 .await?;
+        let declined: Vec<String> = sqlx::query_scalar(
+            "SELECT capability FROM room_bot_declined_capabilities WHERE grant_id = ?",
+        )
+        .bind(&grant_id)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_default();
         let missing: Vec<String> = new_caps
             .iter()
-            .filter(|c| !existing_scopes.contains(c))
+            .filter(|c| !existing_scopes.contains(c) && !declined.contains(c))
             .cloned()
             .collect();
         if !missing.is_empty() {
@@ -1125,8 +1209,8 @@ pub async fn activate_version(
                 json!({ "capsuleId": capsule_id, "version": version, "missingCapabilities": missing }),
             )
             .await?;
-        } else if status == "active" {
-            sqlx::query("UPDATE room_bot_grants SET version_id = ? WHERE id = ?")
+        } else {
+            sqlx::query("UPDATE room_bot_grants SET status = 'active', version_id = ? WHERE id = ?")
                 .bind(&version_id)
                 .bind(&grant_id)
                 .execute(&state.pool)

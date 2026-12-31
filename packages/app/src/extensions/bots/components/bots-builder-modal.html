@@ -8,11 +8,20 @@
   :host { display: block; }
   .bots-builder { gap: var(--space-3); }
   .bots-builder__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
-  .bots-builder__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-builder__check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-sm); color: var(--color-text-muted); cursor: pointer; }
+  .bots-builder__check input { width: 22px; height: 22px; flex: none; }
+  .bots-builder__check[hidden] { display: none !important; }
+  .bots-builder__candidate { min-height: 44px; align-items: center; cursor: pointer; }
   .bots-builder__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .bots-builder__section { display: flex; flex-direction: column; gap: var(--space-2); }
   .bots-builder__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
   .bots-builder__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-builder__gallery { display: grid; gap: var(--space-2); }
+  .bots-builder__gallery-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .bots-builder__templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); }
+  .bots-builder__template { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+  .bots-builder__template:hover, .bots-builder__template:focus-visible { border-color: var(--color-accent-500); }
+  .bots-builder__template-desc { font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .bots-builder__candidate { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
   .bots-builder__list { margin: 0; padding-inline-start: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
   .bots-builder__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; }
@@ -165,6 +174,39 @@
 
     const telemetry = () => buildTelemetryPayload(telemetryState())
 
+    let matchBtn = null
+    const gallery = document.createElement('section')
+    gallery.className = 'bots-builder__gallery'
+    gallery.hidden = Boolean(upgradeCapsuleId)
+    const galleryTitle = document.createElement('p')
+    galleryTitle.className = 'bots-builder__gallery-title'
+    galleryTitle.textContent = i18n.t('bots.templateGalleryTitle')
+    const templateRow = document.createElement('div')
+    templateRow.className = 'bots-builder__templates'
+    for (const entry of [
+      { key: 'bots.templateMagic8', intent: 'magic 8 ball' },
+      { key: 'bots.templateEcho', intent: 'echo a message' },
+      { key: 'bots.templateHelper', intent: 'talk to a human operator' }
+    ]) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'bots-builder__template'
+      btn.dataset.template = entry.intent
+      const title = document.createElement('span')
+      title.textContent = i18n.t(entry.key)
+      const desc = document.createElement('span')
+      desc.className = 'bots-builder__template-desc'
+      desc.textContent = i18n.t(`${entry.key}Desc`)
+      btn.append(title, desc)
+      btn.addEventListener('click', () => {
+        intentInput.value = entry.intent
+        matchBtn?.click()
+      }, { signal })
+      templateRow.appendChild(btn)
+    }
+    gallery.append(galleryTitle, templateRow)
+    content.appendChild(gallery)
+
     const intentInput = document.createElement('textarea')
     intentInput.className = 'c-input'
     intentInput.rows = 3
@@ -190,14 +232,18 @@
       span.textContent = i18n.t(key)
       label.append(input, span)
       content.appendChild(label)
-      return input
+      return { label, input }
     }
 
-    const consentInput = checkField('bots.builderTelemetryConsent')
-    const previewInput = checkField('bots.builderTelemetryPreview')
+    const consentField = checkField('bots.builderTelemetryConsent')
+    const previewField = checkField('bots.builderTelemetryPreview')
+    const consentInput = consentField.input
+    const previewInput = previewField.input
 
     const syncTelemetryControls = () => {
       const tier = tierSelect.value
+      consentField.label.hidden = tier === 'ephemeral'
+      previewField.label.hidden = tier !== 'intent_match'
       consentInput.disabled = tier === 'ephemeral'
       previewInput.disabled = tier !== 'intent_match'
       if (tier === 'ephemeral') consentInput.checked = false
@@ -504,7 +550,7 @@
       updateDeployState()
     }
 
-    button('bots.builderMatch', () => run(async () => {
+    matchBtn = button('bots.builderMatch', () => run(async () => {
       const intent = intentInput.value.trim()
       if (!intent) throw new Error(i18n.t('bots.builderIntentRequired'))
       requireTelemetry()

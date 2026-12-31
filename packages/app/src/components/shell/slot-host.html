@@ -6,7 +6,11 @@
   :host { display: contents; }
   .slot-host { display: flex; flex-direction: column; gap: var(--space-1); }
   .slot-host[data-slot-name="chat.headerActions"],
-  .slot-host[data-slot-name="chat.composerToolbar"] { flex-direction: row; align-items: center; }
+  .slot-host[data-slot-name="chat.composerToolbar"] { flex-direction: row; align-items: center; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .slot-host[data-slot-name="chat.headerActions"] { width: 84px; flex: 0 0 84px; }
+  .slot-host[data-slot-name="chat.composerToolbar"] { width: 84px; flex: 0 0 84px; }
+  .slot-host[data-slot-name="chat.headerActions"] > capsule-surface-host,
+  .slot-host[data-slot-name="chat.composerToolbar"] > capsule-surface-host { flex: 0 0 84px; width: 84px; max-width: 84px; min-width: 0; overflow: hidden; }
   .slot-host:empty { display: none; }
 </style>
 

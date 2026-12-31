@@ -80,6 +80,7 @@ export function resolveHostServices(instanceContext) {
     enabled: () => botPlugin.enabled(),
     isOperatorOf: (botId, userId) => botPlugin.isOperatorOf(botId, userId),
     listOperatorBots: () => botPlugin.listOperatorBots(),
+    resolveRequester: (entry) => botPlugin.resolveRequester(entry),
     listQueue: (botId, status) => botPlugin.listQueue(botId, status),
     getQueueEntry: (botId, requestId) => botPlugin.getQueueEntry(botId, requestId),
     respondQueue: (botId, requestId, ciphertext, note) => botPlugin.respondQueue(botId, requestId, ciphertext, note),

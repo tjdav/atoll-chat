@@ -160,7 +160,7 @@ export function createCapsuleActionBridge ({
 
 export function parseAtollAssetRef (ref) {
   const value = String(ref ?? '').trim()
-  const match = /^atoll:\/\/(asset|slot)\/([A-Za-z0-9_-]+)(?:[?#].*)?$/.exec(value)
+  const match = /^atoll:\/\/(asset|slot)\/([A-Za-z0-9_.-]+)(?:[?#].*)?$/.exec(value)
   if (!match) return null
   return match[1] === 'asset'
     ? { kind: 'asset', assetId: match[2] }

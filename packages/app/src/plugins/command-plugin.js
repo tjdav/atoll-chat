@@ -10,6 +10,49 @@ export default definePlugin({
   },
   client: {
     context: (_pluginContext) => {
+      const splitArgs = (input) => {
+        const text = String(input ?? '').trim()
+        if (!text) return []
+        const tokens = []
+        let current = ''
+        let quote = null
+        let active = false
+        for (let index = 0; index < text.length; index += 1) {
+          const ch = text[index]
+          if (quote) {
+            if (ch === '\\' && index + 1 < text.length) {
+              index += 1
+              current += text[index]
+              active = true
+              continue
+            }
+            if (ch === quote) {
+              quote = null
+              continue
+            }
+            current += ch
+            active = true
+            continue
+          }
+          if (ch === '"' || ch === "'") {
+            quote = ch
+            active = true
+            continue
+          }
+          if (/\s/.test(ch)) {
+            if (active) {
+              tokens.push(current)
+              current = ''
+              active = false
+            }
+            continue
+          }
+          current += ch
+          active = true
+        }
+        if (active) tokens.push(current)
+        return tokens
+      }
       // Recent command lines for the composer's ArrowUp/ArrowDown history.
       const HISTORY_LIMIT = 50
       const history = []
@@ -170,7 +213,7 @@ export default definePlugin({
         const tokens = Array.isArray(rawArgs)
           ? rawArgs
           : typeof rawArgs === 'string' && rawArgs.trim()
-            ? rawArgs.trim().split(/\s+/)
+            ? splitArgs(rawArgs)
             : []
 
         if (!Array.isArray(cmd.args) || cmd.args.length === 0) {
@@ -180,7 +223,8 @@ export default definePlugin({
         const parsed = []
         for (let i = 0; i < cmd.args.length; i++) {
           const spec = cmd.args[i]
-          const raw = tokens[i]
+          const isFinalText = spec.type !== 'number' && spec.type !== 'boolean' && spec.type !== 'select' && i === cmd.args.length - 1
+          const raw = isFinalText ? tokens.slice(i).join(' ') : tokens[i]
           if (raw === undefined || raw === '') {
             if (spec.required) {
               throw new Error(`Missing required argument #${i + 1} (${spec.type})`)

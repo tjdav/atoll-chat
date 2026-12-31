@@ -51,6 +51,48 @@ export function createCapsuleSurfaceSession ({
   }
 
   let activeSequence = -1
+  let gated = false
+
+  const setGated = (value) => {
+    const next = Boolean(value)
+    if (gated === next) return
+    gated = next
+    if (gated) host.setAttribute('data-gated', 'true')
+    else host.removeAttribute('data-gated')
+    const apply = () => {
+      if (sessionSignal.aborted) return
+      const inner = host.querySelector('capsule-host')
+      if (inner) {
+        inner.inert = gated
+        if (gated) inner.setAttribute('aria-hidden', 'true')
+        else inner.removeAttribute('aria-hidden')
+        return
+      }
+      if (gated) setTimeout(apply, 25)
+    }
+    apply()
+  }
+
+  const applyActionResult = (result, text) => {
+    if (!text && !result) return
+    const apply = () => {
+      if (sessionSignal.aborted) return
+      const inner = host.querySelector('capsule-host')
+      if (!inner) {
+        setTimeout(apply, 25)
+        return
+      }
+      const current = inner.state && typeof inner.state === 'object' ? inner.state : {}
+      const resultObject = result && typeof result === 'object' && !Array.isArray(result) ? result : {}
+      const next = { ...current, ...resultObject }
+      if (text) {
+        next.result = text
+        next.lastResult = text
+      }
+      inner.state = next
+    }
+    apply()
+  }
 
   const refresh = async ({ eventSequence = null } = {}) => {
     if (sessionSignal.aborted) return
@@ -66,9 +108,11 @@ export function createCapsuleSurfaceSession ({
       if (sessionSignal.aborted) return
       if (Number.isFinite(sequence) && sequence > 0) activeSequence = sequence
       applyStateToHost(host, decrypted.state ?? {}, sessionSignal)
+      setGated(false)
       onStatus('')
     } catch {
       if (!sessionSignal.aborted && model.surface.scope === 'session') {
+        setGated(true)
         onStatus(i18n.t('bots.capsuleSessionJoinRequired'))
       }
     }
@@ -106,6 +150,7 @@ export function createCapsuleSurfaceSession ({
     onResult: (resolved) => {
       if (sessionSignal.aborted) return
       const text = formatBotCommandResult(resolved?.result)
+      applyActionResult(resolved?.result, text)
       onStatus(text
         ? i18n.t('bots.capsuleActionResult', { text })
         : i18n.t('bots.capsuleActionCompleted'))
@@ -118,7 +163,7 @@ export function createCapsuleSurfaceSession ({
   })
 
   host.addEventListener('capsule-action', (event) => {
-    if (!event?.detail) return
+    if (!event?.detail || gated) return
     void bridge.emit(event.detail)
   }, { signal: sessionSignal })
 

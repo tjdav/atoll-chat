@@ -20,7 +20,8 @@
   .bots-detail__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
   .bots-detail__summary[data-error="true"] { color: var(--color-danger-text); }
   .bots-detail__prefs { display: flex; flex-direction: column; gap: var(--space-2); }
-  .bots-detail__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-detail__check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-sm); color: var(--color-text-muted); cursor: pointer; }
+  .bots-detail__check input { width: 22px; height: 22px; flex: none; }
   .bots-detail__messages { display: flex; flex-direction: column; gap: var(--space-2); }
   .bots-detail__message { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .bots-detail__message-meta { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
@@ -43,20 +44,20 @@
     hideError: ({ state }) => !state.failed
   }
 
-  export async function client({ state, refs, router, bot, chat, session, i18n, signal }) {
+  export async function client({ state, refs, router, bot, chat, i18n, signal }) {
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
     const {
       assetSlotAccept,
-      buildSessionScopeOptions,
       defaultMimeTypeForSlot,
       findAssetBinding,
       normalizeAssetBindings,
       normalizeAssetSlots,
       validateAssetFileForSlot
     } = await import('../../../lib/bot/asset-management.js')
+    const { friendlyBotError } = await import('../../../lib/bot/error-copy.js')
 
     const row = (label, value) => {
       const dt = document.createElement('dt')
@@ -159,7 +160,7 @@
         } catch (err) {
           if (err?.code === 'handle_taken') setEditStatus(i18n.t('bots.handleTaken'), true)
           else if (err?.code === 'invalid_capsule_metadata') setEditStatus(i18n.t('bots.capsuleSaveFailed'), true)
-          else setEditStatus(err?.message ?? i18n.t('bots.capsuleSaveFailed'), true)
+          else setEditStatus(friendlyBotError(i18n, err, 'bots.capsuleSaveFailed'), true)
         } finally {
           editSave.disabled = false
         }
@@ -211,11 +212,22 @@
               activateBtn.disabled = true
               setVersionStatus(i18n.t('bots.savingVersion'))
               try {
+                const previousVersion = capsule.active_version ?? capsule.active_version_id ?? ''
+                const previousBindings = previousVersion
+                  ? normalizeAssetBindings(await bot.listCapsuleAssetBindings(capsule.id, previousVersion).catch(() => []))
+                  : []
                 await bot.activateVersion(capsule.id, version.version)
-                setVersionStatus(i18n.t('bots.versionActivated'))
+                const nextBindings = normalizeAssetBindings(await bot.listCapsuleAssetBindings(capsule.id, version.version).catch(() => []))
+                const nextSlots = new Set(nextBindings.map((binding) => binding.slotId))
+                const missingSlots = [...new Set(previousBindings.map((binding) => binding.slotId))].filter((slotId) => !nextSlots.has(slotId))
+                if (missingSlots.length > 0) {
+                  setVersionStatus(i18n.t('bots.assetReattachNeeded', { count: missingSlots.length }), true)
+                } else {
+                  setVersionStatus(i18n.t('bots.versionActivated'))
+                }
                 await sync()
               } catch (err) {
-                setVersionStatus(err?.message ?? i18n.t('bots.versionActivateFailed'), true)
+                setVersionStatus(friendlyBotError(i18n, err, 'bots.versionActivateFailed'), true)
                 activateBtn.disabled = false
               }
             }, { signal })
@@ -245,6 +257,7 @@
             assetStatus.hidden = !text
             if (error) assetStatus.dataset.error = 'true'
             else delete assetStatus.dataset.error
+            if (text) requestAnimationFrame(() => assetStatus.scrollIntoView?.({ block: 'nearest' }))
           }
           content.appendChild(assetStatus)
           if (!activeVersion) {
@@ -260,27 +273,17 @@
             if (signal.aborted) return
             const bindings = normalizeAssetBindings(bindingsRaw)
             const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
-            const sessionsByRoom = {}
-            if (assetSlots.some((slot) => slot.scope === 'session') && rooms.length > 0) {
-              await Promise.all(rooms.map(async (room) => {
-                try {
-                  const list = await session.list(room.id)
-                  sessionsByRoom[room.id] = Array.isArray(list) ? list : []
-                } catch {
-                  sessionsByRoom[room.id] = []
-                }
-              }))
-              if (signal.aborted) return
-            }
             const assetList = document.createElement('div')
             assetList.className = 'bots-detail__prefs'
             for (const slot of assetSlots) {
               const assetCard = document.createElement('div')
               assetCard.className = 'bots-detail__asset'
               assetCard.dataset.slotId = slot.id
+              const sessionUnavailable = slot.scope === 'session'
+              if (sessionUnavailable) assetCard.dataset.unavailable = 'true'
               const title = document.createElement('p')
               title.className = 'bots-detail__asset-title'
-              title.textContent = slot.label ? `${slot.label} (${slot.id})` : slot.id
+              title.textContent = slot.label || slot.id
               assetCard.appendChild(title)
               const metaText = document.createElement('p')
               metaText.className = 'bots-detail__summary'
@@ -311,6 +314,15 @@
               renderBinding()
               assetCard.appendChild(bindingText)
 
+              if (sessionUnavailable) {
+                const note = document.createElement('p')
+                note.className = 'bots-detail__summary'
+                note.textContent = i18n.t('bots.assetSessionUnavailable')
+                assetCard.appendChild(note)
+                assetList.appendChild(assetCard)
+                continue
+              }
+
               let scopeControl = null
               if (slot.scope === 'room') {
                 if (rooms.length > 0) {
@@ -332,35 +344,6 @@
                   scopeControl.className = 'c-input'
                   scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
                   scopeControl.setAttribute('aria-label', i18n.t('bots.assetRoomScope'))
-                  scopeControl.value = currentBinding?.scopeKey ?? ''
-                }
-              } else if (slot.scope === 'session') {
-                const sessionOptions = buildSessionScopeOptions({
-                  rooms,
-                  sessionsByRoom,
-                  currentScopeKey: currentBinding?.scopeKey ?? ''
-                })
-                if (sessionOptions.length > 0) {
-                  scopeControl = document.createElement('select')
-                  scopeControl.className = 'c-input'
-                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetSessionScope'))
-                  const placeholder = document.createElement('option')
-                  placeholder.value = ''
-                  placeholder.textContent = i18n.t('bots.assetSessionSelect')
-                  scopeControl.appendChild(placeholder)
-                  for (const entry of sessionOptions) {
-                    const option = document.createElement('option')
-                    option.value = entry.value
-                    option.textContent = entry.label
-                    scopeControl.appendChild(option)
-                  }
-                  if (currentBinding?.scopeKey) scopeControl.value = currentBinding.scopeKey
-                } else {
-                  scopeControl = document.createElement('input')
-                  scopeControl.type = 'text'
-                  scopeControl.className = 'c-input'
-                  scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
-                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetSessionScope'))
                   scopeControl.value = currentBinding?.scopeKey ?? ''
                 }
               }
@@ -434,13 +417,7 @@
                   fileInput.value = ''
                   setAssetStatus(i18n.t('bots.assetUploaded'))
                 } catch (err) {
-                  const code = err?.code ?? ''
-                  const message = code === 'asset_mime_not_allowed'
-                    ? i18n.t('bots.assetMimeNotAllowed')
-                    : code === 'asset_exceeds_slot_max_bytes'
-                      ? i18n.t('bots.assetFileTooLarge')
-                      : `${i18n.t('bots.assetUploadFailed')}${err?.message ? ` ${err.message}` : ''}`
-                  setAssetStatus(message, true)
+                  setAssetStatus(friendlyBotError(i18n, err, 'bots.assetUploadFailed'), true)
                 } finally {
                   uploadBtn.disabled = false
                   fileInput.disabled = false
@@ -659,9 +636,25 @@
       delBtn.className = 'c-btn c-btn--danger c-btn--sm'
       delBtn.dataset.action = 'delete-capsule'
       delBtn.textContent = i18n.t('bots.deleteCapsule')
-      delBtn.addEventListener('click', async () => {
-        await bot.deleteCapsule(capsule.id)
-        router.navigate({ rail: 'core.bots', list: 'bots', detail: 'bot-detail' })
+      delBtn.addEventListener('click', () => {
+        const modal = document.createElement('ui-modal')
+        modal.setAttribute('title', i18n.t('bots.deleteConfirmTitle'))
+        modal.setAttribute('variant', 'confirm')
+        modal.setAttribute('confirm-label', i18n.t('bots.deleteCapsule'))
+        modal.setAttribute('cancel-label', i18n.t('common.cancel'))
+        modal.setAttribute('close-label', i18n.t('common.close'))
+        const body = document.createElement('p')
+        body.textContent = i18n.t('bots.deleteConfirmBody', { name: capsule.name ?? capsule.handle ?? '' })
+        modal.appendChild(body)
+        const cleanup = () => modal.remove()
+        modal.addEventListener('modal-confirm', async () => {
+          cleanup()
+          await bot.deleteCapsule(capsule.id)
+          router.navigate({ rail: 'core.bots', list: 'bots', detail: 'bot-detail' })
+        }, { signal })
+        modal.addEventListener('modal-cancel', cleanup, { signal })
+        signal.addEventListener('abort', cleanup, { once: true })
+        document.body.appendChild(modal)
       }, { signal })
       actions.appendChild(delBtn)
       content.appendChild(actions)
@@ -803,19 +796,41 @@
         } catch {}
       }
       if (local.signal.aborted || signal.aborted) return
-      addSummary(i18n.t('bots.inboxSummary', { count: entries.length, unread }))
+      const count = entries.length
+      const countLabel = count === 1
+        ? i18n.t('bots.messageOne')
+        : i18n.t('bots.messageCount', { count })
+      const unreadLabel = unread === 1
+        ? i18n.t('bots.unreadOne')
+        : i18n.t('bots.unreadCount', { count: unread })
+      addSummary(`${countLabel} · ${unreadLabel}`)
       if (entries.length === 0) {
         addSummary(i18n.t('bots.noMessages'))
       } else {
         const list = document.createElement('div')
         list.className = 'bots-detail__messages'
+        const formatWhen = (value) => {
+          const ts = Date.parse(String(value ?? ''))
+          if (!Number.isFinite(ts)) return ''
+          try {
+            return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(ts)
+          } catch {
+            return new Date(ts).toLocaleString()
+          }
+        }
+        const kindLabel = (kind) => {
+          if (kind === 'direct_message') return i18n.t('bots.kindDirectMessage')
+          if (kind === 'command_result') return i18n.t('bots.kindCommandResult')
+          if (kind === 'local_message') return i18n.t('bots.kindLocalMessage')
+          return kind || ''
+        }
         for (const entry of entries) {
           const message = entry?.message ?? {}
           const item = document.createElement('div')
           item.className = 'bots-detail__message'
           const meta = document.createElement('p')
           meta.className = 'bots-detail__message-meta'
-          meta.textContent = [message.kind, message.result_type ?? message.resultType, message.created_at ?? message.createdAt]
+          meta.textContent = [kindLabel(message.kind), message.result_type ?? message.resultType, formatWhen(message.created_at ?? message.createdAt)]
             .filter(Boolean)
             .join(' · ')
           const body = document.createElement('p')

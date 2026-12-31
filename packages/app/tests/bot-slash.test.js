@@ -66,7 +66,8 @@ test('createBotSlashHandler encrypts/sends namespaced command and returns pendin
     roomId: 'room_1',
     botId: 'bot_1',
     action: 'shake',
-    args: [{ name: 'question' }]
+    args: [{ name: 'question' }],
+    waitingLabel: (bot) => `Waiting for ${bot}…`
   })
   const result = await handler(['will it rain?'], { roomId: 'room_1' }, {
     bot: { getBot: async () => ({ handle: 'magic-8-ball', keyBundle: { botCommandPubkey: 'pubkey' } }) }
@@ -77,6 +78,14 @@ test('createBotSlashHandler encrypts/sends namespaced command and returns pendin
   assert.equal(sent.action, 'shake')
   assert.deepEqual(sent.args, { question: 'will it rain?' })
   assert.equal(sent.botCommandPubkey, 'pubkey')
+
+  const multi = await handler(['hello', 'operator,', 'can', 'you', 'help?'], { roomId: 'room_1' }, {
+    bot: { getBot: async () => ({ displayName: 'Phone Operator', handle: 'phone-operator', keyBundle: { botCommandPubkey: 'pubkey' } }) }
+  })
+  assert.equal(multi.cardData.kind, 'bot_command_pending')
+  assert.equal(multi.cardData.commandId, 'cmd_123')
+  assert.equal(multi.cardData.rows[3].value, 'Waiting for Phone Operator…')
+  assert.deepEqual(sent.args, { question: 'hello operator, can you help?' })
 
   const missingKey = await handler(['x'], {}, { bot: { getBot: async () => ({}) } })
   assert.equal(missingKey.isError, true)

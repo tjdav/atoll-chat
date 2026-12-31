@@ -65,13 +65,20 @@ export function buildBotSlashCommands ({ bots = [], role = null } = {}) {
   return out
 }
 
-export function createBotSlashHandler ({ api, roomId, botId, action, args: argSpecs = [], origin = null }) {
+export function createBotSlashHandler ({ api, roomId, botId, action, args: argSpecs = [], origin = null, waitingLabel = null }) {
   return async (args, invocation, ctx) => {
     const argsObject = {}
-    for (const [index, value] of (args ?? []).entries()) {
-      if (value === undefined) continue
-      const name = argSpecs[index]?.name ?? String(index)
-      argsObject[name] = value
+    const rawArgs = Array.isArray(args) ? args : []
+    const singleText = argSpecs.length === 1 && argSpecs[0]?.type !== 'number' && argSpecs[0]?.type !== 'boolean' && argSpecs[0]?.type !== 'select'
+    if (singleText) {
+      const joined = rawArgs.filter((value) => value !== undefined && value !== null).join(' ')
+      if (joined) argsObject[argSpecs[0].name] = joined
+    } else {
+      for (const [index, value] of rawArgs.entries()) {
+        if (value === undefined) continue
+        const name = argSpecs[index]?.name ?? String(index)
+        argsObject[name] = value
+      }
     }
     if (!api?.sendCommand) {
       return { type: 'local_message', content: 'Bot commands are unavailable', isError: true }
@@ -96,16 +103,24 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
         requestId: globalThis.crypto?.randomUUID?.(),
         ...(origin ? { origin } : {})
       })
+      const commandId = sent?.command_id ?? sent?.commandId ?? ''
+      const botLabel = meta?.displayName ?? meta?.handle ?? botId
+      const waiting = typeof waitingLabel === 'function' ? waitingLabel(botLabel) : null
       return {
         type: 'local_message',
         content: `Sent /${action} to bot`,
         contentType: 'card',
         cardData: {
           kind: 'bot_command_pending',
+          commandId,
+          botId,
+          roomId: roomId ?? invocation?.roomId ?? '',
+          action,
           rows: [
             { label: 'Bot', value: meta.handle ?? botId },
             { label: 'Action', value: action },
-            { label: 'Command ID', value: sent?.command_id ?? sent?.commandId ?? '' }
+            { label: 'Command ID', value: commandId },
+            ...(waiting ? [{ label: 'Status', value: waiting }] : [])
           ]
         }
       }
