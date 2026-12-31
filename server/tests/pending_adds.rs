@@ -1365,6 +1365,7 @@ async fn test_self_repair_queues_exact_device_dedupes_publishes_and_rate_limits(
         first["pending_add"]["target_client_id"],
         "repair_missing_1234"
     );
+    assert_eq!(first["pending_add"]["repair"], true);
     let add_id = first["pending_add"]["id"].as_str().unwrap().to_string();
 
     // Repeating reuses the active pending add and its KeyPackage.
@@ -1372,6 +1373,7 @@ async fn test_self_repair_queues_exact_device_dedupes_publishes_and_rate_limits(
     assert_eq!(status, StatusCode::OK);
     assert_eq!(second["created"], false);
     assert_eq!(second["pending_add"]["id"], add_id);
+    assert_eq!(second["pending_add"]["repair"], true);
 
     let pending_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_client_id = 'repair_missing_1234' AND consumed_at IS NULL",

@@ -137,6 +137,9 @@ pub struct PendingAddView {
     #[schema(value_type = String, format = Binary)]
     pub key_package_data: String,
     pub queued_at: DateTime<Utc>,
+    /// Set when a self-repair request needs an exact-client remove/re-add
+    /// because the device is already in the group roster.
+    pub repair: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -1517,7 +1520,7 @@ pub async fn list_pending_adds(
     let rows = sqlx::query(
         r#"
         SELECT p.id, p.target_user_id, p.target_client_id,
-               p.key_package_id, p.queued_at, kp.cipher_suite, kp.key_package
+               p.key_package_id, p.queued_at, p.repair, kp.cipher_suite, kp.key_package
         FROM pending_mls_adds p
         JOIN key_packages kp ON kp.id = p.key_package_id
         WHERE p.room_id = ? AND p.consumed_at IS NULL
@@ -1539,6 +1542,7 @@ pub async fn list_pending_adds(
             cipher_suite: row.get("cipher_suite"),
             key_package_data: BASE64_STANDARD.encode(&key_package),
             queued_at: row.get("queued_at"),
+            repair: row.get::<i64, _>("repair") != 0,
         });
     }
 
@@ -1740,7 +1744,7 @@ async fn fetch_pending_add_view(
     let row = sqlx::query(
         r#"
         SELECT p.id, p.target_user_id, p.target_client_id,
-               p.key_package_id, p.queued_at, kp.cipher_suite, kp.key_package
+               p.key_package_id, p.queued_at, p.repair, kp.cipher_suite, kp.key_package
         FROM pending_mls_adds p
         JOIN key_packages kp ON kp.id = p.key_package_id
         WHERE p.id = ?
@@ -1758,6 +1762,7 @@ async fn fetch_pending_add_view(
         cipher_suite: row.get("cipher_suite"),
         key_package_data: BASE64_STANDARD.encode(&key_package),
         queued_at: row.get("queued_at"),
+        repair: row.get::<i64, _>("repair") != 0,
     })
 }
 
@@ -1861,6 +1866,16 @@ pub async fn self_repair_client(
         return Err(RoomError::InvalidClientId);
     }
 
+    let active_welcome: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND recipient_client_id = ? AND consumed = 0 LIMIT 1",
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .bind(client_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let repair = active_welcome.is_none();
+
     let existing: Option<(String,)> = sqlx::query_as(
         r#"
         SELECT id
@@ -1877,6 +1892,11 @@ pub async fn self_repair_client(
     .await?;
 
     if let Some((add_id,)) = existing {
+        sqlx::query("UPDATE pending_mls_adds SET repair = ? WHERE id = ?")
+            .bind(if repair { 1 } else { 0 })
+            .bind(&add_id)
+            .execute(&mut *tx)
+            .await?;
         let pending_add = fetch_pending_add_view(&mut tx, &add_id).await?;
         tx.commit().await?;
         return Ok(SelfRepairOutcome {
@@ -1899,6 +1919,12 @@ pub async fn self_repair_client(
         .first()
         .map(|add| add.add_id.clone())
         .ok_or(RoomError::PendingAddNotFound)?;
+    if repair {
+        sqlx::query("UPDATE pending_mls_adds SET repair = 1 WHERE id = ?")
+            .bind(&add_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     let pending_add = fetch_pending_add_view(&mut tx, &add_id).await?;
     tx.commit().await?;
 

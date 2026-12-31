@@ -22,6 +22,18 @@
         <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedLabel }}" hidden="{{ hideSelected }}"></ul>
       </div>
 
+      <div class="room-create__display-name" hidden="{{ hideDisplayNameField }}">
+        <ui-input
+          ref="displayNameInput"
+          name="room-create-display-name"
+          label="{{ displayNameLabel }}"
+          placeholder="{{ displayNamePlaceholder }}"
+          hint="{{ displayNameHint }}"
+          autocomplete="name"
+          data-testid="room-create-display-name"
+        ></ui-input>
+      </div>
+
       <ui-disclosure
         ref="customize"
         class="room-create__customize"
@@ -98,6 +110,8 @@
       memberQuery: '',
       addBusy: false,
       creating: false,
+      needsDisplayName: false,
+      displayNameError: '',
       errorMessage: '',
       memberError: '',
       nameTouched: false,
@@ -114,6 +128,10 @@
     usernamePlaceholder: ({ i18n }) => i18n.t('chatroomcreate.placeholder.addPeople'),
     peopleHint: ({ i18n }) => i18n.t('chatroomcreate.text.peopleHint'),
     addDisabledAttr: ({ state }) => Boolean(state.addBusy || state.creating || !state.memberQuery.trim()),
+    hideDisplayNameField: ({ state }) => !state.needsDisplayName,
+    displayNameLabel: ({ i18n }) => i18n.t('auth.displayName'),
+    displayNamePlaceholder: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName'),
+    displayNameHint: ({ i18n }) => i18n.t('chatroomcreate.text.displayNameHint'),
     addLabel: ({ state, i18n }) => state.addBusy
       ? i18n.t('chatroomcreate.text.adding')
       : i18n.t('chatroomcreate.text.add'),
@@ -150,6 +168,7 @@
     const modal = refs('modal')
     const form = refs('form')
     const memberInput = refs('memberInput')
+    const displayNameInput = refs('displayNameInput')
     const addMemberBtn = refs('addMemberBtn')
     const selectedEl = refs('selectedEl')
     const nameInput = refs('nameInput')
@@ -165,6 +184,8 @@
     let stagedAvatarBlob = null
     let nameTouched = false
     let creatingRoom = false
+    const currentSession = auth?.session?.()
+    state.needsDisplayName = Boolean(currentSession) && !String(currentSession.displayName ?? '').trim()
 
     const compactQuery = globalThis.matchMedia?.('(max-width: 767px)')
     const handleDismiss = (source = 'button') => {
@@ -212,6 +233,13 @@
         maxlength: 100,
         disabled: Boolean(state.creating)
       })
+      displayNameInput.setFieldState?.({
+        label: i18n.t('auth.displayName'),
+        placeholder: i18n.t('profileeditview.placeholder.yourDisplayName'),
+        hint: i18n.t('chatroomcreate.text.displayNameHint'),
+        error: state.displayNameError,
+        disabled: Boolean(state.creating)
+      })
       addMemberBtn.disabled = Boolean(state.addBusy || state.creating || !state.memberQuery.trim())
       addMemberBtn.textContent = state.addBusy
         ? i18n.t('chatroomcreate.text.adding')
@@ -226,6 +254,7 @@
         typeof refs('customize').setLabel === 'function' &&
         typeof memberInput.setFieldState === 'function' &&
         typeof nameInput.setFieldState === 'function' &&
+        typeof displayNameInput.setFieldState === 'function' &&
         typeof memberInput.getInput === 'function' &&
         typeof nameInput.getInput === 'function'
       if (ready) {
@@ -416,6 +445,13 @@
 
     resetNameBtn.addEventListener('click', resetNameToDefault, { signal })
 
+    displayNameInput.addEventListener('ui-input', (event) => {
+      state.displayNameError = ''
+      state.errorMessage = ''
+      if (event.detail?.value !== undefined) displayNameInput.value = event.detail.value
+      syncModal()
+    }, { signal })
+
     inviteCheckbox.addEventListener('change', () => {
       state.inviteChecked = inviteCheckbox.checked
     }, { signal })
@@ -449,6 +485,30 @@
       state.errorMessage = ''
       setMemberError('')
       const direct = selected.size === 1
+      if (direct) {
+        const peerId = [...selected.keys()][0]
+        const existing = await Promise.resolve(chat.findDirectRoomForPeer?.(peerId)).catch(() => null)
+        if (existing?.id) {
+          router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: existing.id, overlay: null })
+          return
+        }
+      }
+      if (state.needsDisplayName) {
+        const displayName = String(displayNameInput.value ?? displayNameInput.getInput?.()?.value ?? '').trim()
+        if (displayName) {
+          try {
+            await auth.saveProfile({ displayName })
+          } catch {
+            state.errorMessage = i18n.t('profileeditview.text.saveFailed')
+            syncModal()
+            return
+          }
+          state.needsDisplayName = false
+          state.displayNameError = ''
+          void Promise.resolve(chat.shareProfile?.()).catch(() => {})
+          void Promise.resolve(chat.repairRoomNames?.()).catch(() => {})
+        }
+      }
       const memberEntries = [...selected.entries()].map(([userId, member]) => ({ userId, name: member.name }))
       const memberNames = memberEntries.map((member) => member.name)
       const customName = direct ? '' : sanitizeRoomName(nameTouched ? nameInput.value : '')
@@ -460,12 +520,15 @@
       })
       const autoNamed = !customName
       const session = auth?.session?.()
+      // member_names must carry a fallback label for the creator when they
+      // have no profile display name yet.
       const memberSnapshot = autoNamed
         ? buildMemberNameSnapshot({
             self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
             members: memberEntries
           })
         : null
+
       const metadataPatch = direct
         ? { name, direct: true, name_auto: true, member_names: memberSnapshot }
         : autoNamed

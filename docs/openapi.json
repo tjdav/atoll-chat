@@ -21329,7 +21329,8 @@
           "key_package_id",
           "cipher_suite",
           "key_package_data",
-          "queued_at"
+          "queued_at",
+          "repair"
         ],
         "properties": {
           "cipher_suite": {
@@ -21349,6 +21350,10 @@
           "queued_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "repair": {
+            "type": "boolean",
+            "description": "Set when a self-repair request needs an exact-client remove/re-add\nbecause the device is already in the group roster."
           },
           "target_client_id": {
             "type": "string"

@@ -77,24 +77,9 @@ export default definePlugin({
             if (!roomId || !token) throw new Error('Cannot deliver MLS commit without a room and session')
             const headers = { authorization: `Bearer ${token}` }
 
-            if (bundle?.welcome && meta.targetUserId) {
-              const welcomeBytes = bundle.welcome instanceof Uint8Array
-                ? bundle.welcome
-                : bundle.welcome.serialize()
-              const memberBody = {
-                user_id: meta.targetUserId,
-                welcome_data: toBase64(welcomeBytes)
-              }
-              if (meta.targetClientId) memberBody.client_id = meta.targetClientId
-              if (meta.pendingAddId) memberBody.pending_add_id = meta.pendingAddId
-              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-                method: 'POST',
-                headers: { ...headers, 'content-type': 'application/json' },
-                body: JSON.stringify(memberBody)
-              })
-              if (!res.ok) throw await transportError(res, 'Add room member failed')
-            }
-
+            // Submit the commit first. A Welcome must never exist on the server
+            // when its commit was rejected (for example a 409 epoch race), or
+            // the recipient can join a group that never materialised.
             const commitBytes = bundle?.commit instanceof Uint8Array
               ? bundle.commit
               : new Uint8Array(bundle?.commit ?? [])
@@ -109,6 +94,32 @@ export default definePlugin({
               })
             })
             if (!res.ok) throw await transportError(res, 'MLS commit submit failed')
+
+            if (!bundle?.welcome || !meta.targetUserId) return
+            const welcomeBytes = bundle.welcome instanceof Uint8Array
+              ? bundle.welcome
+              : bundle.welcome.serialize()
+            const memberBody = {
+              user_id: meta.targetUserId,
+              welcome_data: toBase64(welcomeBytes)
+            }
+            if (meta.targetClientId) memberBody.client_id = meta.targetClientId
+            if (meta.pendingAddId) memberBody.pending_add_id = meta.pendingAddId
+            // The commit is already accepted, so the local group must merge.
+            // Retry the Welcome; if all attempts fail, the target's next
+            // self-repair performs an exact-client remove/re-add.
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+              try {
+                const welcomeRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+                  method: 'POST',
+                  headers: { ...headers, 'content-type': 'application/json' },
+                  body: JSON.stringify(memberBody)
+                })
+                if (welcomeRes.ok) return
+                if (welcomeRes.status === 409 || welcomeRes.status === 404) return
+              } catch {}
+              if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1) ** 2))
+            }
           }
         }
 

@@ -460,9 +460,10 @@
         await secureStorage.set('derived:identity_private_key', exportKey)
         const identityPublic = authClient.bytesToBase64Url(auth.identityPublicKey(exportBytes))
 
+        const effectiveDisplayName = displayName || rawUsername
         let encryptedDisplay
-        if (displayName) {
-          encryptedDisplay = (await auth.sealProfile(displayName)) ?? undefined
+        if (effectiveDisplayName) {
+          encryptedDisplay = (await auth.sealProfile(effectiveDisplayName)) ?? undefined
         }
 
         const finished = await authClient.postAuthJson('/api/v1/auth/register/finish', {
@@ -476,6 +477,7 @@
         })
 
         await auth.storeDerivedKeys(oprfToken)
+        await auth.rememberUsername?.(rawUsername, finished.user_id)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         if (Array.isArray(finished.recovery_codes) && finished.recovery_codes.length > 0) {

@@ -331,21 +331,8 @@ export async function addMemberByKeyPackage({
 
   const added = await mls.addMember(roomId, keyPackageData)
   try {
-    const memberBody = {
-      user_id: targetUserId,
-      welcome_data: added.encodedWelcome
-    }
-    if (targetClientId) memberBody.client_id = targetClientId
-    if (pendingAddId) memberBody.pending_add_id = pendingAddId
-    const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-      method: 'POST',
-      headers: authHeaders(token, { 'content-type': 'application/json' }),
-      body: JSON.stringify(memberBody)
-    })
-    if (!memberRes.ok) {
-      throw await responseError(memberRes, 'Add room member failed')
-    }
-
+    // Submit the commit before the Welcome so an epoch race cannot leave an
+    // orphan Welcome the target might join into a group the server rejected.
     const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
       method: 'POST',
       headers: authHeaders(token, { 'content-type': 'application/json' }),
@@ -359,6 +346,25 @@ export async function addMemberByKeyPackage({
     })
     if (!commitRes.ok) {
       throw await responseError(commitRes, 'MLS commit submit failed')
+    }
+
+    const memberBody = {
+      user_id: targetUserId,
+      welcome_data: added.encodedWelcome
+    }
+    if (targetClientId) memberBody.client_id = targetClientId
+    if (pendingAddId) memberBody.pending_add_id = pendingAddId
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+          method: 'POST',
+          headers: authHeaders(token, { 'content-type': 'application/json' }),
+          body: JSON.stringify(memberBody)
+        })
+        if (memberRes.ok) break
+        if (memberRes.status === 409 || memberRes.status === 404) break
+      } catch {}
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1) ** 2))
     }
   } catch (error) {
     await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
@@ -452,6 +458,26 @@ export async function processPendingAdds({
   await restoreRoomGroup({ mls, db, roomId })
   if (!mls?.hasGroup?.(roomId)) return result
 
+  const submitTsRepairCommit = async (removed) => {
+    if (isCoreEngine(mls) || !removed) return
+    const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      headers: authHeaders(token, { 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        sender_client_id: clientId,
+        epoch: removed.previousEpoch,
+        content_type: 'commit',
+        ciphertext: removed.encodedCommit,
+        transcript_hash: removed.transcriptHash
+      })
+    })
+    if (!commitRes.ok) {
+      await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
+      throw await responseError(commitRes, 'MLS repair remove commit failed')
+    }
+    await persistRoomGroup({ mls, db, roomId })
+  }
+
   for (let round = 0; round < maxRounds; round += 1) {
     const listRes = await fetchFn(
       `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`,
@@ -478,7 +504,27 @@ export async function processPendingAdds({
           alreadyPresent = false
         }
       }
-      if (alreadyPresent) {
+      const isSelfTarget = row.target_user_id === selfUserId && row.target_client_id === clientId
+      if (alreadyPresent && row.repair && !isSelfTarget) {
+        // Exact-client repair: remove the stranded leaf, then add it back with
+        // the queued KeyPackage so it receives a fresh Welcome at this epoch.
+        try {
+          const removed = typeof mls.removeClient === 'function'
+            ? await mls.removeClient(roomId, row.target_user_id, row.target_client_id)
+            : await mls.removeMembers(roomId, [row.target_user_id])
+          if (!removed) throw new Error('MLS repair target is not in the group')
+          await submitTsRepairCommit(removed)
+        } catch (error) {
+          if (error?.status === 409 && error?.code === 'epoch_mismatch') {
+            await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
+            conflicted = true
+            break
+          }
+          throw error
+        }
+      } else if (alreadyPresent) {
+        // Leave a self-targeted repair for another member to execute.
+        if (row.repair && isSelfTarget) continue
         if (await consumePendingAdd({ roomId, addId: row.id, token, fetchFn })) {
           result.processed += 1
           result.targets.push(row.target_client_id)
