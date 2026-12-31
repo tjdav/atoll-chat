@@ -33,7 +33,7 @@ export default definePlugin({
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
-      const { openRoomMessageCiphertext } = await import('../lib/bot/publisher-keys.js')
+      const { derivePublisherKeyPair, openRoomMessageCiphertext } = await import('../lib/bot/publisher-keys.js')
       const { verifyBotMessageSignature } = await import('../lib/bot/message-signature-verify.js')
       const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
       const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
@@ -3354,6 +3354,9 @@ export default definePlugin({
             if (roomId) {
               Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
               void catchUpRoomNow(instanceContext, roomId, null, { throttleMs: 2000 }).catch(() => false)
+              if (roomId !== 'default' && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+                void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId)).catch(() => {})
+              }
             }
           })
           instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
@@ -4132,12 +4135,15 @@ export default definePlugin({
         },
 
         /** Derives the shared per-epoch room publisher X25519 keypair from the room RMK. */
-        async roomPublisherKey(roomId, epoch = 0) {
+        async roomPublisherKey(roomId, epoch = 0, options = {}) {
           const sqlite = await getSqlite(instanceContext)
           const rmk = await roomRmk(instanceContext, sqlite, roomId)
           if (!rmk) return null
-          const { derivePublisherKeyPair } = await import('../lib/bot/publisher-keys.js')
-          return derivePublisherKeyPair(rmk, epoch)
+          const pair = derivePublisherKeyPair(rmk, epoch)
+          if (pair && !options?.noPublish && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+            void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId, pair.epoch)).catch(() => {})
+          }
+          return pair
         },
 
         /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
@@ -6265,8 +6271,39 @@ export default definePlugin({
             notifyRooms()
           }, signal))
 
-          unsubs.push(sock.on(SOCKET_EVENTS.epochUpdated, async () => {
+          unsubs.push(sock.on(SOCKET_EVENTS.epochUpdated, async (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            const epoch = Number(payload?.epoch)
+            if (roomId && typeof instanceContext?.bot?.ensureRoomPublisherKey === 'function') {
+              void Promise.resolve(
+                instanceContext.bot.ensureRoomPublisherKey(roomId, Number.isFinite(epoch) ? epoch : null)
+              ).catch(() => {})
+            }
             try { await instanceContext?.sync?.sync?.() } catch {}
+          }, signal))
+
+          unsubs.push(sock.on(SOCKET_EVENTS.publisherKeyUpdated, async (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            const epoch = Number(payload?.epoch)
+            const publicKey = payload?.publisher_public_key ?? payload?.publisherPublicKey
+            if (!roomId || !Number.isFinite(epoch) || !publicKey) return
+            try {
+              const sqlite = await getSqlite(instanceContext)
+              if (!sqlite) return
+              const rmk = await roomRmk(instanceContext, sqlite, roomId)
+              if (!rmk) return
+              const local = derivePublisherKeyPair(rmk, epoch)
+              if (local.publicKey !== publicKey) return
+              await sqlite.repos.roomPublisherKeys.upsert({
+                room_id: roomId,
+                epoch,
+                user_id: payload?.signer_user_id ?? payload?.signerUserId ?? '',
+                public_key: publicKey,
+                signature: payload?.signature ?? null,
+                kt_leaf_index: payload?.kt_leaf_index ?? payload?.ktLeafIndex ?? null,
+                updated_at: Date.now()
+              })
+            } catch {}
           }, signal))
 
           // Kick off initial delta sync + outbox flush when authenticated
@@ -6274,6 +6311,14 @@ export default definePlugin({
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
             Promise.resolve(instanceContext?.sync?.sync?.()).then(() => shareProfile()).catch(() => {})
+            const ensureRoutePublisherKey = () => {
+              const route = instanceContext?.router?.getRoute?.()
+              const roomId = route?.rail === 'core.chat' ? route?.id : null
+              if (!roomId || roomId === 'default') return
+              if (typeof instanceContext?.bot?.ensureRoomPublisherKey !== 'function') return
+              void Promise.resolve(instanceContext.bot.ensureRoomPublisherKey(roomId)).catch(() => {})
+            }
+            ensureRoutePublisherKey()
 
 
             // A newly joined room syncs and decrypts its history (including the
