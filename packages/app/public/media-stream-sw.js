@@ -144,11 +144,16 @@ export function createMediaStreamManager(options = {}) {
   const fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args))
   const readToken = options.readToken ?? readSessionToken
   const now = options.now ?? (() => Date.now())
-  const maxChunksPerStream = options.maxChunksPerStream ?? 512
+  // 2048 chunks = 32 MiB memory-only cache; capped dynamically per window.
+  const maxChunksPerStream = options.maxChunksPerStream ?? 2048
+  const prefetchConcurrency = options.prefetchConcurrency ?? 4
+  const prefetchBatchChunks = options.prefetchBatchChunks ?? 128
   const maxStreams = options.maxStreams ?? 8
   const ttlMs = options.ttlMs ?? 2 * 60 * 60 * 1000
   const idleMs = options.idleMs ?? 15 * 60 * 1000
   const streams = new Map()
+
+  const isAbortError = (error) => error?.name === 'AbortError'
 
   const chunkCountFor = (stream) => Math.ceil(stream.paddedSize / CHUNK_SIZE)
 
@@ -177,19 +182,87 @@ export function createMediaStreamManager(options = {}) {
   }
 
   const cacheChunk = (stream, index, plaintext) => {
+    const isNew = !stream.cache.has(index)
+    if (isNew) stream.cumulativeDecryptedBytes += plaintext.byteLength
     if (stream.cache.has(index)) stream.cache.delete(index)
     stream.cache.set(index, plaintext)
-    while (stream.cache.size > maxChunksPerStream) {
-      const oldest = stream.cache.keys().next().value
-      if (oldest === undefined) break
-      stream.cache.delete(oldest)
+    trimCache(stream)
+  }
+
+  const trimCache = (stream) => {
+    const prefetch = stream.prefetch
+    const hasWindow = prefetch && prefetch.toChunk >= prefetch.fromChunk
+    while (stream.cache.size > stream.cacheLimitChunks) {
+      let victim = null
+      // Prefer dropping old chunks behind the playback window first.
+      for (const index of stream.cache.keys()) {
+        if (!hasWindow || index < prefetch.fromChunk) {
+          victim = index
+          break
+        }
+      }
+      if (victim === null) {
+        for (const index of stream.cache.keys()) {
+          if (index > prefetch.toChunk) {
+            victim = index
+            break
+          }
+        }
+      }
+      // Every cached chunk is inside the active window; keep it so the
+      // prebuffer target can be completed.
+      if (victim === null) break
+      stream.cache.delete(victim)
     }
+  }
+
+  const rangeCached = (stream, first, last) => {
+    for (let index = first; index <= last; index += 1) {
+      if (!stream.cache.has(index)) return false
+    }
+    return true
+  }
+
+  const flushWaitersError = (stream, error) => {
+    if (!stream.prefetch?.waiters.length) return
+    const waiters = stream.prefetch.waiters
+    stream.prefetch.waiters = []
+    for (const waiter of waiters) waiter.reject(error)
+  }
+
+  const settleWaiters = (stream) => {
+    const prefetch = stream.prefetch
+    if (!prefetch?.waiters.length) return
+    const remaining = []
+    for (const waiter of prefetch.waiters) {
+      if (!rangeCached(stream, waiter.fromChunk, waiter.toChunk)) {
+        remaining.push(waiter)
+        continue
+      }
+      const elapsedMs = Math.max(1, now() - waiter.startedAt)
+      const newBytes = Math.max(0, stream.cumulativeDecryptedBytes - waiter.startBytes)
+      waiter.resolve({
+        ready: true,
+        rateBps: newBytes > 0 ? (newBytes * 1000) / elapsedMs : Infinity,
+        bufferedBytes: (waiter.toChunk - waiter.fromChunk + 1) * CHUNK_SIZE
+      })
+    }
+    prefetch.waiters = remaining
   }
 
   const removeStream = (id) => {
     const stream = streams.get(id)
     if (!stream) return false
     streams.delete(id)
+    if (stream.prefetch) {
+      for (const job of stream.prefetch.jobs.values()) {
+        try { job.controller.abort() } catch {}
+      }
+      stream.prefetch.jobs.clear()
+      const waiters = stream.prefetch.waiters
+      stream.prefetch.waiters = []
+      for (const waiter of waiters) waiter.reject(new DOMException('Stream closed', 'AbortError'))
+    }
     try { stream.abortController.abort() } catch {}
     stream.cache.clear()
     stream.inflight.clear()
@@ -212,8 +285,11 @@ export function createMediaStreamManager(options = {}) {
     return stream
   }
 
-  const fetchEncryptedRange = async (stream, start, end, retried = false) => {
-    if (stream.abortController.signal.aborted) throw new DOMException('Stream closed', 'AbortError')
+  const fetchEncryptedRange = async (stream, start, end, options = {}) => {
+    const { retried = false, signal = stream.abortController.signal } = options
+    if (stream.abortController.signal.aborted || signal.aborted) {
+      throw new DOMException('Stream closed', 'AbortError')
+    }
     let token = stream.token
     if (!token) {
       token = await readToken()
@@ -227,14 +303,14 @@ export function createMediaStreamManager(options = {}) {
           Range: `bytes=${start}-${end}`,
           authorization: `Bearer ${token}`
         },
-        signal: stream.abortController.signal
+        signal
       }
     )
     if (res.status === 401 && !retried) {
       const fresh = await readToken()
       if (fresh && fresh !== token) {
         stream.token = fresh
-        return fetchEncryptedRange(stream, start, end, true)
+        return fetchEncryptedRange(stream, start, end, { retried: true, signal })
       }
     }
     if (!res.ok) throw new Error(`Attachment range request failed (${res.status})`)
@@ -262,7 +338,8 @@ export function createMediaStreamManager(options = {}) {
     return stream.cryptPromise
   }
 
-  const fetchChunksRun = (stream, first, last) => {
+  const fetchChunksRun = (stream, first, last, options = {}) => {
+    const signal = options.signal ?? stream.abortController.signal
     const deferred = []
     for (let index = first; index <= last; index += 1) {
       let resolve
@@ -290,7 +367,7 @@ export function createMediaStreamManager(options = {}) {
           cryptDeferred.catch(() => {})
           stream.cryptPromise = cryptDeferred
           try {
-            const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last))
+            const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last), { signal })
             if (combined.byteLength < HEADER_SIZE) throw new Error('C2SP header is truncated')
             const derived = await deriveC2spKeys(combined.subarray(0, HEADER_SIZE), stream.inputKey, {
               purpose: stream.purpose,
@@ -310,7 +387,7 @@ export function createMediaStreamManager(options = {}) {
           const end = chunkCipherEnd(stream, last)
           ;[crypt, ciphertext] = await Promise.all([
             ensureCrypto(stream),
-            fetchEncryptedRange(stream, start, end)
+            fetchEncryptedRange(stream, start, end, { signal })
           ])
         }
         let offset = 0
@@ -329,7 +406,13 @@ export function createMediaStreamManager(options = {}) {
           cacheChunk(stream, item.index, plaintexts[at])
           item.resolve(plaintexts[at])
         })
+        settleWaiters(stream)
       } catch (error) {
+        for (const item of deferred) {
+          if (stream.inflight.get(item.index) === item.promise) {
+            stream.inflight.delete(item.index)
+          }
+        }
         for (const item of deferred) item.reject(error)
       } finally {
         for (const item of deferred) {
@@ -343,39 +426,50 @@ export function createMediaStreamManager(options = {}) {
   }
 
   const getChunks = async (stream, first, last) => {
-    const waits = []
-    let runStart = null
-    let runEnd = null
-    const flush = () => {
-      if (runStart === null) return
-      waits.push(fetchChunksRun(stream, runStart, runEnd))
-      runStart = null
-      runEnd = null
+    let attempt = 0
+    while (true) {
+      const waits = []
+      let runStart = null
+      let runEnd = null
+      const flush = () => {
+        if (runStart === null) return
+        waits.push(fetchChunksRun(stream, runStart, runEnd))
+        runStart = null
+        runEnd = null
+      }
+      for (let index = first; index <= last; index += 1) {
+        if (stream.cache.has(index)) {
+          touchChunk(stream, index)
+          continue
+        }
+        const inflight = stream.inflight.get(index)
+        if (inflight) {
+          flush()
+          waits.push(inflight)
+          continue
+        }
+        if (runStart === null) {
+          runStart = index
+          runEnd = index
+        } else if (index === runEnd + 1) {
+          runEnd = index
+        } else {
+          flush()
+          runStart = index
+          runEnd = index
+        }
+      }
+      flush()
+      try {
+        await Promise.all(waits)
+        break
+      } catch (error) {
+        // A cancelled prefetch job can reject chunks that a foreground body
+        // is waiting on; retry those chunks with a foreground fetch.
+        if (stream.abortController.signal.aborted || !isAbortError(error) || attempt >= 2) throw error
+        attempt += 1
+      }
     }
-    for (let index = first; index <= last; index += 1) {
-      if (stream.cache.has(index)) {
-        touchChunk(stream, index)
-        continue
-      }
-      const inflight = stream.inflight.get(index)
-      if (inflight) {
-        flush()
-        waits.push(inflight)
-        continue
-      }
-      if (runStart === null) {
-        runStart = index
-        runEnd = index
-      } else if (index === runEnd + 1) {
-        runEnd = index
-      } else {
-        flush()
-        runStart = index
-        runEnd = index
-      }
-    }
-    flush()
-    await Promise.all(waits)
     return Array.from({ length: last - first + 1 }, (_, offset) => {
       const chunk = touchChunk(stream, first + offset)
       if (!chunk) throw new Error('Decrypted chunk missing from cache')
@@ -383,37 +477,46 @@ export function createMediaStreamManager(options = {}) {
     })
   }
 
+  const pumpPrefetch = (stream) => {
+    const prefetch = stream.prefetch
+    if (!prefetch || prefetch.failed || prefetch.toChunk < prefetch.fromChunk) return
+    while (prefetch.jobs.size < prefetchConcurrency) {
+      let cursor = prefetch.fromChunk
+      while (cursor <= prefetch.toChunk && (stream.cache.has(cursor) || stream.inflight.has(cursor))) {
+        cursor += 1
+      }
+      if (cursor > prefetch.toChunk) break
+      const first = cursor
+      const maxLast = Math.min(prefetch.toChunk, first + prefetchBatchChunks - 1)
+      let last = first
+      while (last + 1 <= maxLast && !stream.cache.has(last + 1) && !stream.inflight.has(last + 1)) {
+        last += 1
+      }
+      const key = `${first}:${last}`
+      const controller = new AbortController()
+      const job = { first, last, controller, promise: null }
+      prefetch.jobs.set(key, job)
+      job.promise = fetchChunksRun(stream, first, last, { signal: controller.signal })
+        .catch((error) => {
+          if (isAbortError(error) || controller.signal.aborted || stream.abortController.signal.aborted) return
+          prefetch.failed = error
+          flushWaitersError(stream, error)
+        })
+        .finally(() => {
+          if (prefetch.jobs.get(key) === job) prefetch.jobs.delete(key)
+          if (stream.abortController.signal.aborted) return
+          settleWaiters(stream)
+          pumpPrefetch(stream)
+        })
+    }
+  }
+
   const createBody = (stream, start, end) => {
     let offset = start
     let cancelled = false
     const startupChunks = 32
-    const batchChunks = 128
-    const prefetchBatches = 3
+    const batchChunks = prefetchBatchChunks
     const lastRangeChunk = Math.floor(end / CHUNK_SIZE)
-    let nextPrefetchChunk = Math.floor(start / CHUNK_SIZE)
-    let prefetchScheduled = false
-    let prefetchTimer = null
-    const schedulePrefetch = (lastChunk, delayMs = 0) => {
-      if (cancelled) return
-      if (nextPrefetchChunk <= lastChunk) nextPrefetchChunk = lastChunk + 1
-      const run = () => {
-        prefetchTimer = null
-        if (cancelled) return
-        const windowEnd = Math.min(lastRangeChunk, lastChunk + batchChunks * prefetchBatches)
-        while (nextPrefetchChunk <= windowEnd) {
-          const prefetchFirst = nextPrefetchChunk
-          const prefetchLast = Math.min(lastRangeChunk, prefetchFirst + batchChunks - 1)
-          nextPrefetchChunk = prefetchLast + 1
-          void getChunks(stream, prefetchFirst, prefetchLast).catch(() => {})
-        }
-      }
-      if (delayMs > 0) {
-        if (prefetchTimer) clearTimeout(prefetchTimer)
-        prefetchTimer = setTimeout(run, delayMs)
-      } else {
-        run()
-      }
-    }
     return new ReadableStream({
       async pull(controller) {
         if (cancelled) return
@@ -442,13 +545,6 @@ export function createMediaStreamManager(options = {}) {
           }
           offset = endGlobal + 1
           controller.enqueue(output)
-          if (!prefetchScheduled) {
-            prefetchScheduled = true
-            // Let metadata/tail range requests take priority over bulk prefetch.
-            schedulePrefetch(lastChunk, 500)
-          } else {
-            schedulePrefetch(lastChunk)
-          }
           if (offset > end) controller.close()
         } catch (error) {
           if (!cancelled) controller.error(error)
@@ -456,12 +552,8 @@ export function createMediaStreamManager(options = {}) {
       },
       cancel() {
         cancelled = true
-        if (prefetchTimer) {
-          clearTimeout(prefetchTimer)
-          prefetchTimer = null
-        }
       }
-    }, { highWaterMark: 2 })
+    }, { highWaterMark: 1 })
   }
 
   const responseHeaders = (stream, range, length) => {
@@ -529,9 +621,96 @@ export function createMediaStreamManager(options = {}) {
         abortController: new AbortController(),
         cryptPromise: null,
         cache: new Map(),
-        inflight: new Map()
+        inflight: new Map(),
+        cacheLimitChunks: maxChunksPerStream,
+        cumulativeDecryptedBytes: 0,
+        prefetch: {
+          fromByte: 0,
+          aheadBytes: 0,
+          fromChunk: 0,
+          toChunk: -1,
+          jobs: new Map(),
+          waiters: [],
+          failed: null
+        }
       })
       return { streamId, url: `${STREAM_PATH_PREFIX}${streamId}` }
+    },
+
+    setWindow(streamId, fromByte = 0, aheadBytes = 0, clientId = '', wait = false, waitBytes = aheadBytes) {
+      const stream = getStream(streamId)
+      if (!stream) return Promise.reject(new Error('Stream not found'))
+      if (clientId && stream.clientId && clientId !== stream.clientId) {
+        return Promise.reject(new Error('Stream not found'))
+      }
+      const total = stream.totalSize
+      const maxWindowChunks = Math.max(1, maxChunksPerStream - prefetchBatchChunks * prefetchConcurrency - 16)
+      const maxAheadBytes = maxWindowChunks * CHUNK_SIZE
+      let start = Math.floor(Number(fromByte) || 0)
+      if (!Number.isFinite(start) || start < 0) start = 0
+      if (start >= total) start = Math.max(0, total - 1)
+      const clampAhead = (value) => {
+        const parsed = Math.floor(Number(value) || 0)
+        if (!Number.isFinite(parsed) || parsed < 0) return Math.min(CHUNK_SIZE, total - start)
+        return Math.max(Math.min(CHUNK_SIZE, total - start), Math.min(parsed, total - start, maxAheadBytes))
+      }
+      const lookahead = clampAhead(aheadBytes)
+      const targetAhead = wait ? clampAhead(waitBytes) : 0
+      const ahead = Math.max(lookahead, targetAhead)
+      const fromChunk = Math.floor(start / CHUNK_SIZE)
+      const toChunk = Math.min(
+        chunkCountFor(stream) - 1,
+        Math.floor((start + Math.max(1, ahead) - 1) / CHUNK_SIZE)
+      )
+      const targetToChunk = wait
+        ? Math.min(toChunk, Math.floor((start + Math.max(1, targetAhead) - 1) / CHUNK_SIZE))
+        : toChunk
+      const prefetch = stream.prefetch
+      prefetch.fromByte = start
+      prefetch.aheadBytes = ahead
+      prefetch.fromChunk = fromChunk
+      prefetch.toChunk = toChunk
+      prefetch.failed = null
+      // Drop waiters whose requested region is no longer part of the window.
+      if (prefetch.waiters.length) {
+        const keep = []
+        for (const waiter of prefetch.waiters) {
+          if (waiter.fromChunk >= fromChunk && waiter.toChunk <= targetToChunk) keep.push(waiter)
+          else waiter.reject(new DOMException('Window changed', 'AbortError'))
+        }
+        prefetch.waiters = keep
+      }
+      // Cancel bulk jobs outside the new playback window (seek / jump).
+      for (const job of prefetch.jobs.values()) {
+        if (job.last < fromChunk || job.first > toChunk) {
+          try { job.controller.abort() } catch {}
+        }
+      }
+      trimCache(stream)
+      pumpPrefetch(stream)
+      if (!wait) return Promise.resolve(null)
+      if (rangeCached(stream, fromChunk, targetToChunk)) {
+        return Promise.resolve({
+          ready: true,
+          rateBps: Infinity,
+          bufferedBytes: (targetToChunk - fromChunk + 1) * CHUNK_SIZE
+        })
+      }
+      const startedAt = now()
+      const startBytes = stream.cumulativeDecryptedBytes
+      return new Promise((resolve, reject) => {
+        const waiter = {
+          fromChunk,
+          toChunk: targetToChunk,
+          startedAt,
+          startBytes,
+          resolve,
+          reject
+        }
+        prefetch.waiters.push(waiter)
+        pumpPrefetch(stream)
+        settleWaiters(stream)
+      })
     },
 
     closeStream(streamId, clientId = '') {
@@ -623,7 +802,43 @@ export function installMediaStreamWorker(scope) {
     const data = event.data
     if (!data || typeof data !== 'object') return
     if (data.type === 'ATOLL_MEDIA_STREAM_PING') {
-      event.ports?.[0]?.postMessage({ type: 'ATOLL_MEDIA_STREAM_PONG' })
+      event.ports?.[0]?.postMessage({ type: 'ATOLL_MEDIA_STREAM_PONG', features: ['buffer-v1'] })
+      return
+    }
+    if (data.type === 'ATOLL_MEDIA_STREAM_WINDOW') {
+      void manager.setWindow(
+        data.streamId,
+        data.fromByte,
+        data.lookaheadBytes ?? data.aheadBytes,
+        event.source?.id ?? '',
+        false
+      ).catch(() => {})
+      return
+    }
+    if (data.type === 'ATOLL_MEDIA_STREAM_BUFFER') {
+      const port = event.ports?.[0]
+      manager.setWindow(
+        data.streamId,
+        data.fromByte,
+        data.lookaheadBytes ?? data.aheadBytes,
+        event.source?.id ?? '',
+        true,
+        data.aheadBytes
+      ).then((result) => {
+        port?.postMessage({
+          type: 'ATOLL_MEDIA_STREAM_BUFFERED',
+          requestId: data.requestId,
+          ok: true,
+          ...result
+        })
+      }).catch((error) => {
+        port?.postMessage({
+          type: 'ATOLL_MEDIA_STREAM_BUFFERED',
+          requestId: data.requestId,
+          ok: false,
+          error: String(error?.message || error)
+        })
+      })
       return
     }
     if (data.type === 'ATOLL_MEDIA_STREAM_OPEN') {

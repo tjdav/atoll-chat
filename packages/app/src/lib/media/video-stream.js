@@ -63,7 +63,9 @@ const controllerHasStreamSupport = (controller, timeoutMs = 600) => new Promise(
   }
   const timer = setTimeout(() => finish(false), timeoutMs)
   channel.port1.onmessage = (event) => {
-    if (event.data?.type === 'ATOLL_MEDIA_STREAM_PONG') finish(true)
+    if (event.data?.type === 'ATOLL_MEDIA_STREAM_PONG') {
+      finish(Array.isArray(event.data.features) && event.data.features.includes('buffer-v1'))
+    }
   }
   try {
     controller.postMessage({ type: 'ATOLL_MEDIA_STREAM_PING' }, [channel.port2])
@@ -239,12 +241,82 @@ export async function openVideoStream(meta, options = {}) {
       return null
     }
     let closed = false
+    const pendingBuffers = new Set()
+    const currentController = () => globalThis.navigator?.serviceWorker?.controller ?? controller
+    const finishPendingBuffers = () => {
+      const pending = [...pendingBuffers]
+      pendingBuffers.clear()
+      for (const finish of pending) finish(null)
+    }
     const handle = {
       id: streamId,
       url: opened.url,
+      buffer({ fromByte = 0, aheadBytes = 0, lookaheadBytes = aheadBytes, signal } = {}) {
+        if (closed) return Promise.resolve(null)
+        const channel = new MessageChannel()
+        const requestId = randomStreamId()
+        return new Promise((resolve) => {
+          let settled = false
+          const finish = (value) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            pendingBuffers.delete(finish)
+            signal?.removeEventListener?.('abort', onAbort)
+            try { channel.port1.onmessage = null } catch {}
+            try { channel.port1.close() } catch {}
+            resolve(value)
+          }
+          const onAbort = () => finish(null)
+          const timer = setTimeout(() => finish(null), 60000)
+          pendingBuffers.add(finish)
+          if (signal?.aborted) {
+            finish(null)
+            return
+          }
+          signal?.addEventListener?.('abort', onAbort, { once: true })
+          channel.port1.onmessage = (event) => {
+            const data = event.data
+            if (data?.type !== 'ATOLL_MEDIA_STREAM_BUFFERED' || data.requestId !== requestId) return
+            if (!data.ok) {
+              finish(null)
+              return
+            }
+            finish({
+              ready: true,
+              rateBps: typeof data.rateBps === 'number' ? data.rateBps : Infinity,
+              bufferedBytes: Number(data.bufferedBytes) || 0
+            })
+          }
+          try {
+            currentController().postMessage({
+              type: 'ATOLL_MEDIA_STREAM_BUFFER',
+              streamId,
+              requestId,
+              fromByte,
+              aheadBytes,
+              lookaheadBytes
+            }, [channel.port2])
+          } catch {
+            finish(null)
+          }
+        })
+      },
+      updateWindow({ fromByte = 0, aheadBytes = 0 } = {}) {
+        if (closed) return
+        try {
+          currentController().postMessage({
+            type: 'ATOLL_MEDIA_STREAM_WINDOW',
+            streamId,
+            fromByte,
+            aheadBytes
+          })
+        } catch {}
+      },
       close() {
         if (closed) return
         closed = true
+        finishPendingBuffers()
         closeWorkerStream(streamId, controller)
       }
     }

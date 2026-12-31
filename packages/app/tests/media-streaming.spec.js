@@ -21,8 +21,10 @@ const MIME = {
   '.woff2': 'font/woff2'
 }
 
-const startFixtureServer = async (ciphertext, plaintext) => {
+const startFixtureServer = async (ciphertext, plaintext, options = {}) => {
   const requests = []
+  let gateSecondRange = Boolean(options.gateSecondRange)
+  let attachedRequests = 0
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1')
@@ -35,6 +37,11 @@ const startFixtureServer = async (ciphertext, plaintext) => {
           range: rangeHeader,
           authorization: req.headers.authorization ?? ''
         })
+        attachedRequests += 1
+        if (gateSecondRange && attachedRequests >= 2) {
+          gateSecondRange = false
+          if (options.secondRangeGate) await options.secondRangeGate
+        }
         if (id !== 'serv-stream-1') {
           res.writeHead(404).end('not found')
           return
@@ -96,14 +103,19 @@ const startFixtureServer = async (ciphertext, plaintext) => {
 
 test('video viewer streams decrypted ranges through the service worker and releases the stream on close @curation', async ({ page }) => {
   const video = await readFile(new URL('./fixtures/sample.mp4', import.meta.url))
-  // Add a small deterministic tail so the ciphertext has several C2SP chunks
-  // while the sample stays a valid playable MP4.
-  const plaintext = new Uint8Array(video.byteLength + 1024)
+  // Pad the valid MP4 so the prebuffer window spans several C2SP chunks while
+  // the sample stays playable from its leading metadata chunk.
+  const plaintext = new Uint8Array(video.byteLength + 600_000)
   plaintext.set(video)
   for (let i = video.byteLength; i < plaintext.byteLength; i += 1) plaintext[i] = (i * 13) & 0xff
   const encrypted = await encryptAttachment(plaintext, { roomId: 'general', purpose: 'message' })
   const ciphertext = encrypted.ciphertext
-  const fixture = await startFixtureServer(ciphertext, plaintext)
+  let releaseSecondRange
+  const secondRangeGate = new Promise((resolve) => { releaseSecondRange = resolve })
+  const fixture = await startFixtureServer(ciphertext, plaintext, {
+    gateSecondRange: true,
+    secondRangeGate
+  })
   try {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('atoll_test_token_seeded')) return
@@ -167,11 +179,39 @@ test('video viewer streams decrypted ranges through the service worker and relea
     await page.waitForSelector('media-grid-view [data-ready="true"]', { timeout: 15_000 })
     await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 15_000 })
 
+    await page.evaluate(() => {
+      window.__streamWaiting = []
+      document.addEventListener('waiting', (event) => {
+        if (event.target?.matches?.('media-viewer-panel video')) {
+          window.__streamWaiting.push(Number(event.target.currentTime.toFixed(3)))
+        }
+      }, true)
+    })
     const tile = page.locator('media-grid-view button.media-tile[data-kind="video"]')
     await expect(tile).toHaveCount(1)
     await tile.click()
+    const spinner = page.locator('media-viewer-panel .media-viewer__loading')
+    await expect(spinner).toBeVisible({ timeout: 5_000 })
+    const spinnerAnimation = await spinner.locator('.ui-spinner__ring').evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        name: style.animationName,
+        playState: el.getAnimations().map((animation) => animation.playState)
+      }
+    })
+    expect(spinnerAnimation.name).toBe('ui-spinner-rotate')
+    expect(spinnerAnimation.playState).toContain('running')
+    releaseSecondRange()
     const videoEl = page.locator('media-viewer-panel video.media-viewer__preview:not([hidden])')
     await expect(videoEl).toBeVisible({ timeout: 15_000 })
+    await expect(spinner).toBeHidden()
+    await expect.poll(() => videoEl.evaluate((el) => el.currentSrc)).toMatch(/\/__atoll-media\/[A-Za-z0-9_-]+$/)
+    await expect.poll(() => videoEl.evaluate((el) => el.paused)).toBe(false)
+    await page.waitForTimeout(150)
+    // Prebuffered playback starts without a mid-play waiting stall.
+    expect(await page.evaluate(() => window.__streamWaiting)).toEqual([])
+    await videoEl.evaluate((el) => { el.currentTime = 0.4 })
+    await expect.poll(() => videoEl.evaluate((el) => el.currentTime)).toBeGreaterThanOrEqual(0.35)
     await expect.poll(() => videoEl.evaluate((el) => el.currentSrc)).toMatch(/\/__atoll-media\/[A-Za-z0-9_-]+$/)
 
     const src = await videoEl.evaluate((el) => el.currentSrc)
