@@ -57,9 +57,11 @@
     } = await import('../../../lib/bot/capsule-surfaces.js')
     const content = refs('content')
     const roomId = router.getRoute().id || router.getRoute().params?.roomId || ''
+    const presetCapsuleId = String(router.getRoute().params?.capsuleId ?? '').trim()
     let busy = false
     let available = []
     let selectedCapsuleId = null
+    let prefillDone = false
 
     const statusEl = refs('statusEl')
     const setStatus = (text, error = false) => {
@@ -156,6 +158,9 @@
         option.textContent = `${candidate.capsule.name ?? candidate.capsule.handle ?? candidate.capsule.id} (@${candidate.capsule.handle ?? ''})`
         select.appendChild(option)
       }
+      if (presetCapsuleId && available.some((item) => item.capsule.id === presetCapsuleId)) {
+        selectedCapsuleId = presetCapsuleId
+      }
       if (!available.some((item) => item.capsule.id === selectedCapsuleId)) selectedCapsuleId = available[0].capsule.id
       select.value = selectedCapsuleId
       selectLabel.append(selectText, select)
@@ -164,7 +169,12 @@
         capsWrap.replaceChildren()
         const candidate = available.find((item) => item.capsule.id === selectedCapsuleId)
         if (!candidate) return
-        const checklist = buildCapabilityChecklist({ ceiling: candidate.capabilities, selected: [] })
+        const usePreset = !prefillDone && candidate.capsule.id === presetCapsuleId
+        prefillDone = true
+        const selected = usePreset
+          ? (Array.isArray(candidate.capabilities) ? candidate.capabilities : [])
+          : []
+        const checklist = buildCapabilityChecklist({ ceiling: candidate.capabilities, selected })
         if (checklist.length > 0) {
           const label = document.createElement('p')
           label.className = 'bots-grants__summary'
