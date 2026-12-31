@@ -1,5 +1,5 @@
 <template id="bots-capsule-surfaces-modal">
-  <ui-panel surface="detail" data-testid="bots-capsule-surfaces" heading="{{ heading }}">
+  <ui-panel surface="detail" headless data-testid="bots-capsule-surfaces" heading="{{ heading }}">
     <p class="bots-capsules__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
     <div class="c-stack bots-capsules" ref="content">
       <div class="bots-capsules__list" ref="listEl"></div>

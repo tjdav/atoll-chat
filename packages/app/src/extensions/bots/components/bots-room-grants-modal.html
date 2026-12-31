@@ -1,5 +1,5 @@
 <template id="bots-room-grants-modal">
-  <ui-panel surface="detail" data-testid="bots-room-grants" heading="{{ heading }}">
+  <ui-panel surface="detail" headless data-testid="bots-room-grants" heading="{{ heading }}">
     <div class="c-stack bots-grants" ref="content"></div>
     <p class="bots-grants__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
     <div class="bots-grants__actions">
