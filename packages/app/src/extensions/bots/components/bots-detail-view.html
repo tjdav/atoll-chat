@@ -740,6 +740,12 @@
       allowField.input.checked = Boolean(prefs?.allowDirectMessages ?? prefs?.allow_direct_messages)
       blockedField.input.checked = Boolean(prefs?.blocked)
       mutedField.input.checked = Boolean(prefs?.muted)
+      const syncAllowForBlocked = () => {
+        if (blockedField.input.checked) allowField.input.checked = false
+        allowField.input.disabled = blockedField.input.checked
+      }
+      syncAllowForBlocked()
+      blockedField.input.addEventListener('change', syncAllowForBlocked, { signal: local.signal })
       prefsWrap.append(allowField.label, blockedField.label, mutedField.label)
       content.appendChild(prefsWrap)
       const saveBtn = document.createElement('button')
@@ -752,7 +758,7 @@
         setStatus(i18n.t('bots.savingPreferences'))
         try {
           const saved = await bot.updateBotPreferences(botId, {
-            allow_direct_messages: allowField.input.checked,
+            allow_direct_messages: blockedField.input.checked ? false : allowField.input.checked,
             blocked: blockedField.input.checked,
             muted: mutedField.input.checked
           })
@@ -760,6 +766,7 @@
             allowField.input.checked = Boolean(saved.allowDirectMessages ?? saved.allow_direct_messages)
             blockedField.input.checked = Boolean(saved.blocked)
             mutedField.input.checked = Boolean(saved.muted)
+            syncAllowForBlocked()
           }
           setStatus(i18n.t('bots.preferencesSaved'))
         } catch (err) {

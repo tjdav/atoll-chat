@@ -334,12 +334,41 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(denied["error"], "direct_messages_not_opted_in");
+    // Blocking revokes consent and sends a distinct error.
+    let (status, blocked_pref) = request_json(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/me/bots/{}/preferences", bot.bot_id),
+        Some(&other_token),
+        Some(json!({ "allow_direct_messages": true, "blocked": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{blocked_pref}");
+    assert_eq!(blocked_pref["allowDirectMessages"], false);
+    assert_eq!(blocked_pref["blocked"], true);
+    let (status, blocked_send) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/messages",
+        Some(&bot.bot_token),
+        Some(json!({
+            "target": "user",
+            "recipient_user_id": other_id,
+            "kind": "direct_message",
+            "ciphertext": b64(dm2_ct),
+            "signature": dm2_sig
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{blocked_send}");
+    assert_eq!(blocked_send["error"], "bot_blocked");
     let (status, pref) = request_json(
         &app,
         Method::PUT,
         &format!("/api/v1/users/me/bots/{}/preferences", bot.bot_id),
         Some(&other_token),
-        Some(json!({ "allow_direct_messages": true })),
+        Some(json!({ "allow_direct_messages": true, "blocked": false })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{pref}");

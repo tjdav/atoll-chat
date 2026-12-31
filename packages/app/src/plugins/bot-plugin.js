@@ -238,6 +238,61 @@ export default definePlugin({
           return pending
         }
 
+        const notifiedInboxMessageIds = new Set()
+        const botNotificationMetaCache = new Map()
+        const BOT_NOTIFICATION_META_TTL_MS = 60_000
+        const botMetaForNotification = async (botId) => {
+          if (!botId) return null
+          const cached = botNotificationMetaCache.get(botId)
+          if (cached && Date.now() - cached.loadedAt < BOT_NOTIFICATION_META_TTL_MS) return cached.meta
+          let meta = null
+          try {
+            meta = await api.getBot(botId)
+          } catch {}
+          botNotificationMetaCache.set(botId, { meta: meta ?? null, loadedAt: Date.now() })
+          return meta ?? null
+        }
+        const notifyInboxUpdate = async (payload = {}) => {
+          const botId = payload?.botId ?? payload?.bot_id
+          const messageId = payload?.messageId ?? payload?.message_id
+          if (!botId || !messageId) return
+          if (notifiedInboxMessageIds.has(messageId)) return
+          notifiedInboxMessageIds.add(messageId)
+          if (notifiedInboxMessageIds.size > 200) {
+            notifiedInboxMessageIds.delete(notifiedInboxMessageIds.values().next().value)
+          }
+          const prefs = await botPreferences(botId).catch(() => null)
+          if (!prefs || prefs.blocked || prefs.muted) return
+          const route = instanceContext?.router?.getRoute?.()
+          if (route?.rail === 'core.bots' && route?.detail === 'bot-detail' && route?.id === `inbox:${botId}`) return
+          const meta = await botMetaForNotification(botId)
+          const translate = (key, params) => instanceContext?.i18n?.t?.(key, params) ?? key
+          const kind = String(payload?.kind ?? '')
+          const bodyKey = kind === 'command_result'
+            ? 'bots.inboxNotificationCommandResult'
+            : kind === 'direct_message'
+              ? 'bots.inboxNotificationDirectMessage'
+              : 'bots.inboxNotificationLocalMessage'
+          const title = String(meta?.displayName ?? meta?.display_name ?? '').trim() ||
+            String(meta?.handle ?? '').trim() ||
+            translate('bots.inboxNotificationTitle')
+          instanceContext?.notificationRouter?.route?.({
+            id: `bot-inbox:${messageId}`,
+            senderUserId: botId,
+            category: 'message',
+            title,
+            body: translate(bodyKey),
+            route: { rail: 'core.bots', list: 'bots', detail: 'bot-detail', id: `inbox:${botId}` }
+          }, {
+            appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
+            backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
+            activeRoomId: null,
+            mutedRooms: [],
+            blockedSenders: [],
+            ownUserId: currentUserId()
+          })
+        }
+
         const syncEventListeners = new Set()
         const surfaceUpdateListeners = new Set()
         const settingUpdateListeners = new Set()
@@ -271,6 +326,7 @@ export default definePlugin({
             await notifyListeners(settingUpdateListeners, payload)
           } else if (type === 'bot.inbox.updated') {
             await notifyListeners(inboxHintListeners, payload)
+            void notifyInboxUpdate(payload).catch(() => {})
           } else if (type === 'bot.command_created' || type === 'bot.command_result') {
             await notifyListeners(commandUpdateListeners, { type, payload })
           } else if (type.startsWith('bot.operator_queue.')) {
@@ -278,6 +334,24 @@ export default definePlugin({
           }
         }
         instanceContext?.sync?.onBotUpdate?.((update) => dispatchBotUpdate(update))
+        const dispatchSocketBotEvent = (eventName, envelope) => {
+          const type = String(envelope?.event_type ?? envelope?.eventType ?? eventName)
+          const payload = envelope?.payload && typeof envelope.payload === 'object'
+            ? envelope.payload
+            : envelope
+          void dispatchBotUpdate({ ...(envelope ?? {}), event_type: type, payload }).catch(() => {})
+        }
+        for (const eventName of [
+          'bot.inbox.updated',
+          'bot.surface.updated',
+          'bot.setting.updated',
+          'bot.command_created',
+          'bot.command_result',
+          'bot.operator_queue.updated',
+          'bot.operator_queue.expired'
+        ]) {
+          instanceContext?.socket?.on?.(eventName, (envelope) => dispatchSocketBotEvent(eventName, envelope))
+        }
 
         return {
           enabled,
@@ -483,13 +557,7 @@ export default definePlugin({
             offs.push(addListener(queueHintListeners, callback, abortSignal))
             return () => { for (const off of offs) off() }
           },
-          subscribeInboxHints: (callback, abortSignal) => {
-            const offs = []
-            const off = instanceContext?.socket?.on?.('bot.inbox.updated', callback, abortSignal)
-            if (typeof off === 'function') offs.push(off)
-            offs.push(addListener(inboxHintListeners, callback, abortSignal))
-            return () => { for (const item of offs) item() }
-          },
+          subscribeInboxHints: (callback, abortSignal) => addListener(inboxHintListeners, callback, abortSignal),
           listBotTokens: guarded('listBotTokens'),
           revokeBotToken: guarded('revokeBotToken'),
           getBotHealth: guarded('getBotHealth'),

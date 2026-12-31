@@ -39,7 +39,9 @@
         element.addEventListener('dismiss', () => notificationRouter.dismiss(banner.id))
         element.addEventListener('click', () => {
           notificationRouter.dismiss(banner.id)
-          if (banner.roomId) {
+          if (banner.route && typeof banner.route === 'object') {
+            router.navigate(banner.route)
+          } else if (banner.roomId) {
             router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: banner.roomId })
           }
         })
