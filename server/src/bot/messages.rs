@@ -601,11 +601,12 @@ pub struct PublishPublisherKeyRequest {
 }
 
 pub async fn publish_publisher_key(
-    pool: &SqlitePool,
+    state: &crate::AppState,
     room_id: &str,
     user_id: &str,
     req: PublishPublisherKeyRequest,
 ) -> Result<PublisherKeyView, ApiError> {
+    let pool = &state.pool;
     require_room_member(pool, room_id, user_id).await?;
     let current_epoch: Option<i64> =
         sqlx::query_scalar("SELECT epoch FROM room_epochs WHERE room_id = ?")
@@ -647,7 +648,7 @@ pub async fn publish_publisher_key(
     .bind(user_id)
     .fetch_one(pool)
     .await?;
-    Ok(PublisherKeyView {
+    let view = PublisherKeyView {
         room_id: row.try_get("room_id")?,
         epoch: row.try_get("epoch")?,
         user_id: row.try_get("user_id")?,
@@ -656,7 +657,24 @@ pub async fn publish_publisher_key(
         kt_leaf_index: row.try_get("kt_leaf_index").ok().flatten(),
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
-    })
+    };
+    let channel = format!("private-room-{}", room_id);
+    let event_payload = json!({
+        "room_id": room_id,
+        "epoch": view.epoch,
+        "publisher_public_key": view.public_key,
+        "signer_user_id": view.user_id,
+        "signature": view.signature,
+        "kt_leaf_index": view.kt_leaf_index,
+    });
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "room.publisher_key_updated", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo publisher key event publish failed");
+    }
+    Ok(view)
 }
 
 pub async fn list_publisher_keys(

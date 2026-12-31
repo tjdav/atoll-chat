@@ -152,3 +152,39 @@ test('bot plugin publishes signed room publisher keys and decrypts surface state
     globalThis.fetch = originalFetch
   }
 })
+
+test('bot plugin deduplicates ensured publisher key publication per room epoch', async () => {
+  const { default: botPlugin } = await import('../src/plugins/bot-plugin.js')
+  const rmk = new Uint8Array(32).fill(13)
+  const pair = derivePublisherKeyPair(rmk, 4)
+  const calls = []
+  const chatCalls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null })
+    return { ok: true, status: 200, json: async () => ({ room_id: 'room_1', epoch: 4, public_key: pair.publicKey }) }
+  }
+  try {
+    const factory = await botPlugin.client.context({})
+    const plugin = factory({
+      capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
+      chat: {
+        roomPublisherKey: async (roomId, epoch, options = {}) => {
+          chatCalls.push({ roomId, epoch, noPublish: options.noPublish })
+          return roomId === 'room_1' && epoch === 4 ? pair : null
+        }
+      },
+      crypto: { mls: () => ({ getEpoch: async () => 4 }) },
+      auth: { session: () => ({ user_id: 'u1' }) }
+    })
+    const first = await plugin.ensureRoomPublisherKey('room_1', 4)
+    const second = await plugin.ensureRoomPublisherKey('room_1', 4)
+    assert.equal(first, second)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].method, 'POST')
+    assert.equal(calls[0].body.epoch, 4)
+    assert.deepEqual(chatCalls, [{ roomId: 'room_1', epoch: 4, noPublish: true }])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

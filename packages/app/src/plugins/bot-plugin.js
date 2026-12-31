@@ -121,6 +121,49 @@ export default definePlugin({
           })
         }
 
+        const publishedPublisherKeys = new Map()
+        const publisherKeyInflight = new Map()
+        const publishPublisherKeyForRoom = async (roomId, requestedEpoch = null) => {
+          await requireBots()
+          if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
+          const chat = instanceContext?.chat
+          if (!chat?.roomPublisherKey) {
+            throw Object.assign(new Error('room_publisher_key_unavailable'), { code: 'room_publisher_key_unavailable' })
+          }
+          const epoch = Number.isInteger(requestedEpoch) ? requestedEpoch : await currentRoomEpoch(roomId)
+          const pair = await chat.roomPublisherKey(roomId, epoch, { noPublish: true })
+          if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
+          let signature = null
+          try {
+            const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+            if (raw && typeof instanceContext?.auth?.deriveIdentityKey === 'function') {
+              const bytes = typeof raw === 'string' ? crypto.b64uToBytes(raw) : raw
+              const identitySecret = await instanceContext.auth.deriveIdentityKey(bytes)
+              signature = publisherKeys.signPublisherKey(identitySecret, { roomId, epoch, publicKey: pair.publicKey })
+            }
+          } catch {}
+          const view = await api.publishPublisherKey(roomId, {
+            epoch,
+            public_key: pair.publicKey,
+            ...(signature ? { signature } : {})
+          })
+          const result = { ...pair, epoch, signature, view }
+          publishedPublisherKeys.set(`${roomId}:${result.epoch}`, result)
+          return result
+        }
+        const ensureRoomPublisherKey = async (roomId, requestedEpoch = null) => {
+          await requireBots()
+          if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
+          const epoch = Number.isInteger(requestedEpoch) ? requestedEpoch : await currentRoomEpoch(roomId)
+          const key = `${roomId}:${epoch}`
+          if (publishedPublisherKeys.has(key)) return publishedPublisherKeys.get(key)
+          if (publisherKeyInflight.has(key)) return publisherKeyInflight.get(key)
+          const pending = publishPublisherKeyForRoom(roomId, epoch)
+            .finally(() => publisherKeyInflight.delete(key))
+          publisherKeyInflight.set(key, pending)
+          return pending
+        }
+
         const BOT_PREFERENCE_TTL_MS = 30_000
         const botPreferenceCache = new Map()
         const botPreferenceInflight = new Map()
@@ -272,32 +315,9 @@ export default definePlugin({
               rotate: Boolean(options.rotate)
             })
           },
-          publishRoomPublisherKey: async (roomId, requestedEpoch = null) => {
-            await requireBots()
-            if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
-            const chat = instanceContext?.chat
-            if (!chat?.roomPublisherKey) {
-              throw Object.assign(new Error('room_publisher_key_unavailable'), { code: 'room_publisher_key_unavailable' })
-            }
-            const epoch = Number.isInteger(requestedEpoch) ? requestedEpoch : await currentRoomEpoch(roomId)
-            const pair = await chat.roomPublisherKey(roomId, epoch)
-            if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
-            let signature = null
-            try {
-              const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
-              if (raw && typeof instanceContext?.auth?.deriveIdentityKey === 'function') {
-                const bytes = typeof raw === 'string' ? crypto.b64uToBytes(raw) : raw
-                const identitySecret = await instanceContext.auth.deriveIdentityKey(bytes)
-                signature = publisherKeys.signPublisherKey(identitySecret, { roomId, epoch, publicKey: pair.publicKey })
-              }
-            } catch {}
-            const view = await api.publishPublisherKey(roomId, {
-              epoch,
-              public_key: pair.publicKey,
-              ...(signature ? { signature } : {})
-            })
-            return { ...pair, signature, view }
-          },
+          publishRoomPublisherKey: (roomId, requestedEpoch = null) =>
+            publishPublisherKeyForRoom(roomId, requestedEpoch),
+          ensureRoomPublisherKey,
           decryptCapsuleAsset: async ({ asset, capsuleId = null, roomId = null, userSecret = null } = {}) => {
             await requireCapsules()
             if (!asset || typeof asset !== 'object') {

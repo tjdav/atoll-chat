@@ -434,7 +434,7 @@ pub async fn publish_publisher_key(
     Json(req): Json<PublishPublisherKeyRequest>,
 ) -> Result<Json<PublisherKeyView>, ApiError> {
     Ok(Json(
-        messages::publish_publisher_key(&state.pool, &room_id, &auth.user_id, req).await?,
+        messages::publish_publisher_key(&state, &room_id, &auth.user_id, req).await?,
     ))
 }
 

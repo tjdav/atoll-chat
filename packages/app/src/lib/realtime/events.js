@@ -24,6 +24,7 @@ export const SOCKET_EVENTS = Object.freeze({
   roomDeleted: 'room.deleted',
   roomOrderSync: 'room_order.sync',
   epochUpdated: 'epoch.updated',
+  publisherKeyUpdated: 'room.publisher_key_updated',
   deviceRevoked: 'device.revoked',
 
   // Typing
