@@ -150,15 +150,26 @@ CREATE TABLE IF NOT EXISTS room_epochs (
     updated_at                DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS room_publisher_keys (
+    room_id              TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+    epoch                INTEGER NOT NULL,
+    publisher_public_key BLOB NOT NULL,
+    signer_user_id       TEXT NOT NULL REFERENCES users(id),
+    signature            BLOB NOT NULL,
+    published_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Messaging & Reactions
 CREATE TABLE IF NOT EXISTS room_messages (
     id                 TEXT PRIMARY KEY,
     room_id            TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-    sender_user_id     TEXT NOT NULL REFERENCES users(id),
+    sender_user_id     TEXT REFERENCES users(id),
+    sender_bot_id      TEXT REFERENCES bot_accounts(id),
     sender_client_id   TEXT NOT NULL,
+    bot_key_leaf_index INTEGER,
     epoch              INTEGER NOT NULL,
     seq                INTEGER NOT NULL,
-    content_type       TEXT NOT NULL CHECK(content_type IN ('application', 'commit', 'proposal')),
+    content_type       TEXT NOT NULL CHECK(content_type IN ('application', 'commit', 'proposal', 'bot')),
     ciphertext         BLOB NOT NULL,
     reply_to           TEXT REFERENCES room_messages(id),
     target_user_ids    TEXT,
@@ -166,7 +177,12 @@ CREATE TABLE IF NOT EXISTS room_messages (
     edit_sequence      INTEGER NOT NULL DEFAULT 0,
     edited_at          DATETIME,
     deleted_at         DATETIME,
-    created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        (sender_user_id IS NOT NULL AND sender_bot_id IS NULL)
+        OR
+        (sender_user_id IS NULL AND sender_bot_id IS NOT NULL)
+    )
 );
 CREATE INDEX IF NOT EXISTS idx_room_messages_room_epoch_seq ON room_messages(room_id, epoch, seq);
 CREATE INDEX IF NOT EXISTS idx_room_messages_room_created ON room_messages(room_id, created_at DESC);
@@ -192,7 +208,8 @@ CREATE INDEX IF NOT EXISTS idx_reactions_room ON reactions(room_id, created_at D
 -- MLS Coordination
 CREATE TABLE IF NOT EXISTS key_packages (
     id             TEXT PRIMARY KEY,
-    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id        TEXT REFERENCES users(id) ON DELETE CASCADE,
+    bot_id         TEXT REFERENCES bot_accounts(id) ON DELETE CASCADE,
     client_id      TEXT NOT NULL,
     cipher_suite   INTEGER NOT NULL DEFAULT 1,
     key_package    BLOB NOT NULL,
@@ -200,9 +217,17 @@ CREATE TABLE IF NOT EXISTS key_packages (
     is_last_resort INTEGER NOT NULL DEFAULT 0,
     consumed       INTEGER NOT NULL DEFAULT 0,
     consumed_at    DATETIME,
-    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        (user_id IS NOT NULL AND bot_id IS NULL)
+        OR
+        (user_id IS NULL AND bot_id IS NOT NULL)
+    )
 );
 CREATE INDEX IF NOT EXISTS idx_kp_claim_order ON key_packages(user_id, consumed, is_last_resort, created_at ASC, id ASC) WHERE consumed = 0;
+CREATE INDEX IF NOT EXISTS idx_key_packages_bot_active
+    ON key_packages(bot_id, client_id, consumed)
+    WHERE consumed = 0 AND bot_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS welcomes (
     id                  TEXT PRIMARY KEY,
@@ -219,11 +244,17 @@ CREATE TABLE IF NOT EXISTS pending_mls_removes (
     id                  TEXT PRIMARY KEY,
     room_id             TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     target_user_id      TEXT REFERENCES users(id),
+    target_bot_id       TEXT REFERENCES bot_accounts(id),
     queued_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     stale_at            DATETIME,
     consumed_at         DATETIME,
     cancelled_at        DATETIME,
-    remove_confirmed_at DATETIME
+    remove_confirmed_at DATETIME,
+    CHECK (
+        (target_user_id IS NOT NULL AND target_bot_id IS NULL)
+        OR
+        (target_user_id IS NULL AND target_bot_id IS NOT NULL)
+    )
 );
 CREATE INDEX IF NOT EXISTS idx_pending_mls_removes_active
     ON pending_mls_removes(room_id, consumed_at)
@@ -233,10 +264,16 @@ CREATE TABLE IF NOT EXISTS pending_mls_adds (
     id               TEXT PRIMARY KEY,
     room_id          TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     target_user_id   TEXT REFERENCES users(id),
+    target_bot_id    TEXT REFERENCES bot_accounts(id),
     target_client_id TEXT NOT NULL,
     key_package_id   TEXT NOT NULL REFERENCES key_packages(id),
     queued_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    consumed_at      DATETIME
+    consumed_at      DATETIME,
+    CHECK (
+        (target_user_id IS NOT NULL AND target_bot_id IS NULL)
+        OR
+        (target_user_id IS NULL AND target_bot_id IS NOT NULL)
+    )
 );
 CREATE INDEX IF NOT EXISTS idx_pending_mls_adds_active ON pending_mls_adds(room_id, consumed_at) WHERE consumed_at IS NULL;
 
@@ -322,13 +359,23 @@ CREATE INDEX IF NOT EXISTS idx_recovery_codes_user ON recovery_codes(user_id, co
 CREATE TABLE IF NOT EXISTS key_transparency_log (
     leaf_index           INTEGER PRIMARY KEY,
     user_id              TEXT REFERENCES users(id) ON DELETE CASCADE,
+    bot_id               TEXT REFERENCES bot_accounts(id) ON DELETE CASCADE,
     username_token       TEXT,
+    bot_identity_pubkey  TEXT,
     identity_pubkey      TEXT,
+    command_pubkey       TEXT,
     -- leaf_hash: SHA-256(0x00 || serialize_leaf(...)), computed at insertion time. Reference: §7.11
     leaf_hash            BLOB NOT NULL,
-    added_at             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    added_at             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        (user_id IS NOT NULL AND bot_id IS NULL)
+        OR
+        (user_id IS NULL AND bot_id IS NOT NULL)
+    )
 );
 CREATE INDEX IF NOT EXISTS idx_kt_user ON key_transparency_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_kt_bot ON key_transparency_log(bot_id)
+    WHERE bot_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_kt_added ON key_transparency_log(added_at);
 
 CREATE TABLE IF NOT EXISTS key_transparency_snapshots (
@@ -427,3 +474,179 @@ CREATE TABLE IF NOT EXISTS oprf_audit (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_oprf_audit_created ON oprf_audit(created_at DESC);
+
+-- Minimal Bot Tables for Member Pagination Merge
+-- Bot Model
+CREATE TABLE IF NOT EXISTS bot_accounts (
+    id                  TEXT PRIMARY KEY,
+    display_name        TEXT NOT NULL,
+    avatar_file_id      TEXT,
+    bot_identity_pubkey TEXT NOT NULL,
+    bot_command_pubkey  TEXT NOT NULL,
+    identity_pubkey     TEXT NOT NULL,
+    owner_user_id       TEXT NOT NULL REFERENCES users(id),
+    declarations        TEXT,
+    created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    disabled_at         DATETIME,
+    deleted_at          DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS bot_tokens (
+    id           TEXT PRIMARY KEY,
+    bot_id       TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    token_hash   TEXT NOT NULL UNIQUE,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at   DATETIME,
+    revoked_at   DATETIME,
+    last_used_at DATETIME
+);
+CREATE INDEX IF NOT EXISTS idx_bot_tokens_bot ON bot_tokens(bot_id, revoked_at)
+    WHERE revoked_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS bot_declared_scopes (
+    bot_id TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    scope  TEXT NOT NULL CHECK(scope IN (
+        'post_message',
+        'post_attachment',
+        'post_reaction',
+        'read_commands',
+        'read_metadata',
+        'read_content',
+        'edit_message',
+        'delete_message'
+    )),
+    PRIMARY KEY (bot_id, scope)
+);
+
+CREATE TABLE IF NOT EXISTS room_bots (
+    room_id    TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    bot_id     TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    mode       TEXT NOT NULL CHECK(mode IN ('write_only', 'observer', 'member')),
+    granted_by TEXT NOT NULL REFERENCES users(id),
+    granted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at DATETIME,
+    PRIMARY KEY (room_id, bot_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_bots_active
+    ON room_bots(room_id, bot_id)
+    WHERE revoked_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS room_bot_scopes (
+    room_id TEXT NOT NULL,
+    bot_id  TEXT NOT NULL,
+    scope   TEXT NOT NULL CHECK(scope IN (
+        'post_message', 'post_attachment', 'post_reaction', 'read_commands',
+        'read_metadata', 'read_content', 'edit_message', 'delete_message'
+    )),
+    PRIMARY KEY (room_id, bot_id, scope),
+    FOREIGN KEY (room_id, bot_id)
+        REFERENCES room_bots(room_id, bot_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_room_bot_scopes_lookup ON room_bot_scopes(scope, room_id);
+
+CREATE TABLE IF NOT EXISTS bot_settings (
+    bot_id                 TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    key                    TEXT NOT NULL,
+    is_secret              INTEGER NOT NULL CHECK(is_secret IN (0, 1)),
+    value_encrypted_client TEXT,
+    value_encrypted_bot    TEXT NOT NULL,
+    user_seq               INTEGER NOT NULL,
+    updated_at             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (bot_id, key),
+    CHECK (
+        (is_secret = 1 AND value_encrypted_client IS NULL)
+        OR
+        (is_secret = 0 AND value_encrypted_client IS NOT NULL)
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_bot_settings_seq ON bot_settings(user_seq);
+
+CREATE TABLE IF NOT EXISTS bot_commands (
+    id                        TEXT PRIMARY KEY,
+    bot_id                    TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    room_id                   TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    sender_user_id            TEXT NOT NULL REFERENCES users(id),
+    sender_client_id          TEXT NOT NULL,
+    ciphertext                BLOB NOT NULL,
+    ephemeral_result_pubkey   BLOB NOT NULL,
+    created_at                DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    delivered_at              DATETIME,
+    acked_at                  DATETIME,
+    expired_at                DATETIME,
+    result_at                 DATETIME,
+    result_type               TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bot_commands_pending
+    ON bot_commands(bot_id, acked_at)
+    WHERE acked_at IS NULL AND expired_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS bot_request_log (
+    bot_id        TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    request_id    TEXT NOT NULL,
+    endpoint      TEXT NOT NULL,
+    response_code INTEGER NOT NULL,
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (bot_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bot_request_log_ttl ON bot_request_log(created_at);
+
+CREATE TABLE IF NOT EXISTS bot_seq (
+    bot_id    TEXT PRIMARY KEY REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    next_seq  INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS bot_event_log (
+    bot_id      TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    bot_seq     INTEGER NOT NULL,
+    event_type  TEXT NOT NULL,
+    payload     TEXT NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (bot_id, bot_seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bot_event_log_ttl ON bot_event_log(created_at);
+
+CREATE TABLE IF NOT EXISTS bot_operators (
+    bot_id     TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bound_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    bound_by   TEXT REFERENCES users(id) ON DELETE SET NULL,
+    binding    TEXT NOT NULL CHECK(binding IN ('self', 'room-member')),
+    PRIMARY KEY (bot_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bot_operators_user ON bot_operators(user_id);
+
+CREATE TABLE IF NOT EXISTS bot_operator_queue (
+    id                TEXT PRIMARY KEY,
+    bot_id            TEXT NOT NULL REFERENCES bot_accounts(id) ON DELETE CASCADE,
+    room_id           TEXT REFERENCES rooms(id) ON DELETE SET NULL,
+    audience          TEXT NOT NULL CHECK(audience IN ('private', 'public')),
+    requester_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    payload           TEXT NOT NULL,
+    payload_preview   TEXT NOT NULL,
+    status            TEXT NOT NULL DEFAULT 'pending'
+                      CHECK(status IN ('pending', 'answered', 'expired')),
+    queued_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    timeout_at        DATETIME,
+    on_timeout        TEXT NOT NULL DEFAULT 'ignore'
+                      CHECK(on_timeout IN ('ignore', 'canned')),
+    canned_response   TEXT,
+    answered_at       DATETIME,
+    responded_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    response          TEXT,
+    routing           TEXT CHECK(routing IN ('private', 'public'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_bot_operator_queue_pending
+    ON bot_operator_queue(bot_id, queued_at DESC)
+    WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_bot_operator_queue_timeout
+    ON bot_operator_queue(timeout_at)
+    WHERE status = 'pending' AND timeout_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_bot_operator_queue_retention
+    ON bot_operator_queue(answered_at)
+    WHERE status IN ('answered', 'expired');
