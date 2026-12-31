@@ -280,23 +280,25 @@ export function mountCapsule ({
           }
         }
       }
-      for (const child of node.children ?? []) buildNode(child, element)
+      const buttonText = node.tag === 'ui-button' && !(Object.hasOwn(node.attrs ?? {}, 'label'))
+        ? (node.children ?? [])
+            .filter((child) => child.type === 'text')
+            .map((child) => child.value)
+            .join('')
+            .trim()
+        : ''
+      if (node.tag !== 'ui-button') {
+        for (const child of node.children ?? []) buildNode(child, element)
+      }
       if (node.tag === 'ui-text' && node.attrs?.token && (node.children ?? []).length === 0) {
         const textNode = doc.createTextNode('')
         element.appendChild(textNode)
         bindings.push({ type: 'text', node: textNode, template: `{{ ${node.attrs.token} }}` })
       }
-      if (node.tag === 'ui-button' && !(Object.hasOwn(node.attrs ?? {}, 'label'))) {
-        const rawText = (node.children ?? [])
-          .filter((child) => child.type === 'text')
-          .map((child) => child.value)
-          .join('')
-          .trim()
-        if (rawText) {
-          const labelBinding = { type: 'attr', element, name: 'label', template: rawText, boolean: false, rawBoolean: false }
-          bindings.push(labelBinding)
-          applyAttribute(labelBinding)
-        }
+      if (buttonText) {
+        const labelBinding = { type: 'attr', element, name: 'label', template: buttonText, boolean: false, rawBoolean: false }
+        bindings.push(labelBinding)
+        applyAttribute(labelBinding)
       }
     }
 

@@ -952,3 +952,195 @@ test('capsule rail, list and detail surfaces dock into native shell regions @cha
   await expect(page.locator('[data-testid="surface-host"]')).toHaveAttribute('data-rail-dock', 'false')
   await expect(page.locator('.surface-host__detail-body chat-detail-view')).toBeVisible()
 })
+
+test('capsule overlay surfaces trap focus, return to the catalog and persist floating positions @chat @a11y @responsive', async ({ page }, testInfo) => {
+  await seedSession(page)
+  const botKeys = generateUserKeyPair()
+  const source = '<template><div class="overlay-widget"><ui-text token="label"></ui-text><ui-button action="ping">Ping</ui-button></div></template><script type="module">export const getters = { label: ({ state }) => state.label ?? "Overlay Widget" }</script>'
+  const meta = {
+    ...BOT_META,
+    displayName: 'Overlay Bot',
+    handle: 'overlay-bot',
+    surfaces: [
+      { id: 'modal-board', kind: 'modal', scope: 'room', label: 'Modal Board' },
+      { id: 'sheet-board', kind: 'sheet', scope: 'room', label: 'Sheet Board' },
+      { id: 'popover-board', kind: 'popover', scope: 'room', label: 'Popover Board' },
+      { id: 'floating-board', kind: 'floating', scope: 'room', label: 'Floating Board' }
+    ],
+    actions: [{ name: 'ping', description: 'Ping', argsSchema: { type: 'object', properties: {} } }],
+    keyBundle: { version: 1, botCommandPubkey: botKeys.publicKey }
+  }
+  const grant = {
+    ...GRANT,
+    room_id: 'room-overlay-1',
+    capsule_name: 'Overlay Bot',
+    capsule_handle: 'overlay-bot'
+  }
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'room-overlay-1', name: 'Overlay Room' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        rooms: [{ id: 'room-overlay-1', name: 'Overlay Room', current_user_role: 'owner', metadata_version: 1 }]
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-overlay-1\/bots$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ grants: [grant] })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-overlay-1\/surfaces$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-overlay-1\/sessions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ sessions: [] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/manifest$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      capsuleId: 'cap-1',
+      version: '1.0.0',
+      handle: 'overlay-bot',
+      actions: meta.actions,
+      ui: { componentTag: 'x-overlay-widget', source }
+    })
+  }))
+  await page.route(/\/api\/v1\/surfaces\/[^/]+\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Overlay Room')
+  expect(roomId).toBe('room-overlay-1')
+
+  const compact = testInfo.project.name === 'mobile'
+  await page.locator('chat-room-header [data-action="open-capsule-surfaces"]').click()
+  const modal = page.locator('bots-capsule-surfaces-modal')
+  await expect(modal).toBeVisible()
+
+  const openKind = async (id) => {
+    const button = modal.locator(`button[data-surface-id="${id}"]`)
+    await expect(button).toBeVisible()
+    await button.click()
+    const host = modal.locator(`capsule-surface-host[surface-id="${id}"]`)
+    await expect(host.locator('.capsule-surface')).toBeVisible()
+    return host
+  }
+
+  const modalHost = await openKind('modal-board')
+  const modalSurface = modalHost.locator('.capsule-surface')
+  await expect(modalSurface).toHaveAttribute('data-kind', 'modal')
+  await expect(modalSurface).toHaveAttribute('data-mode', 'modal')
+  await expect(modalSurface).toHaveAttribute('role', 'dialog')
+  await expect(modalSurface).toHaveAttribute('aria-modal', 'true')
+  const closeButton = modalHost.locator('.capsule-surface__close')
+  const actionButton = modalHost.locator('.overlay-widget ui-button button')
+  await expect(closeButton).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(actionButton).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(closeButton).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(actionButton).toBeFocused()
+  await audit(page, 'capsule modal surface')
+  await page.keyboard.press('Escape')
+  await expect(modalHost).toHaveCount(0)
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('button[data-surface-id="modal-board"]')).toBeFocused()
+
+  const sheetHost = await openKind('sheet-board')
+  const sheetSurface = sheetHost.locator('.capsule-surface')
+  await expect(sheetSurface).toHaveAttribute('data-kind', 'sheet')
+  await expect(sheetSurface).toHaveAttribute('data-mode', 'sheet')
+  await expect(sheetSurface).toHaveAttribute('role', 'dialog')
+  await expect(sheetSurface).toHaveAttribute('aria-modal', 'true')
+  await audit(page, 'capsule sheet surface')
+  await page.keyboard.press('Escape')
+  await expect(sheetHost).toHaveCount(0)
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('button[data-surface-id="sheet-board"]')).toBeFocused()
+
+  const popoverHost = await openKind('popover-board')
+  const popoverSurface = popoverHost.locator('.capsule-surface')
+  await expect(popoverSurface).toHaveAttribute('data-kind', 'popover')
+  await expect(popoverSurface).toHaveAttribute('data-mode', 'popover')
+  await expect(popoverSurface).toHaveAttribute('role', 'dialog')
+  await expect(popoverSurface).not.toHaveAttribute('aria-modal', 'true')
+  if (compact) {
+    const popoverBox = await popoverSurface.boundingBox()
+    const viewport = page.viewportSize()
+    expect(popoverBox.width).toBeLessThanOrEqual(viewport.width)
+  }
+  await audit(page, 'capsule popover surface')
+  await popoverHost.locator('.capsule-surface__close').click()
+  await expect(popoverHost).toHaveCount(0)
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('button[data-surface-id="popover-board"]')).toBeFocused()
+
+  const floatingHost = await openKind('floating-board')
+  const floatingSurface = floatingHost.locator('.capsule-surface')
+  await expect(floatingSurface).toHaveAttribute('data-kind', 'floating')
+  await expect(floatingSurface).toHaveAttribute('data-mode', 'floating')
+  await expect(floatingSurface).toHaveAttribute('role', 'dialog')
+  await expect(floatingSurface).not.toHaveAttribute('aria-modal', 'true')
+  await audit(page, 'capsule floating surface')
+
+  const before = await floatingSurface.boundingBox()
+  const header = floatingHost.locator('.capsule-surface__header')
+  const headerBox = await header.boundingBox()
+  const startX = headerBox.x + 24
+  const startY = headerBox.y + headerBox.height / 2
+  const dx = compact ? 20 : 60
+  const dy = 24
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  await page.mouse.move(startX + dx, startY + dy, { steps: 5 })
+  await page.mouse.up()
+  const dragged = await floatingSurface.boundingBox()
+  expect(dragged.x).toBeGreaterThan(before.x + 5)
+  expect(dragged.y).toBeGreaterThan(before.y + 5)
+  expect(dragged.x).toBeLessThanOrEqual(page.viewportSize().width)
+  await floatingHost.locator('.capsule-surface__close').click()
+  await expect(floatingHost).toHaveCount(0)
+  await expect(modal).toBeVisible()
+
+  const reopenedHost = await openKind('floating-board')
+  const reopened = reopenedHost.locator('.capsule-surface')
+  await expect(reopened).toHaveCSS('position', 'fixed')
+  const restored = await reopened.boundingBox()
+  expect(Math.abs(restored.x - dragged.x)).toBeLessThanOrEqual(4)
+  expect(Math.abs(restored.y - dragged.y)).toBeLessThanOrEqual(4)
+  await page.keyboard.press('Escape')
+  await expect(reopenedHost).toHaveCount(0)
+  await expect(modal.locator('button[data-surface-id="floating-board"]')).toBeFocused()
+})
