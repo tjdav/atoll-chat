@@ -67,11 +67,14 @@ test('a disappearing timer syncs live and a kick removes the member from the ope
     await page.locator('[data-action="room-settings"]').click()
     const settings = page.getByRole('dialog', { name: 'Room settings' })
     await expect(settings).toBeVisible()
+    await settings.locator('[data-room-page="retention"]').click()
+    const retentionPage = page.locator('chat-room-settings-modal .room-subpage-layer')
     const timerPatch = page.waitForResponse(
       (res) => res.request().method() === 'PATCH' && new RegExp(`/api/v1/rooms/${roomId}$`).test(res.url())
     )
-    await settings.locator('select[name="disappearingTimer"]').selectOption('86400')
+    await retentionPage.locator('select[name="disappearingTimer"]').selectOption('86400')
     expect((await timerPatch).ok()).toBe(true)
+    await retentionPage.getByRole('button', { name: 'Back' }).click()
     await settings.getByRole('button', { name: 'Done' }).click()
     await expect(bobPage.locator('[data-disappearing-banner]')).toBeVisible({ timeout: 15_000 })
 

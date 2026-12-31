@@ -1,5 +1,5 @@
 <template id="settings-passkeys-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}" hide-confirm="{{ hideDoneAction }}">
     <p class="c-meta">{{ intro }}</p>
 
     <form class="passkey-form" ref="addForm" hidden="{{ hideAdd }}">
@@ -42,6 +42,7 @@
   }
 
   export const getters = {
+    hideDoneAction: ({ state }) => state.presentation === 'subpage',
     titleLabel: ({ i18n }) => i18n.t('settingspasskeysmodal.text.title'),
     backLabel: ({ i18n }) => i18n.t('common.back'),
     intro: ({ i18n }) => i18n.t('settingspasskeysmodal.text.intro'),

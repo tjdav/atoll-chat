@@ -1,5 +1,5 @@
 <template id="settings-recovery-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="info" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="info" confirm-label="{{ done }}" hide-confirm="{{ hideDoneAction }}">
     <p class="c-callout c-callout--warning">{{ generatingNewRecoveryCodesInvalidatesAllPrevious }}</p>
 
     <ul class="code-grid" ref="codeGrid"></ul>
@@ -29,6 +29,7 @@
   }
 
   export const getters = {
+    hideDoneAction: ({ state }) => state.presentation === 'subpage',
     titleLabel: ({ i18n }) => i18n.t('settingsrecoverymodal.text.title'),
     backLabel: ({ i18n }) => i18n.t('common.back'),
     copyLabel: ({ state, i18n }) => i18n.t(state.copied ? 'settingsrecoverymodal.text.copied' : 'settingsrecoverymodal.text.copyAll'),

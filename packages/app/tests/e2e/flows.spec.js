@@ -215,6 +215,9 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'Room settings' }).locator('[data-room-page="customize"]').click()
+  const customize = page.locator('chat-room-settings-modal .room-subpage-layer')
+  await expect(customize.getByRole('region', { name: 'Customize chat' })).toBeVisible()
 
   // A real 256x256 image (the avatar minimum is 128x128).
   const avatarBytes = await page.evaluate(async () => {
@@ -236,6 +239,7 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
 
   const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
   await expect(preview).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+  await customize.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
 
   // After a reload the in-memory blob cache is gone: the avatar is fetched
@@ -243,6 +247,7 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
   await page.reload()
   await waitForAppShell(page)
   await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-settings`)
+  await page.getByRole('dialog', { name: 'Room settings' }).locator('[data-room-page="customize"]').click()
   await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img'))
     .toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
 

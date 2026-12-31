@@ -1,5 +1,5 @@
 <template id="room-nicknames">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveLabel }}" cancel-label="{{ backLabel }}" back-label="{{ backLabel }}" hide-cancel="{{ hideBackAction }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveLabel }}" cancel-label="{{ backLabel }}" back-label="{{ backLabel }}" hide-cancel="{{ hideBackAction }}" discard-title="{{ discardTitle }}" discard-body="{{ discardBody }}" discard-confirm-label="{{ discardConfirm }}" discard-cancel-label="{{ discardCancel }}">
     <form ref="form" class="c-stack c-stack--xs">
       <p class="c-meta">{{ introLabel }}</p>
       <div class="nickname-list">
@@ -32,7 +32,11 @@
     introLabel: { type: String, default: 'Set encrypted local nicknames for members of this room.' },
     noMembersLabel: { type: String, default: 'No members to name yet.' },
     statusText: { type: String, default: '' },
-    hasMembers: { type: Boolean, default: true }
+    hasMembers: { type: Boolean, default: true },
+    discardTitle: { type: String, default: '' },
+    discardBody: { type: String, default: '' },
+    discardConfirm: { type: String, default: '' },
+    discardCancel: { type: String, default: '' }
   }
 
   export function server() {
@@ -56,6 +60,7 @@
 
   export function client({ root, refs, signal }) {
     const host = root?.host ?? root
+    host.setDirty = (dirty) => refs('modal').setDirty(dirty)
     const emit = (name, detail = {}) => host?.dispatchEvent?.(
       new CustomEvent(name, { bubbles: true, composed: true, detail })
     )

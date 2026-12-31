@@ -80,6 +80,7 @@
       wipe: i18n.t('settings.emergencyWipe'),
       password: i18n.t('settingspasswordmodal.text.title'),
       recovery: i18n.t('settingsrecoverymodal.text.title'),
+      'instance-picker': i18n.t('instance.hostTitle'),
       'ext-settings': state.extHeading || i18n.t('settings.extensionSettings')
     }[state.sectionKey] ?? i18n.t('settings.title')),
     hideAccount: ({ state }) => state.sectionKey !== 'account',
@@ -111,7 +112,8 @@
       passkeys: { tag: 'settings-passkeys-modal', attrs: { presentation: 'subpage' } },
       wipe: { tag: 'modal-emergency-wipe', attrs: { presentation: 'subpage' } },
       password: { tag: 'settings-password-modal', attrs: { presentation: 'subpage' } },
-      recovery: { tag: 'settings-recovery-modal', attrs: { presentation: 'subpage' } }
+      recovery: { tag: 'settings-recovery-modal', attrs: { presentation: 'subpage' } },
+      'instance-picker': { tag: 'instance-select-modal', attrs: { presentation: 'subpage' } }
     }
 
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')

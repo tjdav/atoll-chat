@@ -40,8 +40,11 @@ test('a room chat theme syncs live across two devices and persists after reload 
   await page.locator('[data-action="room-settings"]').click()
   const settings = page.getByRole('dialog', { name: 'Room settings' })
   await expect(settings).toBeVisible()
-  await settings.locator('[data-theme-id="ocean"]').click()
+  await settings.locator('[data-room-page="customize"]').click()
+  const customize = page.locator('chat-room-settings-modal .room-subpage-layer')
+  await customize.locator('[data-theme-id="ocean"]').click()
   await expect(page.locator('chat-detail-view .chat-detail-view')).toHaveAttribute('data-chat-theme', 'ocean')
+  await customize.getByRole('button', { name: 'Back' }).click()
   await settings.getByRole('button', { name: 'Done' }).click()
   await expect(settings).toHaveCount(0)
 
