@@ -349,6 +349,8 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   const composeBodies = []
   let deployBody = null
   let previewBody = null
+  let createdVersion = null
+  let activatedVersion = null
   const previewSource = '<template><div class="magic-8-ball"><ui-text token="result"></ui-text><ui-button action="shake">Ask</ui-button></div></template><script type="module">export const getters = { result: ({ state }) => state.result ?? "Ask the Magic 8-Ball" }</script>'
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
@@ -377,7 +379,7 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
       return route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ id: 'cap-new', name: deployBody.name, handle: deployBody.handle, status: 'provisioning' })
+        body: JSON.stringify({ id: 'cap-new', bot_id: 'bot-new', name: deployBody.name, handle: deployBody.handle, status: 'provisioning' })
       })
     }
     return route.fulfill({
@@ -441,20 +443,64 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
       })
     })
   })
-  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => route.fulfill({
+  await page.route(/\/api\/v1\/capsules\/cap-new$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      kind: 'preview',
-      ui: { componentTag: 'x-magic-8-ball', source: previewSource },
-      manifest: {
-        capsuleId: 'cap-new',
-        version: '0.1.0',
-        handle: 'magic-8-ball',
-        actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
-      }
+      id: 'cap-new',
+      bot_id: 'bot-new',
+      name: 'Magic 8-Ball',
+      handle: 'magic-8-ball',
+      status: 'provisioning',
+      bot_status: 'active'
     })
   }))
+  await page.route(/\/api\/v1\/capsules\/cap-new\/versions$/, (route) => {
+    createdVersion = route.request().postDataJSON()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: '1.0.0', status: 'draft' })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/cap-new\/versions\/1\.0\.0\/activate$/, (route) => {
+    activatedVersion = '1.0.0'
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: '1.0.0', status: 'active' })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => {
+    const body = route.request().postDataJSON()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body.preview
+        ? {
+            kind: 'preview',
+            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+            manifest: {
+              capsuleId: 'cap-new',
+              version: '0.1.0',
+              handle: 'magic-8-ball',
+              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+            }
+          }
+        : {
+            kind: 'compiled',
+            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+            manifest: {
+              schemaVersion: '1.0',
+              capsuleId: 'cap-new',
+              version: '1.0.0',
+              name: 'Magic 8-Ball',
+              handle: 'magic-8-ball',
+              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+            }
+          })
+    })
+  })
 
   await openApp(page, '/app/?rail=core.bots&list=bots')
   await expect(page.locator('bots-list-view')).toBeVisible()
@@ -489,6 +535,9 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   expect(deployBody?.name).toBe('Magic 8-Ball')
   expect(deployBody?.draft_id).toBe('draft-1')
   expect(deployBody?.approved_composition?.kind).toBe('composition')
+  expect(createdVersion?.capsuleId).toBe('cap-new')
+  expect(createdVersion?.version).toBe('1.0.0')
+  expect(activatedVersion).toBe('1.0.0')
 })
 
 test('bot detail uploads, binds and shows room/session asset slots @chat @a11y', async ({ page }) => {

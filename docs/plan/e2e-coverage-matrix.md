@@ -159,6 +159,7 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:659` | covered | Docks into chat header slot, sends command, hides from modal catalog; axe audit. |
 | Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:781` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
 | Capsule overlay surface focus, Escape and floating drag behavior | app | `bot-platform.spec.js:956` | covered | Modal/sheet/popover/floating dialog semantics, focus trap, Escape/focus restore, floating drag persistence across mobile/tablet/desktop; axe audits. |
+| Capsule build/deploy/provision/grant/surface action/result | live | `bot-platform-live.spec.js:13` | covered | Real Rust server + SQLite, bobtail-engine and bot runtime (`ATOLL_E2E_BOTS=1`); verifies activated version, room grant, generated UI action and decrypted durable result. |
 
 ### security
 

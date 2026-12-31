@@ -4065,10 +4065,17 @@ export default definePlugin({
                 const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
                 const remoteIds = new Set()
                 let remoteChanged = false
+                let rolesChanged = false
                 for (const r of remoteRooms) {
                   if (!r?.id) continue
                   remoteIds.add(r.id)
-                  if (r.current_user_role) roomRoles.set(r.id, String(r.current_user_role))
+                  if (r.current_user_role) {
+                    const role = String(r.current_user_role)
+                    if (roomRoles.get(r.id) !== role) {
+                      roomRoles.set(r.id, role)
+                      rolesChanged = true
+                    }
+                  }
                   rememberRoomLimits(r)
                   if (sqlite) {
                     // Atomic merge: a concurrent writer must not have its name
@@ -4132,7 +4139,7 @@ export default definePlugin({
                   }
                   if (removedAny) remoteChanged = true
                 }
-                if (remoteChanged) notifyRooms()
+                if (remoteChanged || rolesChanged) notifyRooms()
               }
             } catch {}
           }

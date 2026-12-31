@@ -34,6 +34,7 @@
     const {
       buildComposeRequest,
       buildDeployRequest,
+      buildInitialCompileRequest,
       buildPreviewRequest,
       buildTelemetryPayload,
       buildUiPreviewCompileRequest,
@@ -622,7 +623,40 @@
         name: nameInput.value,
         handle: handleInput.value
       })
-      await bot.deployCapsule(request)
+      const deployed = await bot.deployCapsule(request)
+      const capsuleId = deployed?.id
+      if (!capsuleId) throw new Error(i18n.t('bots.builderDeployFailed'))
+      setStatus(i18n.t('bots.builderProvisioning'))
+      let provisioned = false
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        if (signal.aborted) return
+        const current = await bot.getCapsule(capsuleId).catch(() => null)
+        if ((current?.bot_status ?? current?.botStatus) === 'active') {
+          provisioned = true
+          break
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
+      if (!provisioned) throw new Error(i18n.t('bots.builderProvisioningTimeout'))
+      const recipeId = matchView?.kind === 'match'
+        ? matchView.recipeId
+        : selectedRecipeId ?? compose.recipeId ?? null
+      const compiled = await bot.buildCompile(buildInitialCompileRequest({
+        capsuleId,
+        name: deployed.name ?? request.name,
+        handle: deployed.handle ?? request.handle ?? '',
+        composition: compose,
+        intent: intentInput.value,
+        recipeId,
+        telemetry: telemetry()
+      }))
+      if (compiled?.kind !== 'compiled' || !compiled.manifest) {
+        throw new Error(compiled?.refusal?.message ?? compiled?.message ?? i18n.t('bots.builderCompileFailed'))
+      }
+      const version = compiled.manifest.version
+      if (!version) throw new Error(i18n.t('bots.builderCompileFailed'))
+      await bot.createVersion(capsuleId, compiled.manifest)
+      await bot.activateVersion(capsuleId, version)
       setStatus(i18n.t('bots.builderDeployed'))
       router.dismiss()
     }))

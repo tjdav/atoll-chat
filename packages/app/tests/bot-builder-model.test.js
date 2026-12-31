@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   buildComposeRequest,
   buildDeployRequest,
+  buildInitialCompileRequest,
   buildPreviewRequest,
   buildTelemetryPayload,
   buildUiPreviewCompileRequest,
@@ -205,6 +206,26 @@ test('builder upgrade helpers suggest versions and validate uniqueness', () => {
   }), {
     capsuleId: 'cap_1',
     version: '1.1.0',
+    name: 'Magic Ball',
+    handle: 'magic-ball',
+    intent: 'magic 8 ball',
+    recipeId: 'magic-8-ball',
+    slots: { openingLine: 'Hello' },
+    composition,
+    telemetryTier: 'match_only',
+    telemetryConsent: true
+  })
+
+  assert.deepEqual(buildInitialCompileRequest({
+    capsuleId: 'cap_1',
+    name: ' Magic Ball ',
+    handle: 'magic-ball',
+    composition,
+    intent: ' magic 8 ball ',
+    recipeId: 'magic-8-ball',
+    telemetry: { telemetryTier: 'match_only', telemetryConsent: true }
+  }), {
+    capsuleId: 'cap_1',
     name: 'Magic Ball',
     handle: 'magic-ball',
     intent: 'magic 8 ball',
