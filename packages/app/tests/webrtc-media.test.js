@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -277,7 +278,7 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     return { ok: true, json: async () => ({}) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -286,7 +287,7 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     await api.connectPeer('u_z_peer')
     assert.equal(gumCalls.length, 1)
@@ -334,14 +335,14 @@ test('createPeerManager resolves offer glare using polite/impolite roles', async
 test('call-plugin wires socket call.signal listener and exposes mediaState', async () => {
   const listeners = new Map()
   let unsubscribed = false
-  const api = (await callPlugin.client.context({}))({
+  const api = (await callPlugin.client.context(testContext({})))(testContext({
     socket: {
       on: (event, cb) => {
         listeners.set(event, cb)
         return () => { unsubscribed = true }
       }
     }
-  })
+  }))
 
   const started = await api.start('room-webrtc', 'voice')
   assert.equal(started.mediaState, 'no-device')
@@ -384,7 +385,7 @@ test('call-plugin signals occupied participant clients and wraps the call key to
     return { ok: true, json: async () => ({}) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -393,7 +394,7 @@ test('call-plugin signals occupied participant clients and wraps the call key to
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
 
     // The joiner targets the peer's occupied client id, never "default".
@@ -470,7 +471,7 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
     return { ok: true, status: 200, json: async () => ({}) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -479,7 +480,7 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     assert.equal(signals.length, 1)
     await api.end()
@@ -544,7 +545,7 @@ test('call-plugin rotates and redistributes the call key when participants join 
     })).toString('base64')
   })
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -553,7 +554,7 @@ test('call-plugin rotates and redistributes the call key when participants join 
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     await sendEphemeral('u_z_old', 'client_old_123456', peerPublicKey())
     assert.equal(callKeysTo('client_old_123456'), 1)
@@ -608,7 +609,7 @@ test('call-plugin records remote video media state signals from peers', async ()
     return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -617,7 +618,7 @@ test('call-plugin records remote video media state signals from peers', async ()
           return () => {}
         }
       }
-    })
+    }))
     api.onChange((active) => events.push(active))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     const sendState = (videoEnabled) => handlers.get('call.signal')({
@@ -674,7 +675,7 @@ test('call-plugin ends the session when the last remote peer sends leave', async
     return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -683,7 +684,7 @@ test('call-plugin ends the session when the last remote peer sends leave', async
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     await handlers.get('call.signal')({
       call_id: 'call-1',
@@ -738,7 +739,7 @@ test('call-plugin keeps a group call alive when one of several remote peers leav
     return { ok: true, status: 200, json: async () => ({}) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
       socket: {
@@ -747,7 +748,7 @@ test('call-plugin keeps a group call alive when one of several remote peers leav
           return () => {}
         }
       }
-    })
+    }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     // Initial ephemeral keys go to both existing group peers.
     assert.ok(signals.some((s) => s.target_client_id === 'client_peer_b_123456'))
@@ -778,7 +779,7 @@ test('call-plugin keeps a group call alive when one of several remote peers leav
 })
 
 test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifiedSignal verifies', async () => {
-  const api = (await sessionPlugin.client.context({}))({})
+  const api = (await sessionPlugin.client.context(testContext({})))(testContext({}))
   const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
   const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
 
@@ -800,7 +801,7 @@ test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifi
 
 test('call plugin surfaces incoming calls from call.started events', async () => {
   const handlers = new Map()
-  const api = (await callPlugin.client.context({}))({
+  const api = (await callPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     socket: {
       on: (event, handler) => {
@@ -808,7 +809,7 @@ test('call plugin surfaces incoming calls from call.started events', async () =>
         return () => {}
       }
     }
-  })
+  }))
 
   handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2', mode: 'video' })
   assert.equal(api.incoming()?.callId, 'c1')
@@ -840,7 +841,7 @@ test('call plugin reads current session/client id after startup and skips TURN f
     return { ok: true, status: 200, json: async () => ({ call_id: 'c1' }) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => session },
       socket: {
         on: (event, handler) => {
@@ -850,7 +851,7 @@ test('call plugin reads current session/client id after startup and skips TURN f
       },
       capabilities: { get: async () => ({ call_backend: 'livekit' }) },
       turn: { credentials: async () => { throw new Error('TURN should be skipped for LiveKit') } }
-    })
+    }))
     session = { user_id: 'u1', displayName: 'Alice' }
 
     handlers.get('call.started')({ call_id: 'own-call', room_id: 'r1', initiator_id: 'u1' })
@@ -876,8 +877,9 @@ test('call plugin resolves cached room and locally learned caller names for inco
   let refreshes = 0
   let nicknames = [{ user_id: 'u2', nickname: 'Bobby' }]
   let peerNames = { u2: 'Bob' }
-  const api = (await callPlugin.client.context({}))({
+  const api = (await callPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
+    i18n: { t: () => '' },
     chat: {
       cachedRoomName: async () => cachedName,
       roomMetadata: async () => {
@@ -897,7 +899,7 @@ test('call plugin resolves cached room and locally learned caller names for inco
         return () => {}
       }
     }
-  })
+  }))
 
   handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2', mode: 'voice' })
   assert.equal(api.incoming()?.callerName, '@u2')
@@ -970,8 +972,9 @@ test('call-plugin resolves decrypted room names for server call history', async 
     return { ok: true, status: 200, json: async () => ({}) }
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
+      i18n: { t: () => '' },
       storage: {
         openSqlite: async () => ({
           repos: {
@@ -990,7 +993,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
         }
       },
       socket: { on: () => () => {} }
-    })
+    }))
     const entries = await api.loadServerHistory('room-1')
     assert.equal(refreshes, 1)
     assert.equal(entries[0].roomName, 'Phone Renamed')
@@ -1006,7 +1009,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
 
 test('call plugin settles incoming calls from call.started events', async () => {
   const handlers = new Map()
-  const api = (await callPlugin.client.context({}))({
+  const api = (await callPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     socket: {
       on: (event, handler) => {
@@ -1014,7 +1017,7 @@ test('call plugin settles incoming calls from call.started events', async () => 
         return () => {}
       }
     }
-  })
+  }))
 
   handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
   assert.equal(api.incoming()?.callId, 'c1')
@@ -1039,7 +1042,7 @@ test('call plugin honours the default call mode and ringtone preferences', async
     close() {}
   }
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u1' }) },
       preferences: {
         get: (key) => ({
@@ -1048,7 +1051,7 @@ test('call plugin honours the default call mode and ringtone preferences', async
         })[key]
       },
       socket: { on: () => () => {} }
-    })
+    }))
 
     assert.equal(api.preCallDraft().mode, 'video')
     api.receiveIncoming({ callId: 'c1', roomId: 'r1' })

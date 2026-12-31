@@ -75,14 +75,14 @@ export default definePlugin({
           sessionUserId = null
           if (previous) void close(previous).catch(() => {})
         }
-        instanceContext?.auth?.onSessionChange?.(apply)
-        apply(instanceContext?.auth?.session?.() ?? null)
+        instanceContext.auth.onSessionChange(apply)
+        apply(instanceContext.auth.session() ?? null)
       }
 
       return (instanceContext) => {
         wireSession(instanceContext)
 
-        const currentUserId = () => sessionUserId ?? instanceContext?.auth?.session?.()?.user_id ?? null
+        const currentUserId = () => sessionUserId ?? instanceContext.auth.session()?.user_id ?? null
         const ensureDb = async () => {
           const userId = currentUserId()
           if (!userId) throw new Error('Storage requires an authenticated session')

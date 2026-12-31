@@ -89,7 +89,7 @@
     })
 
     const sync = async () => {
-      await blocked.ready?.()
+      await blocked.ready()
       const items = blocked.list()
       state.hasBlocked = items.length > 0
       store.set(items.map((id) => ({ id })))

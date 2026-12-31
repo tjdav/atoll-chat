@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -78,7 +79,7 @@ const createChatContext = () => {
 
 test('sent messages are mirrored into SQLite while legacy stays authoritative', async () => {
   const { messages, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const sent = await chat.send('r1', 'hello world', { dispatch: false })
   const row = messages.rows.get(sent.id)
@@ -94,7 +95,7 @@ test('sent messages are mirrored into SQLite while legacy stays authoritative', 
 
 test('message notifications mark only initial local sends', async () => {
   const { instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const seen = []
   chat.onMessage((message, detail) => seen.push({ plaintext: message.plaintext, detail }))
 
@@ -107,7 +108,7 @@ test('message notifications mark only initial local sends', async () => {
 
 test('attachments are linked to their message when sent', async () => {
   const { attachments, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const file = new File([new Uint8Array(2048)], 'report.txt', { type: 'text/plain' })
   const meta = await chat.uploadAttachment('r1', file)
@@ -131,7 +132,7 @@ test('attachments are linked to their message when sent', async () => {
 
 test('multiple attachments are linked to one message', async () => {
   const { attachments, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const first = await chat.uploadAttachment('r1', new File([new Uint8Array(100)], 'a.txt', { type: 'text/plain' }))
   const second = await chat.uploadAttachment('r1', new File([new Uint8Array(200)], 'b.txt', { type: 'text/plain' }))
@@ -148,7 +149,7 @@ test('multiple attachments are linked to one message', async () => {
 
 test('reactions are mirrored as rows and removed when toggled off', async () => {
   const { reactions, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const sent = await chat.send('r1', 'hi', { dispatch: false })
   const liked = await chat.toggleReaction('r1', sent.id, '👍')
@@ -167,7 +168,7 @@ test('reactions are mirrored as rows and removed when toggled off', async () => 
 
 test('listMessages reconstructs messages and aggregates reactions from SQLite', async () => {
   const { instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   await chat.send('r1', 'first', { dispatch: false })
   const second = await chat.send('r1', 'second', { dispatch: false })
@@ -190,7 +191,7 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
 
 test('reply previews resolve original attachment, voice, sticker, and link metadata', async () => {
   const { messages, attachments, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   messages.rows.set('m-gallery', {
     message_id: 'm-gallery',
@@ -350,7 +351,7 @@ test('voice transcripts persist locally and are returned with messages', async (
     created_at: 1,
     send_state: 'sent'
   })
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const saved = await chat.saveTranscript('r1', 'm-voice', { text: 'hello', mode: 'fast', transcribedAt: 123 })
   assert.deepEqual(saved.transcript, { text: 'hello', mode: 'fast', transcribedAt: 123 })
   const [message] = await chat.listMessages('r1')
@@ -359,7 +360,7 @@ test('voice transcripts persist locally and are returned with messages', async (
 
 test('blocked senders are excluded from messages and reaction counts', async () => {
   const { messages, reactions, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   messages.rows.set('m-blocked', {
     message_id: 'm-blocked', room_id: 'r1', sender_id: 'u-blocked', plaintext: 'spam', created_at: 1, send_state: 'sent'
@@ -414,7 +415,7 @@ test('synced ciphertext history is decrypted once and cached in the row', async 
     send_state: 'sent'
   })
 
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const first = await chat.listMessages('r1')
   assert.equal(first[0].plaintext, 'secret text')
   assert.equal(decryptCalls, 1)
@@ -452,7 +453,7 @@ test('synced messages unwrap the attachment manifest into rows', async () => {
     mls: () => ({ hasGroup: () => true, decryptMessage: async () => ({ plaintext: manifest }) })
   }
 
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const [message] = await chat.listMessages('r1')
 
   assert.equal(message.plaintext, 'photo')
@@ -467,7 +468,7 @@ test('synced messages unwrap the attachment manifest into rows', async () => {
 
 test('edits archive previous versions locally', async () => {
   const { instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const sent = await chat.send('r1', 'first version', { dispatch: false })
   await chat.updateMessage('r1', sent.id, 'second version')
@@ -480,7 +481,7 @@ test('edits archive previous versions locally', async () => {
 
 test('a room timer stamps expires_at on new messages only', async () => {
   const { messages, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   const before = await chat.send('r1', 'no timer yet', { dispatch: false })
   assert.equal(messages.rows.get(before.id).expires_at, null)
@@ -502,7 +503,7 @@ test('expired messages are purged in full and announced', async () => {
       .filter((row) => row.expires_at != null && row.expires_at <= params[0])
       .map((row) => ({ message_id: row.message_id, room_id: row.room_id, expires_at: row.expires_at }))
   }
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   messages.rows.set('old', { message_id: 'old', room_id: 'r1', expires_at: 100 })
   messages.rows.set('future', { message_id: 'future', room_id: 'r1', expires_at: Date.now() + 60_000 })
@@ -521,7 +522,7 @@ test('expired messages are purged in full and announced', async () => {
 
 test('room summaries expose unread counts, mentions and the last preview', async () => {
   const { messages, readState, instanceContext } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   messages.rows.set('m1', { message_id: 'm1', room_id: 'r1', sender_id: 'u2', plaintext: 'first', created_at: 1 })
   messages.rows.set('m2', {
@@ -549,7 +550,7 @@ test('room summaries expose unread counts, mentions and the last preview', async
 test('read-state updates notify listeners for the conversation list', async () => {
   const { messages, instanceContext } = createChatContext()
   instanceContext.settings = { get: (key) => key === 'readReceipts' ? false : true }
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const seen = []
   chat.onReadStateChange((roomId) => seen.push(roomId))
 
@@ -566,7 +567,7 @@ test('read-state updates notify listeners for the conversation list', async () =
 test('rapid per-room read-state writes finish in order', async () => {
   const { readState, instanceContext } = createChatContext()
   instanceContext.settings = { get: (key) => key === 'readReceipts' ? false : true }
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const originalUpsert = readState.repo.upsert
   let releaseFirst
   readState.repo.upsert = async (row) => {
@@ -587,7 +588,7 @@ test('rapid per-room read-state writes finish in order', async () => {
 
 test('reordering rooms persists positions and listRooms honours them', async () => {
   const { instanceContext, rooms, roomOrder } = createChatContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
 
   for (const id of ['r1', 'r2', 'r3']) {
     await rooms.repo.upsert({ room_id: id, name: id.toUpperCase(), created_at: 1, updated_at: 1 })

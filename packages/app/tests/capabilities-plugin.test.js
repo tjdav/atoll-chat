@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -19,7 +20,7 @@ const withFetch = async (capabilities, run) => {
 
 test('capabilities are fetched once and cached', async () => {
   await withFetch({ version: '3.0.6', calling: true, websocket: { protocol: 'pusher-v7', url: 'wss://ws' } }, async (calls) => {
-    const api = (await capabilitiesPlugin.client.context({}))({})
+    const api = (await capabilitiesPlugin.client.context(testContext({})))(testContext({}))
     const first = await api.get()
     const second = await api.get()
     assert.equal(first, second)
@@ -42,7 +43,7 @@ test('capabilities are fetched once and cached', async () => {
 
 test('a different major version marks the server incompatible', async () => {
   await withFetch({ version: '4.1.0' }, async () => {
-    const api = (await capabilitiesPlugin.client.context({}))({})
+    const api = (await capabilitiesPlugin.client.context(testContext({})))(testContext({}))
     await api.get()
     assert.equal(api.incompatible(), true)
   })
@@ -52,7 +53,7 @@ test('a failed fetch falls back to defaults and is not cached', async () => {
   const original = globalThis.fetch
   globalThis.fetch = async () => ({ ok: false, status: 503 })
   try {
-    const api = (await capabilitiesPlugin.client.context({}))({})
+    const api = (await capabilitiesPlugin.client.context(testContext({})))(testContext({}))
     const capabilities = await api.get()
     assert.equal(capabilities.version, undefined)
     assert.equal(api.has('calling'), false)

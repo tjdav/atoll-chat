@@ -176,8 +176,8 @@
           profileChanged,
           signal
         })
-        void Promise.resolve(chat?.shareProfile?.()).catch(() => {})
-        void Promise.resolve(chat?.repairRoomNames?.()).catch(() => {})
+        void Promise.resolve(chat.shareProfile()).catch(() => {})
+        void Promise.resolve(chat.repairRoomNames()).catch(() => {})
         pendingRemoval = false
         pendingAvatarBlob = null
         uploadedAvatarMeta = null
@@ -289,7 +289,7 @@
       requestAnimationFrame(() => requestAnimationFrame(applyFocusIntent))
     }
 
-    auth.onSessionChange?.(() => { if (!avatarDirty) void loadStoredAvatar() }, signal)
+    auth.onSessionChange(() => { if (!avatarDirty) void loadStoredAvatar() }, signal)
     signal.addEventListener('abort', () => {
       closeCrop()
       revokePreview()

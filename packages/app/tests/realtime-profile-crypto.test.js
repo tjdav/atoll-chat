@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -26,9 +27,9 @@ test('profile-crypto seals and opens display names with AES-256-GCM (>=28 bytes 
 })
 
 test('chat.startRealtime dispatches Sockudo message.new, message.edited, reaction.added, and message.deleted into storage', async () => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   await storage.openSqlite('u-rt', { driver: createNodeDriver() })
-  const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const cryptoApi = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
   const plaintextCrypto = {
     mls: () => ({
       hasGroup: () => true,
@@ -59,12 +60,12 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
     connect: async () => {}
   }
 
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { session: () => ({ user_id: 'u-rt' }) },
     storage,
     crypto: plaintextCrypto,
     socket: fakeSocket
-  })
+  }))
 
   const received = []
   const ac = new AbortController()

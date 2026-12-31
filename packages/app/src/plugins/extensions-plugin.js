@@ -55,7 +55,7 @@ export default ({ extensions = [], components = [], mode } = {}) => {
           reg.add(ext)
         }
 
-        const effectiveMode = pluginContext?.config?.mode || 'production'
+        const effectiveMode = pluginContext.config.mode
         let runtime = null
         let booted = false
 
@@ -70,9 +70,7 @@ export default ({ extensions = [], components = [], mode } = {}) => {
             })
             if (!booted) {
               booted = true
-              if (instanceContext?.command && typeof instanceContext.command.register === 'function') {
-                runtime.registerCommands(instanceContext.command)
-              }
+              runtime.registerCommands(instanceContext.command)
               runtime.registerAll()
             }
           }

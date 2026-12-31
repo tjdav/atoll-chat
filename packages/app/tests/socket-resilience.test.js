@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -174,7 +175,7 @@ test('socket channel auth prefers the in-memory session token over secure storag
   }
   setSessionToken('memory-token')
   try {
-    const api = (await socketPlugin.client.context({}))({
+    const api = (await socketPlugin.client.context(testContext({})))(testContext({
       capabilities: {
         get: async () => ({
           websocket: {
@@ -190,7 +191,7 @@ test('socket channel auth prefers the in-memory session token over secure storag
           return 'secure-token'
         }
       }
-    })
+    }))
     api.subscribeChannel('private-user-u1')
     await api.connect()
     instances[0].establish('9.9')

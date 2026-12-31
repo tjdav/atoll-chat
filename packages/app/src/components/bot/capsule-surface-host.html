@@ -113,19 +113,16 @@
       rootEl.style.margin = '0'
       return clamped
     }
-    const readSavedPosition = () => normalizePosition(preferences?.get?.(positionPreferenceKey()))
+    const readSavedPosition = () => normalizePosition(preferences.get(positionPreferenceKey()))
     if (isDraggable()) {
       const saved = readSavedPosition()
       if (saved) applyPosition(saved)
     }
-    let unsubscribePosition = null
-    if (typeof preferences?.subscribe === 'function') {
-      unsubscribePosition = preferences.subscribe(positionPreferenceKey(), () => {
-        if (drag || !isDraggable()) return
-        const saved = readSavedPosition()
-        if (saved) applyPosition(saved)
-      })
-    }
+    const unsubscribePosition = preferences.subscribe(positionPreferenceKey(), () => {
+      if (drag || !isDraggable()) return
+      const saved = readSavedPosition()
+      if (saved) applyPosition(saved)
+    })
 
     const previousFocus = document.activeElement
     if (isDialog()) {
@@ -196,7 +193,7 @@
       const latest = drag.latest
       drag = null
       headerEl.releasePointerCapture?.(event?.pointerId)
-      if (latest && typeof preferences?.set === 'function') {
+      if (latest) {
         try {
           Promise.resolve(preferences.set(positionPreferenceKey(), latest)).catch(() => {})
         } catch {}

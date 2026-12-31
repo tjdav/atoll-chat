@@ -64,7 +64,7 @@ export default defineExtension({
       event: 'chat:composer-insert',
       schema: { text: 'string', roomId: 'string?' },
       handler: (detail, ctx) => {
-        ctx.storeActions?.set?.('composerInsert', { ...detail, ts: Date.now() })
+        ctx.storeActions.set('composerInsert', { ...detail, ts: Date.now() })
       }
     },
     {
@@ -73,21 +73,13 @@ export default defineExtension({
       handler: async (detail, ctx) => {
         let cardData = null
         try { cardData = detail.cardData ? JSON.parse(detail.cardData) : null } catch {}
-        const entry = ctx.chat?.addLocal
-          ? await ctx.chat.addLocal(detail.roomId, detail.content, detail.sourceExtId ?? 'core.chat', {
-              contentType: detail.contentType,
-              cardData,
-              localSend: detail.localSend === true
-            })
-          : {
-              id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              roomId: detail.roomId,
-              content: detail.content,
-              sourceExtId: detail.sourceExtId ?? 'core.chat',
-              createdAt: Date.now()
-            }
-        const current = ctx.storeActions?.get?.('localMessages') ?? []
-        ctx.storeActions?.set?.('localMessages', [...current, entry])
+        const entry = await ctx.chat.addLocal(detail.roomId, detail.content, detail.sourceExtId ?? 'core.chat', {
+          contentType: detail.contentType,
+          cardData,
+          localSend: detail.localSend === true
+        })
+        const current = ctx.storeActions.get('localMessages') ?? []
+        ctx.storeActions.set('localMessages', [...current, entry])
       }
     }
   ],

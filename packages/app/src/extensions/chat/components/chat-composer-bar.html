@@ -243,7 +243,7 @@
       state.showCamera = category === 'mobile'
     }
     syncMobileCamera(platform.category())
-    platform.onResize?.((category) => syncMobileCamera(category), signal)
+    platform.onResize((category) => syncMobileCamera(category), signal)
 
     /** Grows the textarea from one line to six, then scrolls internally. */
     const autosize = () => {
@@ -308,7 +308,7 @@
 
       let members = []
       try {
-        const token = auth.getToken?.()
+        const token = auth.getToken()
         const res = await fetch(`/api/v1/rooms/${encodeURIComponent(activeRoomId())}/members`, {
           headers: token ? { authorization: `Bearer ${token}` } : {}
         })
@@ -394,7 +394,7 @@
     void import('../../../lib/chat/typing.js').then(({ createTypingEmitter }) => {
       if (signal.aborted) return
       typingEmitter = createTypingEmitter({
-        emit: (roomId, active) => { chat.sendTyping?.(roomId, active) }
+        emit: (roomId, active) => { chat.sendTyping(roomId, active) }
       })
       if (pendingTyping) typingEmitter.input(pendingTyping.roomId, pendingTyping.hasText)
     }).catch(() => {})
@@ -409,7 +409,7 @@
     const draftRoomId = () => router.getRoute().id || 'default'
     const saveDraftFor = (roomId) => {
       if (activeEdit) return
-      void chat.saveDraft?.(roomId, inputEl.value, activeReply?.id ?? null)
+      void chat.saveDraft(roomId, inputEl.value, activeReply?.id ?? null)
     }
     const saveDraftNow = () => {
       if (draftTimer) {
@@ -425,7 +425,7 @@
     }
     const restoreDraft = async (roomId) => {
       const seq = ++restoreSeq
-      const draft = await chat.getDraft?.(roomId).catch?.(() => null)
+      const draft = await chat.getDraft(roomId).catch(() => null)
       if (seq !== restoreSeq || signal.aborted) return
       // Never overwrite text (or a send that already consumed it) typed while
       // the draft lookup was in flight.
@@ -433,11 +433,11 @@
       inputEl.value = draft?.text ?? ''
       updateSendState()
       if (!draft?.replyTo) return
-      const messages = await chat.listMessages?.(roomId).catch?.(() => []) ?? []
+      const messages = await chat.listMessages(roomId).catch(() => []) ?? []
       if (seq !== restoreSeq || signal.aborted) return
       const original = messages.find((message) => message.id === draft.replyTo)
       if (!original) return
-      const peers = await Promise.resolve(chat.listPeerNames?.()).catch(() => ({})) ?? {}
+      const peers = await Promise.resolve(chat.listPeerNames()).catch(() => ({})) ?? {}
       if (seq !== restoreSeq || signal.aborted) return
       const sender = original.sender === 'You'
         ? i18n.t('chat.you')
@@ -524,7 +524,7 @@
     let historyDraft = ''
     const browseHistory = (delta) => {
       // delta: +1 walks to older entries (ArrowUp), -1 back to newer ones.
-      const entries = command.history?.() ?? []
+      const entries = command.history() ?? []
       if (entries.length === 0) return false
       if (historyIndex === -1) {
         if (delta < 0) return false
@@ -709,17 +709,17 @@
       if (mentionCache.has(roomId)) return mentionCache.get(roomId)
       let members = []
       try {
-        const token = auth.getToken?.()
+        const token = auth.getToken()
         const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
           headers: token ? { authorization: `Bearer ${token}` } : {}
         })
         const body = res.ok ? await res.json().catch(() => ({})) : {}
         members = Array.isArray(body) ? body : (body.members ?? [])
       } catch {}
-      const self = auth.session?.()?.user_id
+      const self = auth.session()?.user_id
       // Per-room aliases win over the server display name (V2-125).
       const aliases = new Map(
-        ((await chat.listNicknames?.(roomId).catch?.(() => [])) ?? []).map((row) => [row.user_id, row.nickname])
+        ((await chat.listNicknames(roomId).catch(() => [])) ?? []).map((row) => [row.user_id, row.nickname])
       )
       const users = members
         .map((member, index) => {
@@ -900,7 +900,7 @@
     inputEl.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
       if (event.defaultPrevented) return
-      if (platform?.category?.() === 'mobile' && softKeyboardOpen()) return
+      if (platform.category() === 'mobile' && softKeyboardOpen()) return
       if (settings.get('enterToSend') === false) return
       event.preventDefault()
       void sendComposer()
@@ -991,8 +991,8 @@
         const isImage = isImageFile(entry.file)
         const kind = attachmentHelpers?.attachmentKind?.(mimeType) ?? 'document'
         const previewUrl = entry.filePreviewUrl ||
-          (isImage && entry.meta ? chat.attachmentPreviewUrl?.(entry.meta) : null) ||
-          (kind === 'video' && entry.meta ? chat.attachmentThumbnailPreviewUrl?.(entry.meta) : null)
+          (isImage && entry.meta ? chat.attachmentPreviewUrl(entry.meta) : null) ||
+          (kind === 'video' && entry.meta ? chat.attachmentThumbnailPreviewUrl(entry.meta) : null)
         tile.dataset.attachmentKind = isImage ? 'image' : kind
 
         const existingThumb = tile.querySelector('.composer-attachment__thumb')
@@ -1255,7 +1255,7 @@
       }
       const picker = document.createElement('chat-emoji-picker')
       picker.setAttribute('context', 'composer')
-      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      const theme = chat.roomTheme(activeRoomId()) ?? 'default'
       picker.dataset.chatTheme = theme
       // Phones present the picker as a bottom sheet (client spec §7.2).
       const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')?.matches)
@@ -1306,22 +1306,22 @@
       const seq = ++readySeq
       let ready = true
       try {
-        const status = await chat.roomStatus?.(roomId)
+        const status = await chat.roomStatus(roomId)
         ready = status == null || status === 'ready'
       } catch {}
       if (seq !== readySeq || signal.aborted) return
       state.roomNotReady = !ready
     }
-    chat.onRoomsChange?.(() => { void refreshRoomReady() }, signal)
+    chat.onRoomsChange(() => { void refreshRoomReady() }, signal)
 
     let lastRoomId = activeRoomId()
     let roomBotCommandNames = []
     let roomBotCommandSeq = 0
     const loadRoomBotCommands = async (roomId) => {
       const seq = ++roomBotCommandSeq
-      for (const name of roomBotCommandNames) command.unregister?.(name)
+      for (const name of roomBotCommandNames) command.unregister(name)
       roomBotCommandNames = []
-      if (!roomId || !bot?.listRoomBots) return
+      if (!roomId) return
       try {
         const [{ buildBotSlashCommands, createBotSlashHandler }, raw] = await Promise.all([
           import('../../../lib/bot/slash-commands.js'),
@@ -1341,7 +1341,7 @@
           }
         }))).filter(Boolean)
         if (seq !== roomBotCommandSeq || signal.aborted) return
-        const botCommands = buildBotSlashCommands({ bots, role: chat.roomRole?.(roomId) ?? null })
+        const botCommands = buildBotSlashCommands({ bots, role: chat.roomRole(roomId) ?? null })
         for (const cmd of botCommands) {
           const registered = command.register({
             ...cmd,
@@ -1362,7 +1362,7 @@
     }
     void loadRoomBotCommands(lastRoomId)
     signal.addEventListener('abort', () => {
-      for (const name of roomBotCommandNames) command.unregister?.(name)
+      for (const name of roomBotCommandNames) command.unregister(name)
       roomBotCommandNames = []
     }, { once: true })
 
@@ -1417,7 +1417,7 @@
     }, { signal })
 
     const deliverBotCommandResult = async (commandId, roomId, abortSignal) => {
-      if (!commandId || !bot?.waitForBotCommandResult) return
+      if (!commandId) return
       try {
         const key = await bot.ensureUserEncryptionKey()
         const outcome = await bot.waitForBotCommandResult({
@@ -1446,7 +1446,7 @@
       const roomId = activeRoomId()
       const status = state.roomNotReady
         ? 'pending'
-        : (chat.roomStatusNow?.(roomId) ?? 'ready')
+        : (chat.roomStatusNow(roomId) ?? 'ready')
       if (status !== 'ready') {
         state.roomNotReady = true
         void refreshRoomReady()
@@ -1466,7 +1466,7 @@
         inputEl.value = ''
         state.paletteOpen = false
         updateSendState()
-        void chat.clearDraft?.(roomId)
+        void chat.clearDraft(roomId)
         // The queue now owns these uploads and their preview URLs.
         clearAttachments({ abort: false, revoke: false })
         if (activeReply) clearContext()
@@ -1489,7 +1489,7 @@
       inputEl.value = ''
       state.paletteOpen = false
       updateSendState()
-      void chat.clearDraft?.(roomId)
+      void chat.clearDraft(roomId)
 
       if (activeEdit) {
         const targetId = activeEdit.id

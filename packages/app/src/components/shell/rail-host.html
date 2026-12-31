@@ -217,7 +217,7 @@
 
     // Floating tooltip helper: hover and keyboard focus, never on the bottom bar.
     const attachTooltip = (element, label, placement, abortSignal) => {
-      if (!floating?.openSurface || !label) return
+      if (!floating.openSurface || !label) return
       let handle = null
       let opening = false
       let wanted = false

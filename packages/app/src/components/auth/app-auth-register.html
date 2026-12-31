@@ -477,7 +477,7 @@
         })
 
         await auth.storeDerivedKeys(oprfToken)
-        await auth.rememberUsername?.(rawUsername, finished.user_id)
+        await auth.rememberUsername(rawUsername, finished.user_id)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         if (Array.isArray(finished.recovery_codes) && finished.recovery_codes.length > 0) {

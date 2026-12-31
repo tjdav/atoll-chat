@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -18,7 +19,7 @@ function stubFetch(responses) {
 }
 
 test('MLS two-phase commit merges on 2xx', async () => {
-  const api = (await cryptoPlugin.client.context({}))({})
+  const api = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
   const { calls, restore } = stubFetch([ok({ epoch: 1 }), ok()])
   try {
     const result = await api.commitPendingProposals('room-1', ['proposal-1'])
@@ -33,7 +34,7 @@ test('MLS two-phase commit merges on 2xx', async () => {
 })
 
 test('MLS commit on 409 clears, processes winner, and retries', async () => {
-  const api = (await cryptoPlugin.client.context({}))({})
+  const api = (await cryptoPlugin.client.context(testContext({})))(testContext({}))
   const conflict = { ok: false, status: 409, json: async () => ({ winner: 'remote-commit' }) }
   const { calls, restore } = stubFetch([conflict, ok(), ok({ epoch: 2 }), ok()])
   const winners = []
@@ -53,7 +54,7 @@ test('MLS commit on 409 clears, processes winner, and retries', async () => {
 })
 
 test('KT leaf hash prefixes 0x00 and internal hash prefixes 0x01', async () => {
-  const api = ktPlugin.client.context({})({})
+  const api = ktPlugin.client.context(testContext({}))(testContext({}))
   const leaf = new Uint8Array([1, 2, 3])
   const left = new Uint8Array([4, 5])
   const right = new Uint8Array([6, 7])
@@ -68,7 +69,7 @@ test('KT leaf hash prefixes 0x00 and internal hash prefixes 0x01', async () => {
 })
 
 test('KT verifyLeaf compares against the server-computed hash', async () => {
-  const api = ktPlugin.client.context({})({})
+  const api = ktPlugin.client.context(testContext({}))(testContext({}))
   const leaf = new Uint8Array([9, 8, 7])
   const hash = await api.leafHash(leaf)
   const hex = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -77,7 +78,7 @@ test('KT verifyLeaf compares against the server-computed hash', async () => {
 })
 
 test('security plugin derives a stable safety number and reports identity changes', async () => {
-  const api = (await securityPlugin.client.context({}))({})
+  const api = (await securityPlugin.client.context(testContext({})))(testContext({}))
   const publicKey = new Uint8Array(32).fill(7)
   const ownKey = new Uint8Array(32).fill(9)
   const first = await api.safetyNumber(publicKey, ownKey)

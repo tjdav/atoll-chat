@@ -80,17 +80,17 @@ export default definePlugin({
             Promise.resolve(callUI.addListener('notificationAction', (event) => {
               const roomId = event?.room_id ?? event?.roomId
               if (!roomId) return
-              instanceContext?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(roomId) })
+              instanceContext.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(roomId) })
             })).catch(() => {})
           }
           onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
             const data = action?.notification?.data ?? {}
             if (!data.room_id) return
-            instanceContext?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(data.room_id) })
+            instanceContext.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(data.room_id) })
           })
           onNativePushEvent(target.plugin, 'pushNotificationReceived', (notification) => {
             const data = notification?.data ?? {}
-            instanceContext?.notificationRouter?.show?.({
+            instanceContext.notificationRouter.show({
               title: notification?.title ?? 'Atoll Chat',
               body: notification?.body ?? '',
               roomId: data.room_id,
@@ -114,7 +114,7 @@ export default definePlugin({
           workerContainer.addEventListener('message', (event) => {
             if (event.data?.type !== 'MARK_ROOM_READ') return
             const roomId = String(event.data.roomId ?? '')
-            if (roomId) Promise.resolve(instanceContext?.chat?.markRoomRead?.(roomId)).catch(() => {})
+            if (roomId) Promise.resolve(instanceContext.chat.markRoomRead(roomId)).catch(() => {})
           })
         }
 
@@ -128,7 +128,7 @@ export default definePlugin({
         const supported = () => Boolean(nativeTarget()) || webPushSupported()
 
         const authHeaders = () => {
-          const current = instanceContext?.auth?.getToken?.() ?? token
+          const current = instanceContext.auth.getToken() ?? token
           return current ? { authorization: `Bearer ${current}` } : {}
         }
 
@@ -155,7 +155,7 @@ export default definePlugin({
           const target = nativeTarget()
           const platform = target ? target.platform : (webPushSupported() ? 'web' : null)
           if (!platform) return { available: false, platform: null, reason: 'unsupported', vapidKey: null }
-          const capabilities = await Promise.resolve(instanceContext?.capabilities?.get?.()).catch(() => null)
+          const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
           if (capabilities?.push_enabled === false) {
             return { available: false, platform, reason: 'server-disabled', vapidKey: null }
           }
@@ -236,7 +236,7 @@ export default definePlugin({
 
           /** VAPID public key advertised by the server, or null. */
           async vapidKey() {
-            const capabilities = await instanceContext?.capabilities?.get?.()
+            const capabilities = await instanceContext.capabilities.get()
             return capabilities?.push_vapid_public_key ?? null
           },
 
@@ -274,7 +274,7 @@ export default definePlugin({
                     token: deviceToken,
                     notificationPreviewKey,
                     voipToken,
-                    notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+                    notificationPreviewsEnabled: instanceContext.preferences.get('app:notificationPreviews') !== false,
                     deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
                     userAgent: globalThis.navigator?.userAgent ?? null
                   }))
@@ -449,7 +449,7 @@ export default definePlugin({
           if (!target) return null
           if (readOptOut()) return null
           if (readNativePushState(nativeStorage())) return null
-          if (!instanceContext?.auth?.getToken?.()) return null
+          if (!instanceContext.auth.getToken()) return null
           const provider = await providerStatus()
           if (!provider.available) {
             lastError = provider.reason
@@ -463,14 +463,14 @@ export default definePlugin({
           }
         }
         if (nativeTarget()) {
-          instanceContext?.auth?.onSessionChange?.((session) => {
+          instanceContext.auth.onSessionChange((session) => {
             if (session) void autoSubscribe()
           })
           void autoSubscribe()
           const syncNativeSubscription = async (voipTokenOverride = null) => {
             const target = nativeTarget()
             const current = readNativePushState(nativeStorage())
-            if (!target || !current?.token || !instanceContext?.auth?.getToken?.()) return
+            if (!target || !current?.token || !instanceContext.auth.getToken()) return
             try {
               await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
               const voipToken = target.platform === 'ios'
@@ -484,7 +484,7 @@ export default definePlugin({
                   token: current.token,
                   notificationPreviewKey: await ensureNotificationPreviewKey(),
                   voipToken,
-                  notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+                  notificationPreviewsEnabled: instanceContext.preferences.get('app:notificationPreviews') !== false,
                   deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
                   userAgent: globalThis.navigator?.userAgent ?? null
                 }))
@@ -499,7 +499,7 @@ export default definePlugin({
               }
             } catch {}
           }
-          instanceContext?.preferences?.subscribe?.('app:notificationPreviews', () => {
+          instanceContext.preferences.subscribe('app:notificationPreviews', () => {
             void syncNativeSubscription()
           })
           if (nativeTarget()?.platform === 'ios') {

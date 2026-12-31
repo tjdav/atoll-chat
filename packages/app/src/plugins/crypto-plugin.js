@@ -47,7 +47,7 @@ export default definePlugin({
       return (instanceContext) => {
 
         const getToken = () => getSessionToken()
-        const getUserId = () => instanceContext?.auth?.session?.()?.user_id ?? null
+        const getUserId = () => instanceContext.auth.session()?.user_id ?? null
 
         const getClientId = async () => {
           try {
@@ -139,14 +139,14 @@ export default definePlugin({
 
             let databaseKey = null
             try {
-              const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+              const raw = await instanceContext.secureStorage.get('derived:identity_private_key')
               if (raw) {
                 const padded = String(raw).replace(/-/g, '+').replace(/_/g, '/')
                 const exportBytes = Uint8Array.from(
                   atob(padded + '='.repeat((4 - (padded.length % 4)) % 4)),
                   (char) => char.charCodeAt(0)
                 )
-                databaseKey = instanceContext?.auth?.mlsKeystoreKey?.(exportBytes) ?? null
+                databaseKey = instanceContext.auth.mlsKeystoreKey(exportBytes) ?? null
               }
             } catch {}
 
@@ -199,12 +199,22 @@ export default definePlugin({
         const shareRoomKeyAfterAdd = async (roomId) => {
           for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
-              if (await instanceContext?.chat?.shareRoomKey?.(roomId)) return true
+              if (await instanceContext.chat.shareRoomKey(roomId)) return true
             } catch {
               // Retry once; the room key message is what lets the joiner read history.
             }
           }
           return false
+        }
+
+        const openMlsDb = async () => {
+          const userId = getUserId()
+          if (!userId) return null
+          const session = await instanceContext.storage.open(userId)
+          return {
+            get: async (_table, key) => session.meta.get(key),
+            put: async (_table, key, value) => session.meta.set(key, value)
+          }
         }
 
         return {
@@ -217,9 +227,9 @@ export default definePlugin({
           decryptPreference: decryptPreferenceValue,
 
           mlsSync: {
-            ensureKeyPackages: (opts = {}) => ensureKeyPackages({
+            ensureKeyPackages: async (opts = {}) => ensureKeyPackages({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               userId: opts.userId ?? getUserId() ?? 'anon',
               clientId: opts.clientId ?? (canUseCoreCrypto ? undefined : opts.clientId),
               token: opts.token ?? getToken(),
@@ -228,30 +238,30 @@ export default definePlugin({
               // encrypted per-user store available at this plugin level. The
               // client id keeps each device's rotation clock separate.
               meta: {
-                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
-                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+                get: (key) => instanceContext.preferences.get(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext.preferences.set(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
               }
             }),
-            createRoomGroup: (roomId, userId) => createEncryptedRoomGroup({
+            createRoomGroup: async (roomId, userId) => createEncryptedRoomGroup({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               roomId,
               userId: userId ?? getUserId() ?? 'anon'
             }),
-            restoreRoomGroup: (roomId) => restoreRoomGroup({
+            restoreRoomGroup: async (roomId) => restoreRoomGroup({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               roomId
             }),
-            persistRoomGroup: (roomId) => persistRoomGroup({
+            persistRoomGroup: async (roomId) => persistRoomGroup({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               roomId
             }),
             addMember: async (opts) => {
               const result = await addMemberByUserId({
                 mls: mlsEngine,
-                db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+                db: await openMlsDb(),
                 clientId: opts.clientId ?? (await getClientId()),
                 token: opts.token ?? getToken(),
                 ...opts
@@ -264,7 +274,7 @@ export default definePlugin({
               const result = await processPendingAdds({
                 ...opts,
                 mls: mlsEngine,
-                db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+                db: await openMlsDb(),
                 selfUserId: getUserId(),
                 clientId: opts.clientId ?? (await getClientId()),
                 token: opts.token ?? getToken()
@@ -274,14 +284,14 @@ export default definePlugin({
             },
             pollWelcomes: async (opts = {}) => pollAndJoinWelcomes({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               token: opts.token ?? getToken(),
               clientId: opts.clientId ?? (await getClientId())
             }),
-            processPendingRemoves: (opts = {}) => processPendingRemoves({
+            processPendingRemoves: async (opts = {}) => processPendingRemoves({
               ...opts,
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               selfUserId: getUserId(),
               clientId: opts.clientId,
               token: opts.token ?? getToken()
@@ -290,12 +300,12 @@ export default definePlugin({
 
           /** KeyPackage lifecycle (V2-89): replenish, count and manual rotation. */
           keyPackages: {
-            replenish: (opts = {}) => ensureKeyPackages({
+            replenish: async (opts = {}) => ensureKeyPackages({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               meta: {
-                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
-                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+                get: (key) => instanceContext.preferences.get(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext.preferences.set(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
               },
               userId: getUserId() ?? 'anon',
               clientId: opts.clientId,
@@ -309,12 +319,12 @@ export default definePlugin({
               const body = await res.json().catch(() => ({}))
               return keyPackageCountForClient(body, opts.clientId)
             },
-            rotate: (opts = {}) => ensureKeyPackages({
+            rotate: async (opts = {}) => ensureKeyPackages({
               mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              db: await openMlsDb(),
               meta: {
-                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
-                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+                get: (key) => instanceContext.preferences.get(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext.preferences.set(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
               },
               userId: getUserId() ?? 'anon',
               clientId: opts.clientId,

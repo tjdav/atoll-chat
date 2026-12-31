@@ -165,10 +165,9 @@
           return
         }
         let assetResolver = null
-        if (typeof capsule.createAssetResolver === 'function' && bot?.api && typeof bot.decryptCapsuleAsset === 'function') {
+        if (typeof bot.decryptCapsuleAsset === 'function') {
           try {
             assetResolver = capsule.createAssetResolver({
-              api: bot.api,
               capsuleId: identity.capsuleId,
               version: identity.version,
               decrypt: async (_ciphertext, asset) => {

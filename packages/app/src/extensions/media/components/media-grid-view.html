@@ -143,7 +143,7 @@
       thumbSeq.set(raw.id, seq)
       void (async () => {
         try {
-          const thumb = await chat?.downloadAttachmentThumbnail?.(raw)
+          const thumb = await chat.downloadAttachmentThumbnail(raw)
           if (!thumb || signal.aborted || thumbSeq.get(raw.id) !== seq) return
           if (thumbUrls.has(raw.id)) URL.revokeObjectURL(thumbUrls.get(raw.id))
           const url = URL.createObjectURL(thumb)
@@ -191,13 +191,13 @@
       previewTimer = setTimeout(async () => {
         previewTimer = null
         if (token !== previewToken) return
-        let url = chat?.attachmentPreviewUrl?.(raw) ?? null
+        let url = chat.attachmentPreviewUrl(raw) ?? null
         if (!url && raw.thumbnailFileId && raw.thumbnailKey === null) {
           // local-only media can still preview from cached bytes
           url = blobCache.url(raw.id)
         }
         if (!url) {
-          try { url = await chat?.loadAttachmentPreview?.(raw) } catch {}
+          try { url = await chat.loadAttachmentPreview(raw) } catch {}
         }
         if (!url || token !== previewToken || !tile.isConnected) return
         const video = document.createElement('video')
@@ -213,7 +213,7 @@
         previewVideoEl = video
         previewTile = tile
         tile.insertBefore(video, tile.querySelector('.media-tile__badge'))
-        void video.play?.().catch?.(() => {})
+        void video.play?.().catch(() => {})
       }, delay)
     }
 

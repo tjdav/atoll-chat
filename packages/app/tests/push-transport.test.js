@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -80,10 +81,10 @@ test('web push subscribe registers the worker and stores the subscription', asyn
       new Response(JSON.stringify({ id: 'sub-1' }), { status: 201, headers: { 'content-type': 'application/json' } })
     ])
     try {
-      const api = (await pushPlugin.client.context({}))({
+      const api = (await pushPlugin.client.context(testContext({})))(testContext({
         auth: { getToken: () => 'token-1' },
         capabilities: { get: async () => ({ push_vapid_public_key: encode(vapidKey) }) }
-      })
+      }))
 
       assert.equal(api.supported(), true)
       assert.equal(api.permission(), 'granted')
@@ -107,11 +108,11 @@ test('web push subscribe registers the worker and stores the subscription', asyn
 
 test('web push reports the current subscription state', async () => {
   await withBrowserGlobals(async () => {
-    const api = (await pushPlugin.client.context({}))({})
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(await api.subscription(), null)
   })
   await withBrowserGlobals(async () => {
-    const api = (await pushPlugin.client.context({}))({})
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({}))
     const current = await api.subscription()
     assert.equal(current.endpoint, 'https://push.example/abc')
     assert.equal(current.p256dh, 'p256dh-key')
@@ -123,12 +124,12 @@ test('web push subscribe is skipped without permission or a VAPID key', async ()
   await withBrowserGlobals(async () => {
     globalThis.Notification.permission = 'denied'
     globalThis.Notification.requestPermission = async () => 'denied'
-    const denied = (await pushPlugin.client.context({}))({ capabilities: { get: async () => ({ push_vapid_public_key: 'key' }) } })
+    const denied = (await pushPlugin.client.context(testContext({})))(testContext({ capabilities: { get: async () => ({ push_vapid_public_key: 'key' }) } }))
     assert.equal(await denied.subscribe(), null)
 
     globalThis.Notification.permission = 'granted'
     globalThis.Notification.requestPermission = async () => 'granted'
-    const noKey = (await pushPlugin.client.context({}))({ capabilities: { get: async () => ({}) } })
+    const noKey = (await pushPlugin.client.context(testContext({})))(testContext({ capabilities: { get: async () => ({}) } }))
     assert.equal(await noKey.subscribe(), null)
   })
 })
@@ -136,7 +137,7 @@ test('web push subscribe is skipped without permission or a VAPID key', async ()
 test('push status reflects server and provider availability', async () => {
   await withBrowserGlobals(async () => {
     const vapidKey = encode(crypto.getRandomValues(new Uint8Array(65)))
-    const api = (await pushPlugin.client.context({}))({
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({
       capabilities: {
         get: async () => ({
           push_enabled: true,
@@ -144,14 +145,14 @@ test('push status reflects server and provider availability', async () => {
           push_providers: { web: true, desktop: true, ios: false, android: false }
         })
       }
-    })
+    }))
     const status = await api.status()
     assert.equal(status.kind, 'disabled')
     assert.equal(status.providerAvailable, true)
     assert.equal(status.permission, 'granted')
     assert.equal(status.subscribed, false)
 
-    const disabled = (await pushPlugin.client.context({}))({
+    const disabled = (await pushPlugin.client.context(testContext({})))(testContext({
       capabilities: {
         get: async () => ({
           push_enabled: true,
@@ -159,20 +160,20 @@ test('push status reflects server and provider availability', async () => {
           push_providers: { web: false, desktop: false, ios: false, android: false }
         })
       }
-    })
+    }))
     assert.equal((await disabled.status()).kind, 'unavailable')
     assert.equal((await disabled.status()).providerReason, 'provider-unavailable')
     assert.equal(await disabled.subscribe(), null)
     assert.equal((await disabled.status()).error, 'provider-unavailable')
 
-    const serverOff = (await pushPlugin.client.context({}))({
+    const serverOff = (await pushPlugin.client.context(testContext({})))(testContext({
       capabilities: {
         get: async () => ({
           push_enabled: false,
           push_providers: { web: false, desktop: false, ios: false, android: false }
         })
       }
-    })
+    }))
     assert.equal((await serverOff.status()).kind, 'unavailable')
     assert.equal((await serverOff.status()).providerReason, 'server-disabled')
     assert.equal(await serverOff.subscribe(), null)
@@ -238,10 +239,10 @@ const withNativePushGlobals = async (run, {
 
 test('native push opt-out prevents automatic registration and disable persists it', async () => {
   await withNativePushGlobals(async ({ calls, storage, fetchCalls }) => {
-    const api = (await pushPlugin.client.context({}))({
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({
       auth: { getToken: () => 'token-1' },
       capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
-    })
+    }))
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(calls.permission, 0)
     assert.equal(fetchCalls.length, 0)
@@ -269,10 +270,10 @@ test('native push reports missing build config and disabled server providers', a
   await withNativePushGlobals(async ({ calls, fetchCalls }) => {
     // Missing Firebase configuration makes CallUI.pushAvailable() false.
     globalThis.window.Capacitor.Plugins.CallUI = { pushAvailable: async () => ({ available: false }) }
-    const api = (await pushPlugin.client.context({}))({
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({
       auth: { getToken: () => null },
       capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
-    })
+    }))
     const status = await api.status()
     assert.equal(status.kind, 'unavailable')
     assert.equal(status.providerReason, 'native-unavailable')
@@ -281,9 +282,9 @@ test('native push reports missing build config and disabled server providers', a
     assert.equal(fetchCalls.length, 0)
 
     delete globalThis.window.Capacitor.Plugins.CallUI
-    const providerOff = (await pushPlugin.client.context({}))({
+    const providerOff = (await pushPlugin.client.context(testContext({})))(testContext({
       capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: false } }) }
-    })
+    }))
     const offStatus = await providerOff.status()
     assert.equal(offStatus.kind, 'unavailable')
     assert.equal(offStatus.providerReason, 'provider-unavailable')
@@ -299,7 +300,7 @@ test('web push unsubscribe revokes the server row and the browser subscription',
       new Response(null, { status: 204 })
     ])
     try {
-      const api = (await pushPlugin.client.context({}))({ auth: { getToken: () => 'token-1' } })
+      const api = (await pushPlugin.client.context(testContext({})))(testContext({ auth: { getToken: () => 'token-1' } }))
       assert.equal(await api.unsubscribe(), true)
       assert.equal(calls[0].url, '/api/v1/users/me/push-subscriptions')
       assert.equal(calls[1].url, '/api/v1/users/me/push-subscriptions/sub-1')
@@ -313,7 +314,7 @@ test('web push unsubscribe revokes the server row and the browser subscription',
 
 test('web push notifications reach the app until the subscription aborts', async () => {
   await withBrowserGlobals(async ({ listeners }) => {
-    const api = (await pushPlugin.client.context({}))({})
+    const api = (await pushPlugin.client.context(testContext({})))(testContext({}))
     const seen = []
     const controller = new AbortController()
     api.onNotification((payload) => seen.push(payload), controller.signal)
@@ -330,9 +331,9 @@ test('web push notifications reach the app until the subscription aborts', async
 test('the mark-read notification action forwards the room to chat', async () => {
   const marked = []
   await withBrowserGlobals(async ({ listeners }) => {
-    (await pushPlugin.client.context({}))({
+    (await pushPlugin.client.context(testContext({})))(testContext({
       chat: { markRoomRead: async (roomId) => { marked.push(roomId) } }
-    })
+    }))
 
     listeners.get('message')({ data: { type: 'MARK_ROOM_READ', roomId: 'r1' } })
     listeners.get('message')({ data: { type: 'other' } })

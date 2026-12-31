@@ -164,7 +164,7 @@
       const seq = ++loadSeq
       let rooms = []
       try {
-        rooms = chat.listCachedRooms ? await chat.listCachedRooms() : await chat.listRooms()
+        rooms = await chat.listCachedRooms()
       } catch {
         rooms = []
       }
@@ -172,7 +172,7 @@
       allRooms = Array.isArray(rooms) ? rooms.filter((room) => room?.id) : []
       renderRooms()
       try {
-        const remote = await chat.listRooms?.()
+        const remote = await chat.listRooms()
         if (seq !== loadSeq || signal.aborted || !Array.isArray(remote)) return
         allRooms = remote.filter((room) => room?.id)
         renderRooms()

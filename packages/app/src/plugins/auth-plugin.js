@@ -45,25 +45,6 @@ export default definePlugin({
       const encodeBase64Url = (bytes) => btoa(String.fromCharCode(...bytes))
         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
-      // Populate the in-memory token before any component runs (Phase 1 is
-      // awaited during plugin initialization). Legacy Web Storage tokens are
-      // migrated into secure storage and deleted.
-      {
-        const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
-        const storage = _pluginContext?.secureStorage
-        if (legacy) {
-          setSessionToken(legacy)
-          if (typeof storage?.set === 'function') {
-            try {
-              await storage.set('session_token', legacy)
-              globalThis.localStorage?.removeItem?.('atoll_session_token')
-            } catch {}
-          }
-        } else {
-          const stored = await Promise.resolve(storage?.get?.('session_token')).catch(() => null)
-          if (stored) setSessionToken(stored)
-        }
-      }
       const {
         deriveProfileKey,
         sealProfileField,
@@ -111,9 +92,9 @@ export default definePlugin({
 
       const readCachedIdentity = async (instanceContext, token) => {
         if (!token) return null
+        const raw = await instanceContext.secureStorage.get(SESSION_CACHE_KEY)
+        if (!raw) return null
         try {
-          const raw = await instanceContext?.secureStorage?.get?.(SESSION_CACHE_KEY)
-          if (!raw) return null
           const parsed = JSON.parse(String(raw))
           if (!parsed || parsed.version !== SESSION_CACHE_VERSION) return null
           if (parsed.tokenHash !== tokenFingerprint(token)) return null
@@ -138,25 +119,29 @@ export default definePlugin({
       const writeCachedIdentity = async (instanceContext, next, token) => {
         if (!next?.user_id || !token) return
         try {
-          await instanceContext?.secureStorage?.set?.(SESSION_CACHE_KEY, JSON.stringify({
+          await instanceContext.secureStorage.set(SESSION_CACHE_KEY, JSON.stringify({
             version: SESSION_CACHE_VERSION,
             tokenHash: tokenFingerprint(token),
             session: next
           }))
-        } catch {}
+        } catch (error) {
+          console.warn('[auth] failed to persist session cache', error)
+        }
       }
 
       const clearCachedIdentity = async (instanceContext) => {
         try {
-          await instanceContext?.secureStorage?.delete?.(SESSION_CACHE_KEY)
-        } catch {}
+          await instanceContext.secureStorage.delete(SESSION_CACHE_KEY)
+        } catch (error) {
+          console.warn('[auth] failed to clear session cache', error)
+        }
       }
 
       const readStoredUsername = async (instanceContext, userId) => {
         if (!userId) return ''
+        const raw = await instanceContext.secureStorage.get(ACCOUNT_USERNAME_KEY)
+        if (!raw) return ''
         try {
-          const raw = await instanceContext?.secureStorage?.get?.(ACCOUNT_USERNAME_KEY)
-          if (!raw) return ''
           const parsed = JSON.parse(String(raw))
           if (!parsed || parsed.user_id !== userId) return ''
           return String(parsed.username ?? '').trim()
@@ -169,12 +154,13 @@ export default definePlugin({
         const trimmed = String(username ?? '').trim()
         if (!trimmed || !userId) return false
         try {
-          await instanceContext?.secureStorage?.set?.(ACCOUNT_USERNAME_KEY, JSON.stringify({
+          await instanceContext.secureStorage.set(ACCOUNT_USERNAME_KEY, JSON.stringify({
             user_id: String(userId),
             username: trimmed
           }))
           return true
-        } catch {
+        } catch (error) {
+          console.warn('[auth] failed to persist account username', error)
           return false
         }
       }
@@ -206,7 +192,7 @@ export default definePlugin({
         if (!cached) return null
         session = cached
         sessionFromCache = true
-        instanceContext?.storeActions?.set?.('user', cached)
+        instanceContext.storeActions.set('user', cached)
         notify(cached)
         return cached
       }
@@ -214,7 +200,7 @@ export default definePlugin({
       const saveActiveSession = async (instanceContext, next, token) => {
         session = next
         sessionFromCache = false
-        instanceContext?.storeActions?.set?.('user', next)
+        instanceContext.storeActions.set('user', next)
         notify(next)
         await writeCachedIdentity(instanceContext, next, token)
         return next
@@ -223,20 +209,20 @@ export default definePlugin({
       const clearLocalSession = async (instanceContext) => {
         clearSessionToken()
         try {
-          await instanceContext?.secureStorage?.delete?.('session_token')
+          await instanceContext.secureStorage.delete('session_token')
         } catch {}
         try {
-          await instanceContext?.secureStorage?.delete?.(ACCOUNT_USERNAME_KEY)
+          await instanceContext.secureStorage.delete(ACCOUNT_USERNAME_KEY)
         } catch {}
         await clearCachedIdentity(instanceContext)
         session = null
         sessionFromCache = false
-        instanceContext?.storeActions?.set?.('user', null)
+        instanceContext.storeActions.set('user', null)
         notify(null)
       }
 
       const resolveProfileKey = async (instanceContext) => {
-        const exportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        const exportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
         if (!exportKey) return null
         return deriveProfileKey(exportKey)
       }
@@ -282,19 +268,12 @@ export default definePlugin({
         const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
         if (legacy) {
           token = setSessionToken(legacy)
-          const storage = instanceContext?.secureStorage
-          if (typeof storage?.set === 'function') {
-            try {
-              await storage.set('session_token', legacy)
-              globalThis.localStorage?.removeItem?.('atoll_session_token')
-            } catch {}
-          }
+          await instanceContext.secureStorage.set('session_token', legacy)
+          globalThis.localStorage?.removeItem?.('atoll_session_token')
           return token
         }
         if (!token) {
-          const stored = await Promise.resolve()
-            .then(() => instanceContext?.secureStorage?.get?.('session_token'))
-            .catch(() => null)
+          const stored = await instanceContext.secureStorage.get('session_token')
           token = setSessionToken(stored)
         }
         return token || null
@@ -326,9 +305,9 @@ export default definePlugin({
           if (!token) return false
           const tokenBytes = typeof token === 'string' ? decodeBase64Url(token) : token
           const derive = (info) => expand(sha256, tokenBytes, new TextEncoder().encode(info), 32)
-          await instanceContext?.secureStorage?.set?.('derived:display_name_key', encodeBase64Url(derive('display-name-encryption-v1')))
-          await instanceContext?.secureStorage?.set?.('derived:device_name_key', encodeBase64Url(derive('device-name-encryption-v1')))
-          await instanceContext?.secureStorage?.set?.('derived:preferences_key', encodeBase64Url(derive('preferences-encryption-v1')))
+          await instanceContext.secureStorage.set('derived:display_name_key', encodeBase64Url(derive('display-name-encryption-v1')))
+          await instanceContext.secureStorage.set('derived:device_name_key', encodeBase64Url(derive('device-name-encryption-v1')))
+          await instanceContext.secureStorage.set('derived:preferences_key', encodeBase64Url(derive('preferences-encryption-v1')))
           return true
         },
         /** Key for the encrypted CoreCrypto keystore (MLS state at rest). */
@@ -370,7 +349,7 @@ export default definePlugin({
           const token = getSessionToken()
           return uploadUserAvatar(squareBlob, {
             token,
-            processAttachment: instanceContext?.media?.processAttachment,
+            processAttachment: instanceContext.media.processAttachment,
             signal: opts.signal
           })
         },
@@ -434,7 +413,7 @@ export default definePlugin({
           }
           session = next
           sessionFromCache = false
-          instanceContext?.storeActions?.set?.('user', next)
+          instanceContext.storeActions.set('user', next)
           notify(next)
           await writeCachedIdentity(instanceContext, next, token)
           return next
@@ -567,7 +546,7 @@ export default definePlugin({
           if (next?.session_token) setSessionToken(next.session_token)
           else if (next === null) clearSessionToken()
           if (next) {
-            instanceContext?.storeActions?.set?.('user', next)
+            instanceContext.storeActions.set('user', next)
           }
           notify(next)
         },

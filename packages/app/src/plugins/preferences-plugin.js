@@ -86,14 +86,14 @@ export default definePlugin({
 
         let raw = null
         try {
-          raw = await instanceContext?.secureStorage?.get?.('derived:preferences_key')
+          raw = await instanceContext.secureStorage.get('derived:preferences_key')
         } catch {}
         keyBytes = raw ? decode(raw) : null
 
         let sqlite = null
         if (keyBytes) {
           try {
-            sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+            sqlite = await instanceContext.storage.openSqlite(userId)
           } catch {}
         }
         repo = sqlite?.repos?.userPreferences ?? null
@@ -260,18 +260,18 @@ export default definePlugin({
       }
 
       const loadInstance = (instanceContext, userId) => loadFor(instanceContext, userId).then(async () => {
-        const capabilities = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+        const capabilities = await instanceContext.capabilities.get().catch(() => null)
         const limit = Number(capabilities?.preferences_max_encrypted_bytes)
         if (Number.isFinite(limit) && limit > 0) maxEncryptedBytes = limit
       })
 
       return (instanceContext) => {
-        loading = loadInstance(instanceContext, instanceContext?.auth?.session?.()?.user_id ?? null)
-        instanceContext?.auth?.onSessionChange?.((session) => {
+        loading = loadInstance(instanceContext, instanceContext.auth.session()?.user_id ?? null)
+        instanceContext.auth.onSessionChange((session) => {
           loading = loadInstance(instanceContext, session?.user_id ?? null)
         })
         // Live cross-device updates arrive on the user channel.
-        instanceContext?.socket?.on?.(SOCKET_EVENTS.preferenceUpdated, (event) => applyRemotePreference(event?.key))
+        instanceContext.socket.on(SOCKET_EVENTS.preferenceUpdated, (event) => applyRemotePreference(event?.key))
         return api
       }
     }

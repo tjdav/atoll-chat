@@ -295,7 +295,7 @@
         if (now < (previewNextAttempt.get(roomId) ?? 0)) continue
         previewNextAttempt.set(roomId, now + PREVIEW_PREVIEW_RETRY_MS)
         previewActive.add(roomId)
-        Promise.resolve(chat.decryptRoomPreview?.(roomId))
+        Promise.resolve(chat.decryptRoomPreview(roomId))
           .then(() => scheduleSync())
           .catch(() => {})
           .finally(() => {
@@ -356,7 +356,7 @@
     const refreshRemoteRooms = () => {
       if (refreshInFlight) return refreshInFlight
       refreshInFlight = Promise.resolve()
-        .then(() => chat.listRooms?.())
+        .then(() => chat.listRooms())
         .catch(() => null)
         .finally(() => {
           refreshInFlight = null
@@ -380,9 +380,9 @@
       // the list stays visible: on mobile it would hide the list the user
       // just asked for. A plain list route (deliberate back) is left alone.
       const route = router.getRoute()
-      const listVisible = platform?.category?.() !== 'mobile'
+      const listVisible = platform.category() !== 'mobile'
       if (listVisible && !route?.id && (route?.detail === 'chat' || (!route?.list && !route?.detail))) {
-        const last = chat.lastVisitedRoomId?.()
+        const last = chat.lastVisitedRoomId()
         if (last && rooms.some((room) => room.id === last)) {
           router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: last })
           return
@@ -409,51 +409,49 @@
           ? chat.roomOverviews(roomIds).catch(() => ({}))
           : Promise.resolve({}),
         roomIds.length > 0
-          ? Promise.resolve(chat.listPeerNames?.()).catch(() => ({}))
+          ? Promise.resolve(chat.listPeerNames()).catch(() => ({}))
           : Promise.resolve({})
       ])
       if (seq !== renderSeq || signal.aborted) return
       // Status changes notify through onRoomsChange; do not reschedule on
       // every successful reconcile or the list would refetch in a loop.
-      if (chat.reconcileRoomStatuses) {
-        void chat.reconcileRoomStatuses(roomIds).catch(() => {})
-      }
+      void chat.reconcileRoomStatuses(roomIds).catch(() => {})
       const statuses = new Map(filtered.map((room) => [
         room.id,
-        overviews[room.id]?.status ?? chat.roomStatusNow?.(room.id) ?? 'ready'
+        overviews[room.id]?.status ?? chat.roomStatusNow(room.id) ?? 'ready'
       ]))
       const rowStates = await Promise.all(filtered.map(async (room) => {
         const overview = overviews[room.id] ?? {}
         const status = statuses.get(room.id) ?? 'ready'
         const syncing = status === 'pending'
-        const summary = overview.summary ?? (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
+        const summary = overview.summary ?? (await chat.roomSummary(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = overview.metadata !== undefined
           ? overview.metadata
-          : await chat.roomMetadata?.(room.id).catch?.(() => null)
+          : await chat.roomMetadata(room.id).catch(() => null)
         const directTitle = metadata?.direct
           ? String(room.name ?? metadata.name ?? '').trim()
           : ''
-        const typingIds = chat.typingUsers?.(room.id) ?? []
+        const typingIds = chat.typingUsers(room.id) ?? []
         const typing = typingIds.map((id) => resolveSenderLabel(id, {
           peerName: peerNames[id] ?? null,
           directRoomTitle: directTitle
         }))
         const draft = overview.draft !== undefined
           ? overview.draft
-          : await chat.getDraft?.(room.id).catch?.(() => null)
+          : await chat.getDraft(room.id).catch(() => null)
         // Custom avatars are encrypted attachments; the legacy inline data
         // URL still renders when present.
         let avatarSrc = metadata?.avatar ||
           (metadata?.avatar_meta
-            ? (chat.attachmentPreviewUrl?.(metadata.avatar_meta) ??
-               await chat.loadAttachmentPreview?.(metadata.avatar_meta).catch?.(() => null) ??
+            ? (chat.attachmentPreviewUrl(metadata.avatar_meta) ??
+               await chat.loadAttachmentPreview(metadata.avatar_meta).catch(() => null) ??
                '')
             : '')
         if (!avatarSrc) {
-          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
+          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar(room.id, metadata)).catch(() => '') ?? ''
         }
         const previewPending = Boolean(overview.previewPending)
-        const outboundState = chat.outboundRoomState?.(room.id) ?? null
+        const outboundState = chat.outboundRoomState(room.id) ?? null
         const rowState = { status, summary, typing, typingIds, peerNames, directTitle, draft, outboundState, item: null }
         const item = {
           id: room.id,
@@ -464,7 +462,7 @@
           label: room.name || unnamedRoomLabel,
           subtitle: subtitleFor(rowState),
           isActive: room.id === activeId,
-          muted: Boolean(chat.isRoomMuted?.(room.id)),
+          muted: Boolean(chat.isRoomMuted(room.id)),
           syncing,
           outboundState,
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
@@ -582,20 +580,20 @@
     }, { signal })
 
     chat.onRoomsChange(scheduleSync, signal)
-    chat.onMembershipChange?.(() => { void refreshRemoteRooms() }, signal)
-    chat.onUserAvatarChange?.(scheduleSync, signal)
-    chat.onPeerProfileChange?.(scheduleSync, signal)
-    chat.onTyping?.(({ roomId }) => {
+    chat.onMembershipChange(() => { void refreshRemoteRooms() }, signal)
+    chat.onUserAvatarChange(scheduleSync, signal)
+    chat.onPeerProfileChange(scheduleSync, signal)
+    chat.onTyping(({ roomId }) => {
       const state = roomRowState.get(roomId)
       if (!state) return
-      state.typingIds = chat.typingUsers?.(roomId) ?? []
+      state.typingIds = chat.typingUsers(roomId) ?? []
       state.typing = state.typingIds.map((id) => resolveSenderLabel(id, {
         peerName: state.peerNames[id] ?? null,
         directRoomTitle: state.directTitle
       }))
       patchRoomRow(roomId)
     }, signal)
-    chat.onDraftChange?.(({ roomId, draft }) => {
+    chat.onDraftChange(({ roomId, draft }) => {
       const state = roomRowState.get(roomId)
       if (!state) return
       state.draft = draft
@@ -603,13 +601,13 @@
     }, signal)
     // Unread counts and previews change with every message; render from SQLite
     // immediately instead of refetching the room list from the server.
-    chat.onMessage?.(scheduleSync, signal)
-    chat.onRoomOutboundChange?.((event) => {
+    chat.onMessage(scheduleSync, signal)
+    chat.onRoomOutboundChange((event) => {
       const roomId = event?.roomId
       if (!roomId) return
       const rowState = roomRowState.get(roomId)
       if (!rowState) return
-      const outboundState = chat.outboundRoomState?.(roomId) ?? null
+      const outboundState = chat.outboundRoomState(roomId) ?? null
       if (rowState.outboundState === outboundState) return
       rowState.outboundState = outboundState
       const next = { ...rowState.item, outboundState }
@@ -617,7 +615,7 @@
       store.update(roomId, next)
     }, signal)
     let readStateTimer = null
-    chat.onReadStateChange?.(() => {
+    chat.onReadStateChange(() => {
       clearTimeout(readStateTimer)
       readStateTimer = setTimeout(scheduleSync, 100)
     }, signal)

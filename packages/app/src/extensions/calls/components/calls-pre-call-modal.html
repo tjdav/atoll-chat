@@ -177,11 +177,11 @@
     const addMemberBtn = refs('addMemberBtn')
     const selectedEl = refs('selectedEl')
     const previewVideo = refs('previewVideo')
-    const isPhoneDevice = () => platform?.category?.() === 'mobile' ||
+    const isPhoneDevice = () => platform.category() === 'mobile' ||
       (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
     const phone = isPhoneDevice()
-    state.presentation = platform?.category?.() === 'mobile' ? 'fullscreen' : 'modal'
-    state.canFlip = (platform?.category?.() ?? 'desktop') !== 'desktop'
+    state.presentation = platform.category() === 'mobile' ? 'fullscreen' : 'modal'
+    state.canFlip = (platform.category() ?? 'desktop') !== 'desktop'
     state.hideSpeaker = !phone
     state.speakerOn = phone ? false : true
     state.previewStatus = i18n.t('calls.you')
@@ -296,24 +296,24 @@
     }
 
     const loadConversations = async () => {
-      const rooms = (await Promise.resolve(chat.listRooms?.()).catch?.(() => [])) ?? []
+      const rooms = (await Promise.resolve(chat.listRooms()).catch(() => [])) ?? []
       const items = await Promise.all((Array.isArray(rooms) ? rooms : []).map(async (room) => {
         let metadata = null
-        try { metadata = await chat.roomMetadata?.(room.id) } catch {}
+        try { metadata = await chat.roomMetadata(room.id) } catch {}
         metadataById.set(room.id, metadata)
         let avatarSrc = metadata?.avatar || ''
         if (!avatarSrc && metadata?.avatar_meta) {
-          const preview = chat.attachmentPreviewUrl?.(metadata.avatar_meta) ?? ''
+          const preview = chat.attachmentPreviewUrl(metadata.avatar_meta) ?? ''
           if (preview) avatarSrc = preview
           else {
-            try { avatarSrc = await chat.loadAttachmentPreview?.(metadata.avatar_meta) ?? '' } catch {}
+            try { avatarSrc = await chat.loadAttachmentPreview(metadata.avatar_meta) ?? '' } catch {}
           }
         }
         if (!avatarSrc) {
-          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
+          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar(room.id, metadata)).catch(() => '') ?? ''
         }
         const resolvedName = room.name ||
-          await Promise.resolve(chat.roomTitle?.(room.id, metadata)).catch?.(() => '') ||
+          await Promise.resolve(chat.roomTitle(room.id, metadata)).catch(() => '') ||
           metadata?.name || ''
         const name = String(resolvedName).trim() || i18n.t('calls.untitled')
         return { id: room.id, name, avatarSrc }
@@ -400,7 +400,7 @@
       state.errorText = ''
       state.addBusy = true
       try {
-        const token = auth.getToken?.()
+        const token = auth.getToken()
         const usernameToken = await resolveUsernameToken(username)
         const res = await fetch('/api/v1/users/lookup', {
           method: 'POST',
@@ -434,7 +434,7 @@
           name: memberLabel(peerNames[userId], username),
           username
         })
-        await Promise.resolve(chat.rememberPeerName?.(userId, username)).catch(() => false)
+        await Promise.resolve(chat.rememberPeerName(userId, username)).catch(() => false)
         memberInput.value = ''
         state.memberQuery = ''
         state.memberError = ''
@@ -451,10 +451,10 @@
     }
 
     const findExistingDirectRoom = async (targetUserId) => {
-      const existing = await Promise.resolve(chat?.findDirectRoomForPeer?.(targetUserId)).catch(() => null)
+      const existing = await Promise.resolve(chat.findDirectRoomForPeer(targetUserId)).catch(() => null)
       if (existing?.id) return existing
-      const selfId = auth.session?.()?.user_id
-      const token = auth.getToken?.()
+      const selfId = auth.session()?.user_id
+      const token = auth.getToken()
       if (!selfId || !token) return null
       for (const room of conversations) {
         const metadata = metadataById.get(room.id)
@@ -487,7 +487,7 @@
         direct,
         fallback: i18n.t('calls.untitled')
       })
-      const session = auth?.session?.()
+      const session = auth.session()
       const memberSnapshot = buildMemberNameSnapshot({
         self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
         members: memberEntries
@@ -497,15 +497,15 @@
         : { name, name_auto: true, member_names: memberSnapshot }
       if (!pendingRoom) {
         const room = await chat.createRoom(name)
-        try { await chat.updateRoomMetadata?.(room.id, metadataPatch) } catch {}
-        try { await crypto?.mlsSync?.createRoomGroup?.(room.id, auth?.session?.()?.user_id ?? 'anon') } catch {}
-        try { await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }) } catch {}
+        try { await chat.updateRoomMetadata(room.id, metadataPatch) } catch {}
+        try { await crypto.mlsSync.createRoomGroup(room.id, auth.session()?.user_id ?? 'anon') } catch {}
+        try { await crypto.mlsSync.processPendingAdds({ roomId: room.id }) } catch {}
         pendingRoom = { room: { ...room, name }, name, added: new Set() }
         conversations = [{ id: room.id, name, avatarSrc: '' }, ...conversations.filter((entry) => entry.id !== room.id)]
       } else if (pendingRoom.name !== name) {
         pendingRoom.name = name
         try {
-          await chat.updateRoomMetadata?.(pendingRoom.room.id, metadataPatch)
+          await chat.updateRoomMetadata(pendingRoom.room.id, metadataPatch)
         } catch {}
         conversations = conversations.map((entry) => entry.id === pendingRoom.room.id ? { ...entry, name } : entry)
       }
@@ -514,7 +514,7 @@
       for (const person of choices) {
         if (pendingRoom.added.has(person.userId)) continue
         try {
-          await crypto?.mlsSync?.addMember?.({ roomId: pendingRoom.room.id, targetUserId: person.userId })
+          await crypto.mlsSync.addMember({ roomId: pendingRoom.room.id, targetUserId: person.userId })
           pendingRoom.added.add(person.userId)
         } catch (error) {
           failed.push(person.userId)
@@ -525,9 +525,9 @@
         state.errorText = i18n.t('calls.addFailedAll')
         return { ok: false }
       }
-      void Promise.resolve(chat.shareProfile?.(pendingRoom.room.id)).catch(() => {})
+      void Promise.resolve(chat.shareProfile(pendingRoom.room.id)).catch(() => {})
       if (failed.length > 0) {
-        notificationRouter?.show?.({
+        notificationRouter.show({
           id: `call-member-failed:${pendingRoom.room.id}`,
           roomId: pendingRoom.room.id,
           title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
@@ -654,7 +654,7 @@
       void startCall(event.detail ?? {})
     }, { signal })
 
-    void Promise.resolve(chat.listPeerNames?.())
+    void Promise.resolve(chat.listPeerNames())
       .then((names) => { peerNames = names ?? {} })
       .catch(() => {})
 

@@ -49,7 +49,7 @@ export default definePlugin({
         }
         const platformCategory = () => {
           try {
-            return instanceContext?.platform?.category?.() ?? null
+            return instanceContext.platform.category() ?? null
           } catch {
             return null
           }
@@ -200,7 +200,7 @@ export default definePlugin({
 
         const manifestUrlFor = async () => {
           if (kokoroManifestUrl) return kokoroManifestUrl
-          const caps = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+          const caps = await instanceContext.capabilities.get().catch(() => null)
           const base = caps?.tts_models_base_url || caps?.stt_models_base_url
           if (!base) return '/models/manifest.json'
           try {
@@ -230,7 +230,7 @@ export default definePlugin({
         }
         const publishKokoroVoices = async () => {
           if (kokoroVoicesLoaded) return voicesCache
-          const caps = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+          const caps = await instanceContext.capabilities.get().catch(() => null)
           const ttsModels = Array.isArray(caps?.tts_models) ? caps.tts_models : []
           const listed = ttsModels.find((model) => model?.id === kokoroModelId) ??
             ttsModels.find((model) => /kokoro/i.test(String(model?.id ?? '')))
@@ -315,7 +315,7 @@ export default definePlugin({
           if (typeof AudioCtx !== 'function') throw new Error('speech_audio_unavailable')
           audioContext ??= new AudioCtx()
           if (audioContext.state === 'suspended' && typeof audioContext.resume === 'function') {
-            await audioContext.resume().catch?.(() => {})
+            await audioContext.resume().catch(() => {})
           }
           return audioContext
         }

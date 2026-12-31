@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -6,7 +7,7 @@ import ktPlugin from '../src/plugins/kt-plugin.js'
 const encoder = new TextEncoder()
 const b64url = (bytes) => Buffer.from(bytes).toString('base64url')
 
-const createKt = async () => (await ktPlugin.client.context({}))({})
+const createKt = async () => (await ktPlugin.client.context(testContext({})))(testContext({}))
 
 const largestPowerOfTwoLessThan = (n) => {
   let k = 1

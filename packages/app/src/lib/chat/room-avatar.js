@@ -262,7 +262,7 @@ export async function resolveStoredRoomAvatar(chat, metadata) {
   if (metadata.avatar_meta) {
     const cached = chat?.attachmentPreviewUrl?.(metadata.avatar_meta)
     if (cached) return cached
-    const loaded = await chat?.loadAttachmentPreview?.(metadata.avatar_meta).catch?.(() => null)
+    const loaded = await chat?.loadAttachmentPreview?.(metadata.avatar_meta).catch(() => null)
     if (loaded) return loaded
   }
   return metadata.avatar ?? ''

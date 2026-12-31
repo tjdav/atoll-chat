@@ -240,7 +240,7 @@ export async function downloadNativeModel({
           })
         })
         abortHandler = () => {
-          plugin.cancelDownload?.({ requestId }).catch?.(() => {})
+          plugin.cancelDownload?.({ requestId }).catch(() => {})
         }
         signal?.addEventListener('abort', abortHandler, { once: true })
         plugin.downloadModel({
@@ -343,12 +343,12 @@ async function writeTempPcm(plugin, samples) {
       first = false
     }
   } catch (error) {
-    await plugin.deleteTempAudio?.({ path }).catch?.(() => {})
+    await plugin.deleteTempAudio?.({ path }).catch(() => {})
     if (error?.message?.startsWith?.('transcription_')) throw error
     throw new Error('transcription_audio_decode_failed')
   }
   if (bytes.length === 0) {
-    await plugin.deleteTempAudio?.({ path }).catch?.(() => {})
+    await plugin.deleteTempAudio?.({ path }).catch(() => {})
     throw new Error('transcription_audio_decode_failed')
   }
   return path
@@ -437,7 +437,7 @@ export async function transcribeNative({
       abortHandler = () => {
         if (cancelled) return
         cancelled = true
-        plugin.cancelTranscribe?.({}).catch?.(() => {})
+        plugin.cancelTranscribe?.({}).catch(() => {})
       }
       transcribeSignal?.addEventListener('abort', abortHandler, { once: true })
       const finalProgress = { kind: 'stt', modelId: ensured.model.id, mode: NATIVE_MODE, variant: null }
@@ -496,7 +496,7 @@ export async function transcribeNative({
     abortHandler = () => {
       if (cancelled) return
       cancelled = true
-      plugin.cancelTranscribe?.({}).catch?.(() => {})
+      plugin.cancelTranscribe?.({}).catch(() => {})
     }
     transcribeSignal?.addEventListener('abort', abortHandler, { once: true })
     const progressEvent = { kind: 'stt', modelId: ensured.model.id, mode: NATIVE_MODE, variant: null }
@@ -547,7 +547,7 @@ export async function transcribeNative({
       await plugin.deleteModel?.({
         modelId: ensured.model.id,
         version: ensured.model.version
-      }).catch?.(() => {})
+      }).catch(() => {})
     }
     if (transcribeSignal?.aborted || cancelled || message.includes('transcription_aborted')) {
       throw new Error('transcription_aborted')
@@ -557,6 +557,6 @@ export async function transcribeNative({
     progressTracker?.stop()
     if (requestId) transcribeCallbacks.delete(requestId)
     if (abortHandler) transcribeSignal?.removeEventListener('abort', abortHandler)
-    if (tempPath) await plugin.deleteTempAudio?.({ path: tempPath }).catch?.(() => {})
+    if (tempPath) await plugin.deleteTempAudio?.({ path: tempPath }).catch(() => {})
   }
 }

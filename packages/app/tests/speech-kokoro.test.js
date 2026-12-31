@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -153,7 +154,7 @@ test('speech plugin selects Kokoro on desktop and exposes its model state', asyn
   globalThis.AudioContext = class FakeAudioContext {}
   globalThis.fetch = fakeTtsFetch
   try {
-    const speech = (await speechPlugin.client.context({}))({
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({
       platform: { category: () => 'desktop', isNative: false, runtime: 'web' },
       capabilities: {
         get: async () => ({
@@ -170,7 +171,7 @@ test('speech plugin selects Kokoro on desktop and exposes its model state', asyn
           }]
         })
       }
-    })
+    }))
     assert.equal(speech.availability(), 'unknown')
     assert.equal(await speech.ready(), 'available')
     assert.equal(speech.availability(), 'available')
@@ -206,10 +207,10 @@ test('speech plugin keeps system speech on mobile without loading Kokoro', async
     return new Response('missing', { status: 404 })
   }
   try {
-    const speech = (await speechPlugin.client.context({}))({
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({
       platform: { category: () => 'mobile' },
       capabilities: { get: async () => ({ tts_models_base_url: 'https://chat.test/models/tts/v1/' }) }
-    })
+    }))
     assert.equal(await speech.ready(), 'available')
     assert.equal(speech.voices().length, 1)
     assert.equal(await speech.getModelInfo(), null)

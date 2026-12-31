@@ -159,7 +159,7 @@
     }, { once: true })
     retryRoomBtn.addEventListener('click', async () => {
       const roomId = router.getRoute()?.id || 'default'
-      await chat.retryRoom?.(roomId).catch?.(() => null)
+      await chat.retryRoom(roomId).catch(() => null)
       await refreshRoom()
     }, { signal })
 
@@ -169,7 +169,7 @@
 
     // A kick removes the room from the list (chat plugin keeps local history);
     // never leave the removed conversation mounted.
-    chat.onMembershipChange?.((event) => {
+    chat.onMembershipChange((event) => {
       if (event?.type !== 'self-removed') return
       if (router.getRoute()?.id !== event.roomId) return
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
@@ -257,18 +257,18 @@
       }
       if (openedRoomId !== roomId) {
         openedRoomId = roomId
-        await chat.markRoomOpened?.(roomId).catch?.(() => null)
+        await chat.markRoomOpened(roomId).catch(() => null)
         if (seq !== refreshSeq || signal.aborted) return
       }
-      const status = await chat.roomStatus?.(roomId).catch?.(() => 'ready') ?? 'ready'
-      const metadata = room?.name ? null : await chat.roomMetadata?.(roomId).catch?.(() => null)
+      const status = await chat.roomStatus(roomId).catch(() => 'ready') ?? 'ready'
+      const metadata = room?.name ? null : await chat.roomMetadata(roomId).catch(() => null)
       if (seq !== refreshSeq || signal.aborted) return
       state.roomStatus = status
       const resolvedName = room?.name || metadata?.name || null
       const title = resolvedName || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
       if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
       headerEl.removeAttribute('loading')
-      if (status === 'ready' && chat.consumeReadyConfirmation?.(roomId)) showReadyToast()
+      if (status === 'ready' && chat.consumeReadyConfirmation(roomId)) showReadyToast()
     }
 
     const chromeObserver = new ResizeObserver((entries) => {
@@ -359,7 +359,7 @@
     let unsubscribeTheme = null
     const activeRoomId = () => router.getRoute()?.id || 'default'
     const applyRoomTheme = () => {
-      const theme = normalizeRoomTheme(preferences?.get?.(roomThemePreferenceKey(activeRoomId())))
+      const theme = normalizeRoomTheme(preferences.get(roomThemePreferenceKey(activeRoomId())))
       if (layoutEl.dataset.chatTheme !== theme) layoutEl.dataset.chatTheme = theme
     }
     const syncRoomTheme = () => {
@@ -367,7 +367,7 @@
       if (roomId !== themeRoomId) {
         unsubscribeTheme?.()
         themeRoomId = roomId
-        unsubscribeTheme = preferences?.subscribe?.(roomThemePreferenceKey(roomId), () => {
+        unsubscribeTheme = preferences.subscribe(roomThemePreferenceKey(roomId), () => {
           applyRoomTheme()
         }, signal)
       }

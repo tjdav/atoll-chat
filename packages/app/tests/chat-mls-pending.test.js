@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -26,7 +27,7 @@ const waitFor = async (condition, { timeout = 4000, interval = 20 } = {}) => {
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
 
 const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-me', { driver: createNodeDriver() })
   const prefs = new Map()
   const prefSubs = new Map()
@@ -52,7 +53,7 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
         : null
     )
   }
-  const auth = (await authPlugin.client.context({}))({ secureStorage })
+  const auth = (await authPlugin.client.context(testContext({})))(testContext({ secureStorage }))
   const socketHandlers = new Map()
   const reconnectHandlers = []
   const socket = {
@@ -78,7 +79,7 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
       ...mlsSync
     }
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { ...auth, session: () => ({ user_id: 'u-me' }) },
     secureStorage,
     storage,
@@ -90,7 +91,7 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
     router: { getRoute: () => ({}), subscribe: () => () => {} },
     i18n: { t: (key) => en[key] ?? key },
     notificationRouter: { show: () => {}, route: () => ({}) }
-  })
+  }))
   return {
     chat,
     db,

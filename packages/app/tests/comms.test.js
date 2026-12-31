@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -22,9 +23,9 @@ function stubFetch(responses = []) {
 }
 
 test('call start uses TURN urls array from the shared credentials plugin', async () => {
-  const api = (await callPlugin.client.context({}))({
+  const api = (await callPlugin.client.context(testContext({})))(testContext({
     turn: { credentials: async () => ({ urls: ['stun:1', 'turn:2'], username: 'u', credential: 'c', ttl: 3600 }) }
-  })
+  }))
   const { calls, restore } = stubFetch([ok({ call_id: 'call-1' })])
   try {
     const call = await api.start('room-1', 'video')
@@ -65,9 +66,9 @@ test('call start cleans up the server session when LiveKit connection fails', as
   }
   setSessionToken('session-token')
   try {
-    const api = (await callPlugin.client.context({}))({
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u1' }) }
-    })
+    }))
     await assert.rejects(() => api.start('room-fail', 'voice', { callId: 'call-fail' }))
     assert.equal(api.active(), null)
     assert.ok(calls.some((call) => call.href.endsWith('/calls/call-fail/end') && call.method === 'POST'))
@@ -80,16 +81,16 @@ test('call start cleans up the server session when LiveKit connection fails', as
 
 test('P2P signalling requires a target and listens on p2p.signal', async () => {
   const events = []
-  const api = (await p2pPlugin.client.context({}))({
+  const api = (await p2pPlugin.client.context(testContext({})))(testContext({
     socket: { on: (event, callback) => events.push([event, callback]) }
-  })
+  }))
   await assert.rejects(api.signal('room-2', { type: 'offer', sdp: 'x' }), /target user and client/)
   api.onSignal((payload) => events.push(payload))
   assert.equal(events[0][0], 'p2p.signal')
 })
 
 test('session signals are verified client-side against the KT identity key', async () => {
-  const api = (await sessionPlugin.client.context({}))({})
+  const api = (await sessionPlugin.client.context(testContext({})))(testContext({}))
   const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
   const publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
   const payload = new TextEncoder().encode('session-signal')
@@ -101,7 +102,7 @@ test('session signals are verified client-side against the KT identity key', asy
 })
 
 test('call plugin tracks history, mute/video toggles, and notifies subscribers', async () => {
-  const api = (await callPlugin.client.context({}))({})
+  const api = (await callPlugin.client.context(testContext({})))(testContext({}))
   const events = []
   const ac = new AbortController()
   api.onChange((active) => events.push(active), ac.signal)
@@ -124,7 +125,7 @@ test('call plugin tracks history, mute/video toggles, and notifies subscribers',
 })
 
 test('call plugin supports speaker/minimize toggles and incoming accept/missed lifecycle', async () => {
-  const api = (await callPlugin.client.context({}))({})
+  const api = (await callPlugin.client.context(testContext({})))(testContext({}))
 
   const missed = api.receiveIncoming({ roomId: 'room-1', roomName: 'Design Team', callerName: 'Alice', mode: 'video' })
   assert.equal(api.incoming().callId, missed.callId)
@@ -149,7 +150,7 @@ test('call plugin supports speaker/minimize toggles and incoming accept/missed l
 })
 
 test('session plugin creates, lists, joins, toggles media, and leaves persistent hangouts without deleting them', async () => {
-  const api = (await sessionPlugin.client.context({}))({})
+  const api = (await sessionPlugin.client.context(testContext({})))(testContext({}))
   const created = await api.create('room-5', { name: 'Design Sync', icon: '🌴', description: 'Weekly chat' })
   assert.equal(created.name, 'Design Sync')
   assert.equal(created.icon, '🌴')
@@ -178,7 +179,7 @@ test('session plugin creates, lists, joins, toggles media, and leaves persistent
 })
 
 test('session remove honours server authorization, treats 404 as settled, and keeps failed sessions', async () => {
-  const api = (await sessionPlugin.client.context({}))({})
+  const api = (await sessionPlugin.client.context(testContext({})))(testContext({}))
   setSessionToken('session-token')
   const { calls, restore } = stubFetch([
     ok({ id: 's-server', participant_count: 0 }),
@@ -240,7 +241,7 @@ test('native push registration posts the device token to the subscriptions endpo
     }
   }
 
-  const api = (await pushPlugin.client.context({}))({})
+  const api = (await pushPlugin.client.context(testContext({})))(testContext({}))
   const { calls, restore } = stubFetch([ok({ id: 'sub-1' })])
   try {
     const row = await api.subscribe()
@@ -266,7 +267,7 @@ test('native push registration posts the device token to the subscriptions endpo
 test('ownership transfer methods post to the room endpoints', async () => {
   const { calls, restore } = stubFetch()
   try {
-    const chat = (await chatPlugin.client.context({}))({})
+    const chat = (await chatPlugin.client.context(testContext({})))(testContext({}))
     await chat.initiateOwnershipTransfer('r1', 'u2')
     await chat.acceptOwnershipTransfer('r1')
     await chat.cancelOwnershipTransfer('r1')
@@ -297,7 +298,7 @@ test('speech plugin speaks and stops through the Web Speech API', async () => {
     constructor (text) { this.text = text }
   }
   try {
-    const speech = (await speechPlugin.client.context({}))({})
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(speech.availability(), 'available')
     assert.equal(speech.voices().length, 1)
     assert.equal(await speech.speak('hello', { rate: 1.2 }), true)
@@ -340,7 +341,7 @@ test('speech plugin routes through the native Capacitor Speech plugin', async ()
   delete globalThis.speechSynthesis
   delete globalThis.SpeechSynthesisUtterance
   try {
-    const speech = (await speechPlugin.client.context({}))({})
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(speech.availability(), 'unknown')
     assert.equal(await speech.ready(), 'available')
     assert.equal(speech.availability(), 'available')
@@ -400,7 +401,7 @@ test('speech plugin reports unavailable when neither native nor Web Speech exist
   delete globalThis.speechSynthesis
   delete globalThis.SpeechSynthesisUtterance
   try {
-    const speech = (await speechPlugin.client.context({}))({})
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(speech.availability(), 'unavailable')
     assert.equal(await speech.ready(), 'unavailable')
     assert.equal(await speech.available(), false)
@@ -433,7 +434,7 @@ test('speech plugin reports unavailable when the native engine cannot initialize
   delete globalThis.speechSynthesis
   delete globalThis.SpeechSynthesisUtterance
   try {
-    const speech = (await speechPlugin.client.context({}))({})
+    const speech = (await speechPlugin.client.context(testContext({})))(testContext({}))
     assert.equal(await speech.ready(), 'unavailable')
     assert.equal(speech.availability(), 'unavailable')
     assert.equal(await speech.speak('hello'), false)

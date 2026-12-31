@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -346,12 +347,12 @@ test('capsule plugin owns validation/mount and caches immutable manifests by ver
     }
   }
   try {
-    const factory = await capsulePlugin.client.context({})
+    const factory = await capsulePlugin.client.context(testContext({}))
     const toasts = []
-    const capsule = factory({
+    const capsule = factory(testContext({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
-      store: { set: (key, value) => toasts.push([key, value]) }
-    })
+      storeActions: { set: (key, value) => toasts.push([key, value]) }
+    }))
     assert.equal(await capsule.enabled(), true)
     assert.equal(typeof capsule.validateSource, 'function')
     assert.equal(typeof capsule.surfaceLayout.clampPosition, 'function')
@@ -382,7 +383,7 @@ test('capsule plugin owns validation/mount and caches immutable manifests by ver
     mounted.destroy()
     assert.equal(pluginContainer.children.length, 0)
 
-    const disabled = factory({ capabilities: { get: async () => ({ bots_enabled: false, capsules_enabled: true }) } })
+    const disabled = factory(testContext({ capabilities: { get: async () => ({ bots_enabled: false, capsules_enabled: true }) } }))
     assert.equal(await disabled.enabled(), false)
     await assert.rejects(() => disabled.fetchManifest('cap_1', '1.0.0'), (err) => err.code === 'capsules_disabled')
   } finally {

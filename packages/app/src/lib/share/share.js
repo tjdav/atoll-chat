@@ -46,7 +46,7 @@ const nativeShare = async (native, payload) => {
     }
     await native.launchShare({ shareId })
   } catch (error) {
-    await native.cancelShare?.({ shareId })?.catch?.(() => {})
+    await native.cancelShare?.({ shareId })?.catch(() => {})
     throw error
   }
 }
@@ -152,7 +152,7 @@ export async function incomingFiles(payload, options = {}) {
 export async function discardIncoming(payload, options = {}) {
   if (!payload?.id) return
   const native = await getNativeShare(options)
-  await native?.discardShare?.({ id: payload.id })?.catch?.(() => {})
+  await native?.discardShare?.({ id: payload.id })?.catch(() => {})
 }
 
 /**
@@ -170,7 +170,7 @@ export async function startIncomingShare(onShare, options = {}) {
   const deliver = (payload) => {
     if (!payload?.id || seen.has(payload.id)) return
     seen.add(payload.id)
-    void native.acknowledgeShare?.({ id: payload.id })?.catch?.(() => {})
+    void native.acknowledgeShare?.({ id: payload.id })?.catch(() => {})
     onShare(payload)
   }
   let handle = null

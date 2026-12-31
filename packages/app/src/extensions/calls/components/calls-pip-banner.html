@@ -43,7 +43,7 @@
     } = await import('../../../lib/calls/call-audio.js')
     const pipEl = refs('pipEl')
     const mediaEl = refs('mediaEl')
-    const isPhone = platform?.category?.() === 'mobile' ||
+    const isPhone = platform.category() === 'mobile' ||
       (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
 
     const resumePlayback = () => {

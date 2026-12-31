@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -49,10 +50,10 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
     ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.bots', 'core.settings', 'core.admin', 'dev.atoll.recipes.operator-console']
   )
 
-  const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
+  const store = storeActionsPlugin.client.context(testContext({ store: createFrameworkStore({ user: null }) }))(testContext({}))
   const runtime = new ExtensionRuntime({
     registry,
-    services: resolveHostServices({ storeActions: store })
+    services: resolveHostServices(testContext({ storeActions: store }))
   })
 
   const adminExt = registry.get('core.admin')
@@ -72,15 +73,15 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   const registry = new ExtensionRegistry()
   for (const ext of extensions) registry.add(ext)
 
-  const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
-  const cmd = commandPlugin.client.context({})({})
+  const store = storeActionsPlugin.client.context(testContext({ store: createFrameworkStore({ user: null }) }))(testContext({}))
+  const cmd = commandPlugin.client.context(testContext({}))(testContext({}))
 
   const runtime = new ExtensionRuntime({
     registry,
     mode: 'testing',
-    services: resolveHostServices({
+    services: resolveHostServices(testContext({
       storeActions: store
-    })
+    }))
   })
   runtime.registerCommands(cmd)
 

@@ -59,7 +59,7 @@
   export async function client({ state, refs, auth, router, i18n, signal }) {
     const listEl = refs('listEl')
     const nameInput = refs('nameInput')
-    const token = () => auth.getToken?.()
+    const token = () => auth.getToken()
 
     const goBack = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
     const leave = () => (state.nested || state.presentation === 'subpage') ? goBack() : router.dismiss()

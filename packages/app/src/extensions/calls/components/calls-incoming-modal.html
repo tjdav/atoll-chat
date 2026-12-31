@@ -46,7 +46,7 @@
         state.callerAvatarSrc = ''
         return
       }
-      const src = await Promise.resolve(chat?.userAvatar?.(userId)).catch?.(() => '') ?? ''
+      const src = await Promise.resolve(chat.userAvatar(userId)).catch(() => '') ?? ''
       if (generation !== avatarGeneration) return
       state.callerAvatarSrc = src || ''
     }
@@ -60,7 +60,7 @@
       void syncCallerAvatar()
     }
     syncFromIncoming()
-    chat?.onUserAvatarChange?.((userId) => {
+    chat.onUserAvatarChange((userId) => {
       const callerId = call.incoming()?.callerUserId ?? null
       if (!userId || userId === callerId) void syncCallerAvatar()
     }, signal)

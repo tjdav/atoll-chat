@@ -185,8 +185,8 @@
       }
     }
 
-    bot.onReconnect?.(() => { void load() }, signal)
-    bot.subscribeQueueHints?.(() => { void load() }, signal)
+    bot.onReconnect(() => { void load() }, signal)
+    bot.subscribeQueueHints(() => { void load() }, signal)
     const timer = setInterval(() => { if (!busy) void load() }, 10_000)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
     router.subscribe(() => { void load() }, signal)

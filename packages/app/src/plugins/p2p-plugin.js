@@ -22,16 +22,16 @@ export default definePlugin({
 
       /** Decrypts the room's RMK from room_secrets, or null. */
       const roomRmk = async (instanceContext, roomId) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id
+        const userId = instanceContext.auth.session()?.user_id
         if (!userId) return null
         try {
           const { decryptJson } = await import('../lib/crypto/rmk.js')
-          const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+          const sqlite = await instanceContext.storage.openSqlite(userId)
           const secret = await sqlite?.repos?.roomSecrets?.get?.(roomId)
           if (!secret?.rmk_encrypted) return null
-          const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+          const rawExportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
           const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
-          const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
+          const key = instanceContext.auth.roomSecretsKey(exportBytes)
           const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
           const encoded = await decryptJson(key, sealed)
           return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
@@ -41,7 +41,7 @@ export default definePlugin({
       }
 
       const getClientId = async (instanceContext) => {
-        const token = instanceContext?.auth?.getToken?.()
+        const token = instanceContext.auth.getToken()
         if (!token || typeof globalThis.fetch !== 'function') return 'client-web'
         try {
           const res = await fetch('/api/v1/users/me/devices', {
@@ -55,13 +55,13 @@ export default definePlugin({
       }
 
       const signalerFor = async (instanceContext, roomId) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? null
+        const userId = instanceContext.auth.session()?.user_id ?? null
         if (!userId) throw new Error('Not authenticated')
         const rmk = await roomRmk(instanceContext, roomId)
         if (!rmk) throw new Error('Room key unavailable')
-        const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        const rawExportKey = await instanceContext.secureStorage.get('derived:identity_private_key')
         const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
-        const privateKey = await instanceContext?.auth?.deriveIdentityKey?.(exportBytes)
+        const privateKey = await instanceContext.auth.deriveIdentityKey(exportBytes)
         const clientId = await getClientId(instanceContext)
         return { rmk, privateKey, clientId, userId }
       }
@@ -83,7 +83,7 @@ export default definePlugin({
           targetClientId,
           privateKey
         })
-        const token = instanceContext?.auth?.getToken?.()
+        const token = instanceContext.auth.getToken()
         const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/p2p/signal`, {
           method: 'POST',
           headers: {
@@ -105,7 +105,7 @@ export default definePlugin({
       const openEvent = async (instanceContext, event) => {
         const { openP2pSignal } = await import('../lib/crypto/p2p-signaling.js')
         const { rmk } = await signalerFor(instanceContext, event.room_id)
-        const token = instanceContext?.auth?.getToken?.()
+        const token = instanceContext.auth.getToken()
         const ktRes = await fetch(`/api/v1/kt/user/${encodeURIComponent(event.sender_user_id)}`, {
           headers: token ? { authorization: `Bearer ${token}` } : {}
         })
@@ -124,7 +124,7 @@ export default definePlugin({
 
       const turnServers = async (instanceContext) => {
         try {
-          const turn = await instanceContext?.turn?.credentials?.()
+          const turn = await instanceContext.turn.credentials()
           return turn ? [{ urls: turn.urls, username: turn.username, credential: turn.credential }] : []
         } catch {
           return []
@@ -193,7 +193,7 @@ export default definePlugin({
       const startOfferListener = (instanceContext) => {
         if (offerListenerStarted) return
         offerListenerStarted = true
-        instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
+        instanceContext.socket.on(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (!message || message.type !== 'offer') return
@@ -226,7 +226,7 @@ export default definePlugin({
           : null
         if (initialOffer?.message) queue.push(initialOffer.message)
 
-        const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
+        const unsub = instanceContext.socket.on(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (!message) return
@@ -280,7 +280,7 @@ export default definePlugin({
         activeTransfers.set(id, controller)
 
         const queue = createSignalQueue()
-        const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
+        const unsub = instanceContext.socket.on(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (message?.transfer_id === id) queue.push(message)
@@ -320,7 +320,7 @@ export default definePlugin({
         /** Verifies and decrypts incoming p2p.signal events. */
         onSignal: (callback, signal) => {
           const socket = instanceContext.socket
-          return socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
+          return socket.on(SOCKET_EVENTS.p2pSignal, async (event) => {
             try {
               const decrypted = await openEvent(instanceContext, event)
               if (!decrypted) return
@@ -328,7 +328,7 @@ export default definePlugin({
                 ...event,
                 signal: decrypted,
                 sender_user_id: event.sender_user_id,
-                target_user_id: instanceContext?.auth?.session?.()?.user_id ?? null,
+                target_user_id: instanceContext.auth.session()?.user_id ?? null,
                 target_client_id: await getClientId(instanceContext)
               })
             } catch {}

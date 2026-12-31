@@ -108,7 +108,7 @@ export function createVoiceRecorder ({
     if (limitTimer) clearTimeoutFn(limitTimer)
     sampleTimer = clockTimer = limitTimer = null
     stream?.getTracks?.().forEach((track) => track.stop())
-    void audioContext?.close?.().catch?.(() => {})
+    void audioContext?.close?.().catch(() => {})
     stream = null
     audioContext = null
     analyser = null

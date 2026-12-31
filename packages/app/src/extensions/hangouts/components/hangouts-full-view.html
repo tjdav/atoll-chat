@@ -247,10 +247,10 @@
         state.canDelete = true
         return
       }
-      const mode = await Promise.resolve(chat.effectiveModerationMode?.(joined.roomId) ?? 'messenger')
-        .catch?.(() => 'messenger') ?? 'messenger'
+      const mode = await Promise.resolve(chat.effectiveModerationMode(joined.roomId) ?? 'messenger')
+        .catch(() => 'messenger') ?? 'messenger'
       if (seq !== permSeq) return
-      state.canDelete = canDo(chat.roomRole?.(joined.roomId) ?? null, 'deleteSession', mode)
+      state.canDelete = canDo(chat.roomRole(joined.roomId) ?? null, 'deleteSession', mode)
     }
 
     const rosterLabel = (peerKey, roster) => {

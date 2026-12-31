@@ -160,8 +160,8 @@
       })
     }, { signal })
 
-    bot.onReconnect?.(() => { void refresh(true) }, signal)
-    bot.subscribeQueueHints?.(() => { void refresh(false) }, signal)
+    bot.onReconnect(() => { void refresh(true) }, signal)
+    bot.subscribeQueueHints(() => { void refresh(false) }, signal)
     const timer = setInterval(() => { void refresh(false) }, 10_000)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
 

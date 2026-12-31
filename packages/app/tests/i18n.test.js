@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -5,7 +6,7 @@ import { DEFAULT_LOCALE, LOCALES, detectLocale, translate } from '../src/locales
 import i18nPlugin from '../src/plugins/i18n-plugin.js'
 
 const isoContext = async () =>
-  (await i18nPlugin.context({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } }))({})
+  (await i18nPlugin.context(testContext({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } })))(testContext({}))
 
 
 test('translate interpolates and falls back to English', () => {
@@ -59,9 +60,9 @@ test('i18n plugin formats numbers, dates and relative time', async () => {
 })
 
 test('isomorphic context exposes live translations to getters', async () => {
-  const factory = await i18nPlugin.context({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } })
-  const getterCtx = factory({})
-  const clientCtx = factory({})
+  const factory = await i18nPlugin.context(testContext({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } }))
+  const getterCtx = factory(testContext({}))
+  const clientCtx = factory(testContext({}))
   assert.equal(getterCtx, clientCtx, 'one api is shared by getters and client code')
 
   clientCtx.setLocale('en')

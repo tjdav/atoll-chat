@@ -17,8 +17,8 @@ export default definePlugin({
       const { applyRootTheme, prefersDarkScheme, readNativeScheme, watchSystemColorScheme } = await import('../lib/appearance/scheme.js')
       const statusBar = startStatusBarSync()
       return (instanceContext) => {
-        const preferences = instanceContext?.preferences
-        statusBar.observeRouter?.(instanceContext?.router)
+        const preferences = instanceContext.preferences
+        statusBar.observeRouter(instanceContext.router)
         // The saved appearance applies at boot on every page, not only after
         // the settings surface has been opened. Root data-theme is always the
         // resolved scheme so CSS tokens do not depend on WebView media-query
@@ -30,13 +30,12 @@ export default definePlugin({
         // reliable WebKit media query as the live source.
         let nativeSchemeKnown = false
         const applyTheme = () => {
-          if (typeof document === 'undefined') return
           applyRootTheme({
             root: document.documentElement,
-            mode: preferences?.get?.('app:theme'),
+            mode: preferences.get('app:theme'),
             systemPrefersDark
           })
-          statusBar.sync?.()
+          statusBar.sync()
         }
         const setSystemScheme = (nextDark, { native = false } = {}) => {
           if (typeof nextDark !== 'boolean') return
@@ -47,7 +46,7 @@ export default definePlugin({
           applyTheme()
         }
         applyTheme()
-        preferences?.subscribe?.('app:theme', applyTheme)
+        preferences.subscribe('app:theme', applyTheme)
         watchSystemColorScheme((nextDark) => setSystemScheme(nextDark))
         const refreshNativeScheme = () => {
           void readNativeScheme().then((native) => {

@@ -20,7 +20,7 @@ export async function createSqliteStorage({ userId, createDriver }) {
       close: () => driver.close()
     }
   } catch (error) {
-    await driver.close().catch?.(() => {})
+    await driver.close().catch(() => {})
     throw error
   }
 }

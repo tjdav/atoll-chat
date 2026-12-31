@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -28,11 +29,11 @@ test('bot preferences cache fetch results and refresh on updates', async () => {
     return { ok: false, status: 404, json: async () => ({}) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       auth: { session: () => ({ user_id: 'u_pref' }) },
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) }
-    })
+    }))
     const first = await plugin.botPreferences('bot_1')
     assert.equal(first.allowDirectMessages, true)
     assert.equal(first.muted, false)

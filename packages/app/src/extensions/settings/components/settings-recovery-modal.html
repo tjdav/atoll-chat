@@ -128,7 +128,7 @@
         } catch (error) {
           if (error?.code !== 'passkey_required') throw error
           const { verifyPasskeyStepup } = await import('../../../lib/auth/passkeys.js')
-          await verifyPasskeyStepup({ token: auth.getToken?.() })
+          await verifyPasskeyStepup({ token: auth.getToken() })
           codes = await auth.regenerateRecoveryCodes()
         }
         syncCodes()

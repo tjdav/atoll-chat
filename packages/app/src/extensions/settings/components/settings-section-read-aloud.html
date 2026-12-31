@@ -53,7 +53,7 @@
       return `${value} B`
     }
     const refreshModel = async () => {
-      const info = await speech?.getModelInfo?.()?.catch?.(() => null) ?? null
+      const info = await speech.getModelInfo().catch(() => null)
       if (signal.aborted) return
       state.showTtsModel = Boolean(info)
       ttsModelList.replaceChildren()
@@ -73,7 +73,7 @@
       if (info.downloaded) {
         action.addEventListener('click', async () => {
           action.disabled = true
-          await speech?.deleteModel?.().catch?.(() => false)
+          await speech.deleteModel().catch(() => false)
           await refreshModel()
         }, { signal })
       } else {
@@ -81,7 +81,7 @@
           action.disabled = true
           action.textContent = i18n.t('settings.downloadingModel')
           try {
-            await speech?.downloadModel?.({
+            await speech.downloadModel({
               onProgress: (event) => {
                 if (signal.aborted) return
                 const total = Number(event?.totalBytes) || 0
@@ -109,7 +109,7 @@
     const publishVoices = () => {
       const seen = new Set([''])
       const options = [{ value: '', label: i18n.t('settings.voiceDefault') }]
-      for (const voice of speech?.voices?.() ?? []) {
+      for (const voice of speech.voices() ?? []) {
         const value = voice?.id ?? voice?.name
         if (!value || seen.has(value)) continue
         seen.add(value)
@@ -118,25 +118,25 @@
       state.voiceOptions = JSON.stringify(options)
     }
     const syncAvailability = () => {
-      state.unavailable = speech.availability?.() === 'unavailable'
+      state.unavailable = speech.availability() === 'unavailable'
     }
 
     publishVoices()
     syncAvailability()
-    void speech.ready?.()?.then?.(() => {
+    void speech.ready().then(() => {
       syncAvailability()
       void refreshModel()
     })
     globalThis.addEventListener?.('atoll:speech-model-changed', () => { void refreshModel() }, { signal })
-    const stopAvailability = speech.onAvailabilityChange?.(syncAvailability)
+    const stopAvailability = speech.onAvailabilityChange(syncAvailability)
     if (typeof stopAvailability === 'function') {
       signal.addEventListener('abort', stopAvailability, { once: true })
     }
-    const stopVoices = speech.onVoicesChange?.(publishVoices)
+    const stopVoices = speech.onVoicesChange(publishVoices)
     if (typeof stopVoices === 'function') {
       signal.addEventListener('abort', stopVoices, { once: true })
     }
-    void speech.refreshVoices?.()?.then?.(publishVoices)?.catch?.(() => {})
+    void speech.refreshVoices().then(publishVoices).catch(() => {})
 
     state.chosenVoice = settings.get('speechVoice') ?? ''
     voiceSelect.addEventListener('option-select', (event) => {

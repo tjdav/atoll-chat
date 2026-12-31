@@ -355,7 +355,7 @@
 }
 
   export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal, push }) {
-    push?.init?.()
+    push.init()
     const { initBootScreen } = await import('../../lib/boot-screen.js')
     const bootScreen = initBootScreen({ i18n, signal })
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
@@ -423,33 +423,33 @@
     // Privacy screen: cover content while backgrounded so app-switcher
     // snapshots never show messages (client spec §7.10).
     document.documentElement.dataset.privacy = 'visible'
-    lifecycle?.onBackground?.(() => { document.documentElement.dataset.privacy = 'hidden' }, signal)
-    lifecycle?.onForeground?.(() => { document.documentElement.dataset.privacy = 'visible' }, signal)
+    lifecycle.onBackground(() => { document.documentElement.dataset.privacy = 'hidden' }, signal)
+    lifecycle.onForeground(() => { document.documentElement.dataset.privacy = 'visible' }, signal)
 
     // The socket pauses on background and resumes on foreground; sync
     // catches up from the server on reconnect (client spec §5).
-    lifecycle?.onBackground?.(() => { socket?.pause?.() }, signal)
-    lifecycle?.onForeground?.(() => { socket?.resume?.() }, signal)
+    lifecycle.onBackground(() => { socket.pause() }, signal)
+    lifecycle.onForeground(() => { socket.resume() }, signal)
 
     // Screen lock (V2-95): re-entering after more than the timeout asks for
     // an unlock. Biometrics unlock in place; otherwise sign in again.
     const { shouldLock } = await import('../../lib/security/screen-lock.js')
     let backgroundedAt = null
-    lifecycle?.onBackground?.(() => { backgroundedAt = Date.now() }, signal)
-    lifecycle?.onForeground?.(() => {
+    lifecycle.onBackground(() => { backgroundedAt = Date.now() }, signal)
+    lifecycle.onForeground(() => {
       const elapsed = backgroundedAt == null ? 0 : Date.now() - backgroundedAt
       backgroundedAt = null
       if (shouldLock({
-        enabled: settings?.get?.('screenLock') === true,
-        timeoutMinutes: Number(settings?.get?.('screenLockTimeout')) || 5,
+        enabled: settings.get('screenLock') === true,
+        timeoutMinutes: Number(settings.get('screenLockTimeout')) || 5,
         backgroundedForMs: elapsed
       })) {
         state.locked = true
-        void biometrics?.available?.().then((available) => { state.biometricUnlock = Boolean(available) }).catch?.(() => {})
+        void biometrics.available().then((available) => { state.biometricUnlock = Boolean(available) }).catch(() => {})
       }
     }, signal)
     refs('unlockBtn')?.addEventListener('click', async () => {
-      const ok = await biometrics?.verify?.().catch?.(() => false)
+      const ok = await biometrics.verify().catch(() => false)
       if (ok) state.locked = false
     }, { signal })
 
@@ -692,19 +692,19 @@
       let running = false
       const validate = async () => {
         if (signal.aborted || running) return
-        if (!auth.isOfflineSession?.()) return
+        if (!auth.isOfflineSession()) return
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
         running = true
         try {
-          const next = await auth.revalidate?.()
+          const next = await auth.revalidate()
           if (signal.aborted) return
-          if (next?.user_id && !auth.isOfflineSession?.()) {
+          if (next?.user_id && !auth.isOfflineSession()) {
             // The server identity is confirmed: reload to refresh
             // capabilities, socket subscriptions and the normal boot path.
             globalThis.location?.reload?.()
             return
           }
-          const status = auth.bootStatus?.()
+          const status = auth.bootStatus()
           if (!next?.user_id && (status === 401 || status === 403)) {
             state.gate = true
           }
@@ -730,9 +730,9 @@
         // A rejected session goes to the gate, no token at all goes to the
         // login page, and an unreachable server with a token keeps the shell
         // usable offline.
-        const status = auth.bootStatus?.()
+        const status = auth.bootStatus()
         if (status === 401 || status === 403) state.gate = true
-        else if (!auth.getToken?.()) {
+        else if (!auth.getToken()) {
           bootRedirected = true
           globalThis.location?.replace?.('/')
         } else if (status !== 401 && status !== 403) {
@@ -743,19 +743,19 @@
         return
       }
       realtimeStarted = true
-      chat.startOutbound?.(signal)
+      chat.startOutbound(signal)
       startIncomingShares()
       chat.startRealtime(signal)
-      if (auth.isOfflineSession?.()) bindOfflineValidation()
+      if (auth.isOfflineSession()) bindOfflineValidation()
       // Incoming calls arrive as call.started room events, so every known
       // room channel must stay subscribed even while the user is on the room
       // list or another screen.
       const subscribeKnownRooms = async () => {
-        const ids = await chat.listRoomIds?.().catch?.(() => []) ?? []
+        const ids = await chat.listRoomIds().catch(() => []) ?? []
         for (const roomId of ids) socket.subscribeRoom(roomId)
       }
       void subscribeKnownRooms()
-      chat.onRoomsChange?.(() => { void subscribeKnownRooms() }, signal)
+      chat.onRoomsChange(() => { void subscribeKnownRooms() }, signal)
       // A deep link boots straight into a room: the route subscriber only
       // covers later navigation, so subscribe the current room here.
       const route = router.getRoute()

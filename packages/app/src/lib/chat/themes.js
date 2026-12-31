@@ -22,5 +22,5 @@ export function roomThemePreferenceKey(roomId) {
 }
 
 export function currentRoomTheme(preferences, roomId) {
-  return normalizeRoomTheme(preferences?.get?.(roomThemePreferenceKey(roomId)))
+  return normalizeRoomTheme(preferences.get(roomThemePreferenceKey(roomId)))
 }

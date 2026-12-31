@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -65,7 +66,7 @@ const createContext = async () => {
     meta: { get: async () => null, set: async () => {} }
   }
   const secureStorage = { get: async (key) => (key === 'derived:identity_private_key' ? exportKeyB64 : null) }
-  const auth = (await (await import('../src/plugins/auth-plugin.js')).default.client.context({}))({ secureStorage })
+  const auth = (await (await import('../src/plugins/auth-plugin.js')).default.client.context(testContext({})))(testContext({ secureStorage }))
   return {
     rooms,
     roomSecrets,
@@ -91,7 +92,7 @@ const createContext = async () => {
 
 test('shareRoomKey posts the RMK encrypted under MLS', async () => {
   const { roomSecrets, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chat.createRoom('Ops')
 
   const posts = []
@@ -137,7 +138,7 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
 
 test('send uses the current device client id', async () => {
   const { rooms, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chat.createRoom('Send Ops')
   rooms.get(room.id).server_room = 1
   const posts = []
@@ -169,7 +170,7 @@ test('send uses the current device client id', async () => {
 
 test('an incoming room-key message is stored, not rendered', async () => {
   const { roomSecrets, messages, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chat.createRoom('Ops')
 
   const handlers = {}
@@ -208,7 +209,7 @@ test('an incoming room-key message is stored, not rendered', async () => {
 
 test('a room-key message in history is consumed, hidden and restores the room name', async () => {
   const { rooms, roomSecrets, messages, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chat.createRoom('Secret Room')
 
   // The RMK carried by the protocol message is the room's own key.
@@ -244,7 +245,7 @@ test('a room-key message in history is consumed, hidden and restores the room na
 
 test('a joined room syncs and decrypts its history and metadata before it is opened', async () => {
   const { rooms, roomSecrets, messages, instanceContext } = await createContext()
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chat.createRoom('Welcome Room')
 
   // The RMK carried by the room-key message is the room's own key.
@@ -363,7 +364,7 @@ test('welcomes are polled at boot, on the ping event, and stop after teardown', 
     }
   }
 
-  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const stop = chat.startRealtime()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(polls >= 1, 'boot poll')
@@ -380,14 +381,14 @@ test('welcomes are polled at boot, on the ping event, and stop after teardown', 
 
 test('a room RMK is backed up and hydrated on another device from preferences', async () => {
   const { rooms, prefs, instanceContext } = await createContext()
-  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const chatA = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chatA.createRoom('Backed Up Room')
   const backupKey = `room:key:${room.id}`
   assert.ok(prefs.get(backupKey), 'room creation writes the encrypted preference backup')
   const metadataBlob = rooms.get(room.id).metadata_blob
 
   const other = await createContext()
-  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  const chatB = (await chatPlugin.client.context(testContext({})))(testContext(other.instanceContext))
   await other.preferences.set(backupKey, prefs.get(backupKey))
   other.rooms.set(room.id, {
     room_id: room.id,
@@ -404,7 +405,7 @@ test('a room RMK is backed up and hydrated on another device from preferences', 
 
 test('a second device decrypts wrapped history without MLS state using the RMK backup', async () => {
   const { rooms, prefs, instanceContext } = await createContext()
-  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const chatA = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chatA.createRoom('Portable Room')
   const metadataBlob = rooms.get(room.id).metadata_blob
   const backupKey = `room:key:${room.id}`
@@ -434,7 +435,7 @@ test('a second device decrypts wrapped history without MLS state using the RMK b
     content_type: 'application',
     created_at: 1
   })
-  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  const chatB = (await chatPlugin.client.context(testContext({})))(testContext(other.instanceContext))
   const list = await chatB.listMessages(room.id)
   assert.equal(list.length, 1)
   assert.equal(list[0].plaintext, plaintext)
@@ -443,7 +444,7 @@ test('a second device decrypts wrapped history without MLS state using the RMK b
 
 test('MLS-only history rows without an MLS group are marked as history', async () => {
   const { prefs, instanceContext } = await createContext()
-  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const chatA = (await chatPlugin.client.context(testContext({})))(testContext(instanceContext))
   const room = await chatA.createRoom('Legacy Room')
   const backupKey = `room:key:${room.id}`
   const other = await createContext()
@@ -458,7 +459,7 @@ test('MLS-only history rows without an MLS group are marked as history', async (
     content_type: 'application',
     created_at: 1
   })
-  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  const chatB = (await chatPlugin.client.context(testContext({})))(testContext(other.instanceContext))
   const list = await chatB.listMessages(room.id)
   assert.equal(list.length, 1)
   assert.equal(list[0].state, 'history')

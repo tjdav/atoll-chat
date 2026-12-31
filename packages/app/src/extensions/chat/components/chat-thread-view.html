@@ -311,15 +311,15 @@
     const messagesEl = refs('messagesEl')
     const surface = refs('surface')
     const syncSpeechAvailability = () => {
-      const unavailable = speech.availability?.() === 'unavailable'
+      const unavailable = speech.availability() === 'unavailable'
       state.readAloudUnavailable = unavailable
       for (const button of scrollerEl.querySelectorAll('[data-action="read-aloud"]')) {
         button.hidden = unavailable
       }
     }
     syncSpeechAvailability()
-    void speech.ready?.()?.then?.(syncSpeechAvailability)
-    const stopSpeechAvailability = speech.onAvailabilityChange?.(syncSpeechAvailability)
+    void speech.ready().then(syncSpeechAvailability)
+    const stopSpeechAvailability = speech.onAvailabilityChange(syncSpeechAvailability)
     if (typeof stopSpeechAvailability === 'function') {
       signal.addEventListener('abort', stopSpeechAvailability, { once: true })
     }
@@ -329,7 +329,7 @@
       return speech.voices().find((voice) => (voice.id ?? voice.name) === voiceId) ?? null
     }
     const autoReadFor = (roomId) => {
-      const override = preferences?.get?.(`room:readAloud:${roomId}`)
+      const override = preferences.get(`room:readAloud:${roomId}`)
       if (override != null) return Boolean(override)
       return settings.get('readAloudAuto') === true
     }
@@ -439,7 +439,7 @@
       quickReactionEmojis,
       rememberRecentReaction
     } = await import('../../../lib/chat/recent-emojis.js')
-    const selfUserId = chat.currentUserId?.() ?? null
+    const selfUserId = chat.currentUserId() ?? null
 
     const activeRoomId = () => router.getRoute().id || 'default'
     // A transcript can finish after the bubble was rebuilt by an unrelated
@@ -556,7 +556,7 @@
         router.present({ route: 'media-viewer', params: { roomId, mediaId: meta.id } })
       }, { signal: domSignal })
 
-      const cached = chat.attachmentPreviewUrl?.(meta)
+      const cached = chat.attachmentPreviewUrl(meta)
       if (cached) {
         if (kind === 'video') showVideo(cached)
         else showImage(cached)
@@ -575,7 +575,7 @@
       }
 
       // Preserve Media & Storage auto-download for photos/videos.
-      if (!loadedFull && !cached && !domSignal.aborted && chat.autoDownload?.(roomId, kind)) {
+      if (!loadedFull && !cached && !domSignal.aborted && chat.autoDownload(roomId, kind)) {
         void loadFull()
       }
 
@@ -898,7 +898,7 @@
     )?.matches)
 
     const openReactionPicker = async (messageId, reference) => {
-      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      const theme = chat.roomTheme(activeRoomId()) ?? 'default'
       const content = document.createElement('chat-emoji-picker')
       content.setAttribute('context', 'reaction')
       content.setAttribute('message-id', messageId)
@@ -917,10 +917,10 @@
     }
 
     const rememberReactionEmoji = (emoji) => {
-      const next = rememberRecentReaction(preferences?.get?.(RECENT_REACTION_EMOJIS_KEY) ?? null, emoji)
+      const next = rememberRecentReaction(preferences.get(RECENT_REACTION_EMOJIS_KEY) ?? null, emoji)
       try {
-        const pending = preferences?.set?.(RECENT_REACTION_EMOJIS_KEY, next)
-        pending?.catch?.(() => {})
+        const pending = preferences.set(RECENT_REACTION_EMOJIS_KEY, next)
+        pending.catch(() => {})
       } catch {}
     }
 
@@ -936,8 +936,8 @@
         previous?.close?.()
       }
       const roomId = activeRoomId()
-      const theme = chat.roomTheme?.(roomId) ?? 'default'
-      const emojis = quickReactionEmojis(preferences?.get?.(RECENT_REACTION_EMOJIS_KEY) ?? null)
+      const theme = chat.roomTheme(roomId) ?? 'default'
+      const emojis = quickReactionEmojis(preferences.get(RECENT_REACTION_EMOJIS_KEY) ?? null)
       const activeEmojis = new Set((msg.reactions ?? [])
         .filter((reaction) => reaction?.emoji && reaction.byMe)
         .map((reaction) => reaction.emoji))
@@ -983,7 +983,7 @@
       }
       closeReactionDetails()
       const roomId = activeRoomId()
-      const theme = chat.roomTheme?.(roomId) ?? 'default'
+      const theme = chat.roomTheme(roomId) ?? 'default'
       const isNarrow = isNarrowViewport()
       const details = document.createElement('chat-reaction-details')
       details.setAttribute('reactions', JSON.stringify(buildReactionDetails(msg.reactions, {
@@ -1202,16 +1202,16 @@
         }
         paintScrollChrome()
       }
-      await blocked?.ready?.()
+      await blocked.ready()
       if (renderSignal.aborted) return
-      const blockedIds = blocked?.list?.() ?? []
-      const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
+      const blockedIds = blocked.list() ?? []
+      const isBlocked = (message) => Boolean(blocked.isBlocked(message?.sender))
 
       // A room's first history fetch/decrypt can take a moment on a fresh
       // joiner or device: show the loading skeleton instead of a false empty
       // state (or the raw room id in the header).
-      const pendingSync = Boolean(chat.isRoomSyncing?.(roomId)) ||
-        Boolean(await chat.needsRoomHistorySync?.(roomId).catch?.(() => false))
+      const pendingSync = Boolean(chat.isRoomSyncing(roomId)) ||
+        Boolean(await chat.needsRoomHistorySync(roomId).catch(() => false))
       if (renderSignal.aborted) return
       if (pendingSync && (roomChanged || messagesEl.childElementCount === 0)) {
         mount([createThreadSkeleton()])
@@ -1228,9 +1228,9 @@
       const [windowResult, localMessages, nicknameRows, peerNames, roomMetadata] = await Promise.all([
         windowResultPromise,
         chat.listLocal(roomId),
-        chat.listNicknames?.(roomId) ?? [],
-        chat.listPeerNames?.() ?? {},
-        Promise.resolve(chat.roomMetadata?.(roomId)).catch(() => null)
+        chat.listNicknames(roomId) ?? [],
+        chat.listPeerNames() ?? {},
+        Promise.resolve(chat.roomMetadata(roomId)).catch(() => null)
       ])
       if (renderSignal.aborted) return
       const messages = Array.isArray(windowResult) ? windowResult : (windowResult?.messages ?? [])
@@ -1239,15 +1239,15 @@
       let directRoomTitle = ''
       let roomTitle = ''
       if (roomMetadata) {
-        roomTitle = await Promise.resolve(chat.roomTitle?.(roomId, roomMetadata)).catch(() => '') || ''
+        roomTitle = await Promise.resolve(chat.roomTitle(roomId, roomMetadata)).catch(() => '') || ''
       }
       if (roomMetadata?.direct) {
         directRoomTitle = roomTitle
-        if (!directRoomTitle && typeof chat.cachedRoomName === 'function') {
+        if (!directRoomTitle) {
           directRoomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
         }
       }
-      if (!roomTitle && typeof chat.cachedRoomName === 'function') {
+      if (!roomTitle) {
         roomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
       }
       const botNames = new Map()
@@ -1293,7 +1293,7 @@
       }
 
       // Room timer banner, dismissible for this session (V2-116).
-      const timerSeconds = Number(chat.disappearingTimer?.(roomId)) || 0
+      const timerSeconds = Number(chat.disappearingTimer(roomId)) || 0
       const bannerKey = `atoll:disappearing-dismissed:${roomId}`
       const createBanner = () => {
         const banner = document.createElement('div')
@@ -1324,7 +1324,7 @@
       // before (epoch, seq). Only the newest own message it covers shows it,
       // and only while the receipts setting is on.
       const receiptsOn = settings.get('readReceipts') !== false
-      const readMarker = receiptsOn ? chat.readCount?.(roomId) ?? null : null
+      const readMarker = receiptsOn ? chat.readCount(roomId) ?? null : null
       const coversMessage = (message) => {
         if (!readMarker) return false
         const epoch = Number(message.epoch ?? 0)
@@ -1376,7 +1376,7 @@
       // soon as it is scrolled into view and the room is marked read.
       const { dividerIndexFor, dividerWindowPosition } = await import('../../../lib/chat/divider.js')
       let lastReadId = null
-      try { lastReadId = await chat.lastReadMessageId?.(roomId) ?? null } catch {}
+      try { lastReadId = await chat.lastReadMessageId(roomId) ?? null } catch {}
       const dividerIndex = dividerIndexFor(bubbleMessages, lastReadId)
       const firstUnreadId = dividerIndex >= 0 ? bubbleMessages[dividerIndex]?.id : null
       // The first unread message can be older than the rendered page.
@@ -1730,7 +1730,7 @@
               retry.textContent = i18n.t('chat.tryAgain')
               retry.addEventListener('click', async () => {
                 retry.disabled = true
-                await chat.retryMessage?.(roomId, msg.id).catch?.(() => null)
+                await chat.retryMessage(roomId, msg.id).catch(() => null)
               }, { signal: domSignal })
               bubble.appendChild(retry)
             }
@@ -1904,7 +1904,7 @@
               transcriptState.status = i18n.t('voice.transcribing')
               transcriptState.paint?.()
               try {
-                const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
+                const url = chat.attachmentPreviewUrl(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
                 if (!url) throw new Error('voice_attachment_unavailable')
                 const result = await transcription.transcribe(url, {
                   mode: overrideMode ?? 'fast',
@@ -1937,7 +1937,7 @@
                 if (signal.aborted) return
                 transcriptState.transcript = result
                 msg.transcript = result
-                await chat.saveTranscript?.(roomId, msg.id, result)
+                await chat.saveTranscript(roomId, msg.id, result)
               } catch (error) {
                 if (!signal.aborted) {
                   const classified = classifyTranscriptionError(error)
@@ -2123,7 +2123,7 @@
                 stopVoice()
                 return
               }
-              const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
+              const url = chat.attachmentPreviewUrl(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
               if (!url || renderSignal.aborted) return
               voiceAudio = new Audio(url)
               playIcon.setAttribute('name', 'pause')
@@ -2209,7 +2209,7 @@
                 }
 
                 if (kind === 'audio') {
-                  const cached = chat.attachmentPreviewUrl?.(meta)
+                  const cached = chat.attachmentPreviewUrl(meta)
                   if (cached) {
                     showPreview(cached)
                   } else {
@@ -2236,7 +2236,7 @@
                       }
                     }, { signal: domSignal })
                     att.prepend(loadBtn)
-                    if (!domSignal.aborted && chat.autoDownload?.(roomId, kind)) loadBtn.click()
+                    if (!domSignal.aborted && chat.autoDownload(roomId, kind)) loadBtn.click()
                   }
                 }
 
@@ -2338,7 +2338,7 @@
 
           // Delivery state for messages this device sent (V2-110).
           if (isOwn) {
-            const outbound = chat.outboundInfo?.(msg.id) ?? {}
+            const outbound = chat.outboundInfo(msg.id) ?? {}
             const live = liveSendStates.get(msg.id) ?? null
             const rowState = normalizeSendState(msg.sendState ?? 'sent')
             const mergedState = live?.state ?? outbound.state
@@ -2366,7 +2366,7 @@
               retryBtn.disabled = true
               discardBtn.disabled = true
               try {
-                await chat.retrySendWithoutMissingAttachments?.(msg.id)
+                await chat.retrySendWithoutMissingAttachments(msg.id)
               } finally {
                 recoverBtn.disabled = false
                 retryBtn.disabled = false
@@ -2384,7 +2384,7 @@
               retryBtn.disabled = true
               discardBtn.disabled = true
               try {
-                await chat.retrySend?.(msg.id)
+                await chat.retrySend(msg.id)
               } finally {
                 retryBtn.disabled = false
                 discardBtn.disabled = false
@@ -2396,7 +2396,7 @@
             discardBtn.className = 'chat-msg__act-btn'
             discardBtn.dataset.action = 'discard-send'
             discardBtn.textContent = i18n.t('sendState.discard')
-            discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: domSignal })
+            discardBtn.addEventListener('click', () => { void chat.discardSend(msg.id) }, { signal: domSignal })
             footer.append(recoverBtn, retryBtn, discardBtn)
             paintSendState(bubble, rawSendState, {
               error: live?.error ?? outbound.error ?? '',
@@ -2777,10 +2777,10 @@
 
     const refreshTyping = () => {
       const roomId = activeRoomId()
-      const ids = chat.typingUsers?.(roomId) ?? []
+      const ids = chat.typingUsers(roomId) ?? []
       state.typingUsers = ids.map((id) => senderLabelFor(id))
     }
-    chat.onTyping?.(({ roomId }) => {
+    chat.onTyping(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
     }, signal)
     router.subscribe(refreshTyping, signal)
@@ -2809,7 +2809,7 @@
     const handleMessageAction = async (msg, bubble, action) => {
       switch (action) {
         case 'copy':
-          await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch?.(() => {})
+          await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch(() => {})
           state.copyToastMessage = i18n.t('chat.copied')
           state.copyToastOpen = true
           if (copyToastTimer) clearTimeout(copyToastTimer)
@@ -2874,9 +2874,9 @@
       // Owners can delete any message; moderators only in Discord mode
       // (server spec §3.2, client spec §7.4.2). A room override wins.
       const { canDo } = await import('../../../lib/chat/permissions.js')
-      const moderationMode = await chat.effectiveModerationMode?.(activeRoomId()) ?? 'messenger'
+      const moderationMode = await chat.effectiveModerationMode(activeRoomId()) ?? 'messenger'
       const canDeleteAny = !isOwn && !msg.deleted && canDo(
-        chat.roomRole?.(activeRoomId()) ?? null,
+        chat.roomRole(activeRoomId()) ?? null,
         'deleteAnyMessage',
         moderationMode
       )
@@ -2921,7 +2921,7 @@
       menu.setAttribute('items', JSON.stringify(items))
       menu.setAttribute('label', i18n.t('chatMenu.label'))
       menu.setAttribute('variant', isNarrow ? 'sheet' : 'menu')
-      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      const theme = chat.roomTheme(activeRoomId()) ?? 'default'
       menu.dataset.chatTheme = theme
 
       let content = menu
@@ -2964,10 +2964,10 @@
       const roomId = route?.id || 'default'
       if (roomId === lastRefreshedRoomId) return
       lastRefreshedRoomId = roomId
-      void chat.refreshRoomMetadata?.(roomId)?.catch?.(() => null)
+      void chat.refreshRoomMetadata(roomId).catch(() => null)
     }, signal)
 
-    chat.onSendEvent?.((event) => {
+    chat.onSendEvent((event) => {
       if (!event?.id) return
       if (event.type === 'discarded') {
         liveSendStates.delete(event.id)
@@ -2976,7 +2976,7 @@
       const row = messagesEl.querySelector(`[data-message-id="${CSS.escape(event.id)}"]`)
       if (event.type === 'progress') {
         if (!row) return
-        const info = chat.outboundInfo?.(event.id) ?? {}
+        const info = chat.outboundInfo(event.id) ?? {}
         const live = liveSendStates.get(event.id)
         paintSendState(row, live?.state ?? info.state ?? 'sending', {
           error: live?.error ?? info.error ?? '',
@@ -3001,7 +3001,7 @@
                   : null
       if (!state) return
       const previous = liveSendStates.get(event.id) ?? {}
-      const info = chat.outboundInfo?.(event.id) ?? {}
+      const info = chat.outboundInfo(event.id) ?? {}
       const error = state === 'failed' ? (event.error ?? info.error ?? previous.error ?? '') : ''
       const retryable = info.retryable ?? previous.retryable ?? true
       const partialRecoverable = state === 'failed'
@@ -3045,7 +3045,7 @@
       scheduleRender()
     }, signal)
     chat.onRoomsChange(scheduleRender, signal)
-    chat.onPeerProfileChange?.(scheduleRender, signal)
+    chat.onPeerProfileChange(scheduleRender, signal)
     router.subscribe(scheduleRender, signal)
     refreshTyping()
     scheduleRender()

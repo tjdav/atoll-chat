@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -6,7 +7,7 @@ import { registerInlineReplyHandler } from '../src/lib/android-inline-reply.js'
 import notificationRouterPlugin from '../src/plugins/notification-router-plugin.js'
 import { playNotificationAlert } from '../src/lib/notifications/alert.js'
 
-const router = async () => (await notificationRouterPlugin.client.context({}))({})
+const router = async () => (await notificationRouterPlugin.client.context(testContext({})))(testContext({}))
 
 test('notification categories carry the documented borders and durations', async () => {
   const api = await router()
@@ -119,9 +120,9 @@ test('service worker offers a mark-read action for message pushes', async () => 
 })
 
 test('turning notifications off suppresses banners and pushes', async () => {
-  const api = (await notificationRouterPlugin.client.context({}))({
+  const api = (await notificationRouterPlugin.client.context(testContext({})))(testContext({
     preferences: { get: (key) => (key === 'app:desktopNotifications' ? false : null) }
-  })
+  }))
   assert.equal(api.route({ id: 'n1', roomId: 'r1' }, { appState: 'foreground' }).reason, 'notifications-off')
   assert.equal(api.route({ id: 'n2', roomId: 'r1' }, { appState: 'background', backgroundedForMs: 45_000 }).reason, 'notifications-off')
   assert.deepEqual(api.banners(), [])

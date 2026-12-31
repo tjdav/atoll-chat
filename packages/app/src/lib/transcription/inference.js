@@ -185,7 +185,7 @@ export async function decodeAudioToMono(audio, {
     samples = resampleLinear(samples, rate, targetRate)
     return { samples, durationMs: (samples.length / targetRate) * 1000 }
   } finally {
-    await context.close?.().catch?.(() => {})
+    await context.close?.().catch(() => {})
   }
 }
 

@@ -34,7 +34,7 @@ export default definePlugin({
 
         const loadCredential = async () => {
           if (credentialId) return credentialId
-          credentialId = (await instanceContext?.secureStorage?.get?.(CREDENTIAL_KEY)) ?? null
+          credentialId = (await instanceContext.secureStorage.get(CREDENTIAL_KEY)) ?? null
           enrolled = Boolean(credentialId)
           return credentialId
         }
@@ -77,7 +77,7 @@ export default definePlugin({
             }
             if (!(await platformAuthenticator())) throw new Error('No platform authenticator')
 
-            const userId = instanceContext?.auth?.session?.()?.user_id ?? 'local-user'
+            const userId = instanceContext.auth.session()?.user_id ?? 'local-user'
             const credential = await globalThis.navigator.credentials.create({
               publicKey: {
                 challenge: challenge(),
@@ -96,7 +96,7 @@ export default definePlugin({
 
             credentialId = toBase64Url(credential.rawId)
             enrolled = true
-            await instanceContext?.secureStorage?.set?.(CREDENTIAL_KEY, credentialId)
+            await instanceContext.secureStorage.set(CREDENTIAL_KEY, credentialId)
             return true
           },
 
@@ -134,7 +134,7 @@ export default definePlugin({
             await callNative('Biometrics', 'wipePIN')
             enrolled = false
             credentialId = null
-            await instanceContext?.secureStorage?.delete?.(CREDENTIAL_KEY)
+            await instanceContext.secureStorage.delete(CREDENTIAL_KEY)
           }
         }
       }

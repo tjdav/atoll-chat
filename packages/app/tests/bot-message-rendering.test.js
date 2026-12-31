@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -35,7 +36,7 @@ const waitFor = async (condition, { timeout = 2000, interval = 15 } = {}) => {
 const createBotHarness = async ({ bot = null, routed = [] } = {}) => {
   const exportKey = crypto.getRandomValues(new Uint8Array(64))
   const exportKeyB64 = bytesToBase64Url(exportKey)
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-bot', { driver: createNodeDriver() })
   const socketHandlers = new Map()
   const socket = {
@@ -69,7 +70,7 @@ const createBotHarness = async ({ bot = null, routed = [] } = {}) => {
     storage,
     preferences
   }
-  harness.chat = (await chatPlugin.client.context({}))({
+  harness.chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth,
     secureStorage,
     preferences,
@@ -89,7 +90,7 @@ const createBotHarness = async ({ bot = null, routed = [] } = {}) => {
     notificationRouter: { route: (notification, context) => { routed.push({ notification, context }) } },
     ...(bot ? { bot } : {}),
     i18n: { t: (key) => key }
-  })
+  }))
   harness.close = () => storage.close('u-bot')
   return harness
 }

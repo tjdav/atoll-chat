@@ -1,10 +1,11 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import routerPlugin from '../src/plugins/router-plugin.js'
 
 test('dismissing an overlay restores the route it was presented from', async () => {
-  const router = (await routerPlugin.client.context({}))({})
+  const router = (await routerPlugin.client.context(testContext({})))(testContext({}))
   router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: 'room-1', params: { roomId: 'room-1' } })
   assert.equal(router.getRoute().id, 'room-1')
 
@@ -35,7 +36,7 @@ test('present and dismiss can replace the current history entry', async () => {
   Object.defineProperty(globalThis, 'history', { value: fakeHistory, configurable: true })
   Object.defineProperty(globalThis, 'location', { value: { pathname: '/app/', search: '' }, configurable: true })
   try {
-    const router = (await routerPlugin.client.context({}))({})
+    const router = (await routerPlugin.client.context(testContext({})))(testContext({}))
     router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: 'room-1' })
     router.present({ route: 'media-viewer', params: { mediaId: 'attachment-1' } })
     router.present({ route: 'media-viewer', params: { mediaId: 'attachment-2' }, replace: true })

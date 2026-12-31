@@ -57,7 +57,7 @@
     // Every listener attaches before any await (async client race).
     surface.addEventListener('room-leave-confirm', async () => {
       state.busy = true
-      const result = await chat.leaveRoom?.(roomId) ?? { ok: false, status: 0 }
+      const result = await chat.leaveRoom(roomId) ?? { ok: false, status: 0 }
       if (!result.ok && result.status) {
         state.statusMsg = i18n.t('chatroomdeletemodal.text.leaveFailed', { status: result.status })
         state.busy = false
@@ -68,7 +68,7 @@
 
     surface.addEventListener('room-delete-confirm', async () => {
       state.busy = true
-      const result = await chat.deleteRoom?.(roomId) ?? { ok: false, status: 0 }
+      const result = await chat.deleteRoom(roomId) ?? { ok: false, status: 0 }
       if (!result.ok && result.status) {
         state.statusMsg = i18n.t('chatroomdeletemodal.text.deleteFailed', { status: result.status })
         state.busy = false
@@ -78,14 +78,14 @@
     }, { signal })
 
     // Initial values last.
-    const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
+    const metadata = await chat.roomMetadata(roomId).catch(() => null)
     const resolvedName = metadata
-      ? await Promise.resolve(chat.roomTitle?.(roomId, metadata)).catch?.(() => '') || ''
+      ? await Promise.resolve(chat.roomTitle(roomId, metadata)).catch(() => '') || ''
       : ''
     state.roomName = resolvedName || metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
     const { canDo } = await import('../../../lib/chat/permissions.js')
     // Deleting a room is owner-only; members still see the leave action.
-    state.canDelete = canDo(chat.roomRole?.(roomId), 'deleteRoom', 'messenger')
+    state.canDelete = canDo(chat.roomRole(roomId), 'deleteRoom', 'messenger')
     state.roleResolved = true
   }
 </script>

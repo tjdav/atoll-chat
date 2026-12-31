@@ -67,8 +67,8 @@ export default definePlugin({
         // Sound and vibration follow their settings (default on).
         const alertFor = (category) => playNotificationAlert({
           category,
-          soundEnabled: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
-          vibrationEnabled: instanceContext?.preferences?.get?.('app:notificationVibration') !== false
+          soundEnabled: instanceContext.preferences.get('app:notificationSound') !== false,
+          vibrationEnabled: instanceContext.preferences.get('app:notificationVibration') !== false
         })
 
         return {
@@ -124,7 +124,7 @@ export default definePlugin({
 
           if (!notification) return { action: 'suppress', reason: 'empty' }
           // The user can turn notifications off entirely (default on).
-          if (instanceContext?.preferences?.get?.('app:desktopNotifications') === false) {
+          if (instanceContext.preferences.get('app:desktopNotifications') === false) {
             return { action: 'suppress', reason: 'notifications-off' }
           }
           if (notification.senderUserId && blockedSenders.includes(notification.senderUserId)) {

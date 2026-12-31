@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -106,8 +107,8 @@ test('bot plugin publishes signed room publisher keys and decrypts surface state
     return { ok: true, status: 200, json: async () => ({ room_id: 'room_1', epoch: 3, public_key: pair.publicKey }) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       chat: { roomPublisherKey: async (roomId, epoch) => roomId === 'room_1' && epoch === 3 ? pair : null },
       crypto: { mls: () => ({ getEpoch: async () => 3 }) },
@@ -118,7 +119,7 @@ test('bot plugin publishes signed room publisher keys and decrypts surface state
         session: () => ({ user_id: 'u1' }),
         deriveIdentityKey: async () => identitySecret
       }
-    })
+    }))
     const published = await plugin.publishRoomPublisherKey('room_1')
     assert.equal(published.publicKey, pair.publicKey)
     assert.equal(published.epoch, 3)
@@ -165,8 +166,8 @@ test('bot plugin deduplicates ensured publisher key publication per room epoch',
     return { ok: true, status: 200, json: async () => ({ room_id: 'room_1', epoch: 4, public_key: pair.publicKey }) }
   }
   try {
-    const factory = await botPlugin.client.context({})
-    const plugin = factory({
+    const factory = await botPlugin.client.context(testContext({}))
+    const plugin = factory(testContext({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
       chat: {
         roomPublisherKey: async (roomId, epoch, options = {}) => {
@@ -176,7 +177,7 @@ test('bot plugin deduplicates ensured publisher key publication per room epoch',
       },
       crypto: { mls: () => ({ getEpoch: async () => 4 }) },
       auth: { session: () => ({ user_id: 'u1' }) }
-    })
+    }))
     const first = await plugin.ensureRoomPublisherKey('room_1', 4)
     const second = await plugin.ensureRoomPublisherKey('room_1', 4)
     assert.equal(first, second)

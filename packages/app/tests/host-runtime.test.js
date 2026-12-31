@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { x25519 } from '@noble/curves/ed25519.js'
@@ -16,7 +17,7 @@ import { resolveHostServices } from '../src/lib/extensions/host-services.js'
 import { open } from '../src/lib/x25519-envelope.js'
 
 test('router plugin supports structured ?rail=&list=&detail=&overlay=&id= navigation and subscribe', () => {
-  const router = routerPlugin.client.context({})({})
+  const router = routerPlugin.client.context(testContext({}))(testContext({}))
   const seen = []
   const ac = new AbortController()
   router.subscribe((route) => seen.push(route), ac.signal)
@@ -39,7 +40,7 @@ test('router plugin supports structured ?rail=&list=&detail=&overlay=&id= naviga
 })
 
 test('preferences plugin supports subscribe and forExtension scoping', async () => {
-  const prefs = (await preferencesPlugin.client.context({}))({})
+  const prefs = (await preferencesPlugin.client.context(testContext({})))(testContext({}))
   const updates = []
   const ac = new AbortController()
   const extPrefs = prefs.forExtension('vendor.rss')
@@ -59,11 +60,11 @@ test('preferences plugin supports subscribe and forExtension scoping', async () 
 
 test('command plugin registers 6 core commands, coerces args, enforces timeout, and emits local_message', async () => {
   const emitted = []
-  const cmd = commandPlugin.client.context({})({
+  const cmd = commandPlugin.client.context(testContext({}))(testContext({
     extensions: {
       emit: async (fromId, event, detail) => emitted.push({ fromId, event, detail })
     }
-  })
+  }))
 
   assert.equal(cmd.list({ source: 'core' }).length, 6)
 
@@ -107,7 +108,7 @@ test('command plugin registers 6 core commands, coerces args, enforces timeout, 
 })
 
 test('platform plugin exposes runtime and viewport category', async () => {
-  const platform = (await platformPlugin.client.context({}))({})
+  const platform = (await platformPlugin.client.context(testContext({})))(testContext({}))
   assert.equal(platform.runtime, 'web')
   assert.equal(platform.category(), 'desktop')
   assert.equal(typeof platform.staleBuild.handleStaleChunkError, 'function')
@@ -144,20 +145,27 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
   }
 
   try {
+    const extRows = new Map()
+    const extStorage = {
+      get: async (extensionId, key) => extRows.get(`${extensionId}:${key}`) ?? null,
+      upsert: async (row) => extRows.set(`${row.extension_id}:${row.key}`, row),
+      remove: async (extensionId, key) => extRows.delete(`${extensionId}:${key}`),
+      all: async () => [...extRows.values()]
+    }
     const instanceContext = {
-      platform: (await platformPlugin.client.context({}))({}),
-      storage: (await storagePlugin.client.context({}))({}),
-      secureStorage: (await secureStoragePlugin.client.context({}))({}),
-      preferences: (await preferencesPlugin.client.context({}))({}),
-      i18n: (await i18nPlugin.context({}))({}),
-      router: routerPlugin.client.context({})({}),
-      storeActions: storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({}),
+      platform: (await platformPlugin.client.context(testContext({})))(testContext({})),
+      storage: { openSqlite: async () => ({ repos: { extStorage } }) },
+      secureStorage: (await secureStoragePlugin.client.context(testContext({})))(testContext({})),
+      preferences: (await preferencesPlugin.client.context(testContext({})))(testContext({})),
+      i18n: (await i18nPlugin.context(testContext({})))(testContext({})),
+      router: routerPlugin.client.context(testContext({}))(testContext({})),
+      storeActions: storeActionsPlugin.client.context(testContext({ store: createFrameworkStore({ user: null }) }))(testContext({})),
       capabilities: { get: async () => ({ extension_proxy_key: proxyKey }) },
       auth: { session: () => ({ user_id: 'u-1' }) },
       crypto: { ready: () => true }
     }
 
-    const services = resolveHostServices(instanceContext)
+    const services = resolveHostServices(testContext(instanceContext))
 
     const rss = defineExtension({
       id: 'vendor.rss',
@@ -210,11 +218,11 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
 
     // Session signals are subscribed on the real server event, filtered by session
     const signalHandlers = {}
-    const sessionServices = resolveHostServices({
+    const sessionServices = resolveHostServices(testContext({
       ...instanceContext,
       session: {},
       socket: { on: (event, cb) => { signalHandlers[event] = cb; return () => { delete signalHandlers[event] } } }
-    })
+    }))
     const received = []
     const unSignal = sessionServices.sessionTransport.onSignal('r1', 's1', (event) => received.push(event))
     signalHandlers['session.signal']({ room_id: 'r1', session_id: 's1', payload: 'a' })
@@ -239,10 +247,10 @@ test('extension storage persists through the ext_storage repository', async () =
     remove: async (extensionId, key) => rows.delete(`${extensionId}:${key}`),
     all: async () => [...rows.values()]
   }
-  const services = resolveHostServices({
+  const services = resolveHostServices(testContext({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: { openSqlite: async () => ({ repos: { extStorage: repo } }) }
-  })
+  }))
 
   await services.storage.set('ext:core.rss:cursor', { seq: 3 })
   assert.deepEqual(await services.storage.get('ext:core.rss:cursor'), { seq: 3 })
@@ -266,7 +274,7 @@ test('resolveHostServices forwards raw bot/capsule plugins to core extensions an
     listQueue: async () => []
   }
   const capsule = { validateSource: () => ({ valid: true }) }
-  const services = resolveHostServices({ bot, capsule })
+  const services = resolveHostServices(testContext({ bot, capsule }))
   assert.equal(services.corePlugins.bot, bot)
   assert.equal(services.corePlugins.capsule, capsule)
   const { createCtx } = await import('@atoll/extend')

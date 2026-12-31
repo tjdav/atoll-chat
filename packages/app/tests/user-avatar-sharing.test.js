@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -12,7 +13,7 @@ const b64urlText = (text) => Buffer.from(text, 'utf8').toString('base64url')
 
 const createHarness = async ({ session }) => {
   let refreshProfileCalls = 0
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-me', { driver: createNodeDriver() })
   const socketHandlers = new Map()
   const socket = {
@@ -50,13 +51,14 @@ const createHarness = async ({ session }) => {
     session: () => session,
     getToken: () => 'token',
     loadAvatar: async () => '',
+    boot: async () => session,
     refreshProfile: async () => {
       refreshProfileCalls += 1
       return session
     },
     setSession: () => {}
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth,
     secureStorage: { get: async () => null },
     storage,
@@ -67,7 +69,7 @@ const createHarness = async ({ session }) => {
     router: { getRoute: () => ({}), subscribe: () => () => {} },
     i18n: { t: (key) => key },
     notificationRouter: { show: () => {}, route: () => ({}) }
-  })
+  }))
   return { chat, db, socketHandlers, storage, refreshProfileCalls: () => refreshProfileCalls }
 }
 

@@ -12,7 +12,7 @@ export default definePlugin({
   name: 'i18n',
   config: { locales: Object, defaultLocale: String },
   context: (pluginContext) => {
-    const { locales = {}, defaultLocale = 'en' } = pluginContext?.config ?? {}
+    const { locales = {}, defaultLocale = 'en' } = pluginContext.config
     const STORAGE_KEY = 'atoll_locale'
 
     const translate = (locale, key, params) => {

@@ -16,12 +16,7 @@ const CORE_PLUGIN_NAMES = [
  * @param {object} instanceContext - Coralite plugin instance context containing Layer 0 plugins.
  * @returns {object} Host services bag.
  */
-export function resolveHostServices(instanceContext = {}) {
-  const localKvFallback = new Map()
-
-  // Used only where no SQLite backend is available (e.g. Node unit tests).
-  const getKvStore = () => localKvFallback
-
+export function resolveHostServices(instanceContext) {
   // Keys arrive pre-scoped by the SDK as `ext:<extensionId>:<key>`.
   const parseExtensionKey = (fullKey) => {
     const match = /^ext:([^:]+):(.*)$/.exec(String(fullKey))
@@ -29,13 +24,9 @@ export function resolveHostServices(instanceContext = {}) {
   }
 
   const getStorageRepo = async () => {
-    const userId = instanceContext.auth?.session?.()?.user_id ?? '__anon__'
-    try {
-      const sqlite = await instanceContext.storage?.openSqlite?.(userId)
-      return sqlite?.repos?.extStorage ?? null
-    } catch {
-      return null
-    }
+    const userId = instanceContext.auth.session()?.user_id ?? '__anon__'
+    const sqlite = await instanceContext.storage.openSqlite(userId)
+    return sqlite.repos.extStorage
   }
 
   const decodeValue = (blob) => {
@@ -47,13 +38,13 @@ export function resolveHostServices(instanceContext = {}) {
   }
 
   const getAuthToken = async () => {
-    const secure = await instanceContext.secureStorage?.get?.('session_token')
+    const secure = await instanceContext.secureStorage.get('session_token')
     if (secure) return secure
     return getSessionToken()
   }
 
   const proxyFetch = (userUrl) => async (url, init = {}, meta = {}) => {
-    const caps = await instanceContext.capabilities?.get?.()
+    const caps = await instanceContext.capabilities.get()
     const proxyKey = caps?.extension_proxy_key ?? null
     if (!proxyKey) {
       throw new Error('Extension proxy is disabled on this instance (extension_proxy_key is unavailable).')
@@ -80,42 +71,37 @@ export function resolveHostServices(instanceContext = {}) {
     })
   }
 
-  const corePlugins = {}
-  for (const name of CORE_PLUGIN_NAMES) {
-    if (instanceContext[name] !== undefined) {
-      corePlugins[name] = instanceContext[name]
-    }
-  }
+  const corePlugins = Object.fromEntries(
+    CORE_PLUGIN_NAMES.map((name) => [name, instanceContext[name]])
+  )
 
   const botPlugin = instanceContext.bot
-  const botExtensionApi = botPlugin
-    ? Object.freeze({
-        enabled: () => botPlugin.enabled?.(),
-        isOperatorOf: (botId, userId) => botPlugin.isOperatorOf?.(botId, userId),
-        listOperatorBots: () => botPlugin.listOperatorBots?.(),
-        listQueue: (botId, status) => botPlugin.listQueue?.(botId, status),
-        getQueueEntry: (botId, requestId) => botPlugin.getQueueEntry?.(botId, requestId),
-        respondQueue: (botId, requestId, ciphertext, note) => botPlugin.respondQueue?.(botId, requestId, ciphertext, note),
-        respondOperatorQueue: (options) => botPlugin.respondOperatorQueue?.(options),
-        getBot: (botId) => botPlugin.getBot?.(botId),
-        getBotPreferences: (botId) => botPlugin.getBotPreferences?.(botId),
-        getPublisherKeys: (roomId, epoch) => botPlugin.getPublisherKeys?.(roomId, epoch),
-        publishRoomPublisherKey: (roomId, epoch) => botPlugin.publishRoomPublisherKey?.(roomId, epoch),
-        decryptSurfaceState: (options) => botPlugin.decryptSurfaceState?.(options),
-        ensureUserEncryptionKey: (options) => botPlugin.ensureUserEncryptionKey?.(options),
-        listRoomSurfaces: (roomId) => botPlugin.listRoomSurfaces?.(roomId),
-        createOperatorConsole: (options) => botPlugin.createOperatorConsole?.(options),
-        openOperatorPayload: (entry, secret) => botPlugin.openOperatorPayload?.(entry, secret),
-        sealOperatorResponse: (response, pubkey) => botPlugin.sealOperatorResponse?.(response, pubkey),
-        operatorClient: botPlugin.operatorClient,
-        onReconnect: (callback, signal) => botPlugin.onReconnect?.(callback, signal) ?? (() => {}),
-        subscribeQueueHints: (callback, signal) => botPlugin.subscribeQueueHints?.(callback, signal) ?? (() => {}),
-        subscribeInboxHints: (callback, signal) => botPlugin.subscribeInboxHints?.(callback, signal) ?? (() => {})
-      })
-    : undefined
+  const botExtensionApi = Object.freeze({
+    enabled: () => botPlugin.enabled(),
+    isOperatorOf: (botId, userId) => botPlugin.isOperatorOf(botId, userId),
+    listOperatorBots: () => botPlugin.listOperatorBots(),
+    listQueue: (botId, status) => botPlugin.listQueue(botId, status),
+    getQueueEntry: (botId, requestId) => botPlugin.getQueueEntry(botId, requestId),
+    respondQueue: (botId, requestId, ciphertext, note) => botPlugin.respondQueue(botId, requestId, ciphertext, note),
+    respondOperatorQueue: (options) => botPlugin.respondOperatorQueue(options),
+    getBot: (botId) => botPlugin.getBot(botId),
+    getBotPreferences: (botId) => botPlugin.getBotPreferences(botId),
+    getPublisherKeys: (roomId, epoch) => botPlugin.getPublisherKeys(roomId, epoch),
+    publishRoomPublisherKey: (roomId, epoch) => botPlugin.publishRoomPublisherKey(roomId, epoch),
+    decryptSurfaceState: (options) => botPlugin.decryptSurfaceState(options),
+    ensureUserEncryptionKey: (options) => botPlugin.ensureUserEncryptionKey(options),
+    listRoomSurfaces: (roomId) => botPlugin.listRoomSurfaces(roomId),
+    createOperatorConsole: (options) => botPlugin.createOperatorConsole(options),
+    openOperatorPayload: (entry, secret) => botPlugin.openOperatorPayload(entry, secret),
+    sealOperatorResponse: (response, pubkey) => botPlugin.sealOperatorResponse(response, pubkey),
+    operatorClient: botPlugin.operatorClient,
+    onReconnect: (callback, signal) => botPlugin.onReconnect(callback, signal),
+    subscribeQueueHints: (callback, signal) => botPlugin.subscribeQueueHints(callback, signal),
+    subscribeInboxHints: (callback, signal) => botPlugin.subscribeInboxHints(callback, signal)
+  })
 
   const sessionPlugin = instanceContext.session
-  const sessionTransport = sessionPlugin ? {
+  const sessionTransport = {
     list: (roomId) => sessionPlugin.list(roomId),
     create: async (roomId, opts) => {
       const token = await getAuthToken()
@@ -152,42 +138,38 @@ export function resolveHostServices(instanceContext = {}) {
     },
     onSignal: (roomId, sessionId, callback, signal) => {
       // The server emits session.signal on the user channel; filter to this session.
-      const unsub = instanceContext.socket?.on?.('session.signal', (event) => {
+      const unsub = instanceContext.socket.on('session.signal', (event) => {
         if (event?.room_id && event.room_id !== roomId) return
         if (event?.session_id && event.session_id !== sessionId) return
         callback(event)
       }, signal)
-      return () => (typeof unsub === 'function' ? unsub() : {})
+      return () => unsub()
     },
     onRosterChange: (roomId, sessionId, callback, signal) => {
-      const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.sessionUpdated, (event) => {
+      const unsub = instanceContext.socket.on(SOCKET_EVENTS.sessionUpdated, (event) => {
         if (event?.room_id && event.room_id !== roomId) return
         if (event?.session_id && event.session_id !== sessionId) return
         callback(event)
       }, signal)
-      return () => (typeof unsub === 'function' ? unsub() : {})
+      return () => unsub()
     }
-  } : null
+  }
 
   return {
-    platform: instanceContext.platform?.category?.() ?? 'desktop',
-    runtime: instanceContext.platform?.runtime ?? 'web',
+    platform: instanceContext.platform.category(),
+    runtime: instanceContext.platform.runtime,
     capabilities: instanceContext.capabilities,
-    $state: instanceContext.storeActions
-      ? Object.freeze({ get: (key) => instanceContext.storeActions.get(key) })
-      : undefined,
+    $state: Object.freeze({ get: (key) => instanceContext.storeActions.get(key) }),
 
     storage: {
       async get(key) {
         const repo = await getStorageRepo()
-        if (!repo) return getKvStore().get(key) ?? null
         const { extensionId, key: localKey } = parseExtensionKey(key)
         const row = await repo.get(extensionId, localKey)
         return row ? decodeValue(row.value) : null
       },
       async set(key, value) {
         const repo = await getStorageRepo()
-        if (!repo) return getKvStore().set(key, value)
         const { extensionId, key: localKey } = parseExtensionKey(key)
         await repo.upsert({
           extension_id: extensionId,
@@ -199,19 +181,11 @@ export function resolveHostServices(instanceContext = {}) {
       },
       async delete(key) {
         const repo = await getStorageRepo()
-        if (!repo) return getKvStore().delete(key)
         const { extensionId, key: localKey } = parseExtensionKey(key)
         await repo.remove(extensionId, localKey)
       },
       async clear(prefix) {
         const repo = await getStorageRepo()
-        if (!repo) {
-          const kv = getKvStore()
-          for (const k of [...kv.keys()]) {
-            if (!prefix || k.startsWith(prefix)) kv.delete(k)
-          }
-          return
-        }
         for (const row of await repo.all()) {
           const fullKey = `ext:${row.extension_id}:${row.key}`
           if (!prefix || fullKey.startsWith(prefix)) await repo.remove(row.extension_id, row.key)
@@ -222,16 +196,16 @@ export function resolveHostServices(instanceContext = {}) {
     preferences: instanceContext.preferences,
     secureStorage: instanceContext.secureStorage,
 
-    navigate: (target, opts) => instanceContext.router?.navigate?.(target, opts),
-    back: () => instanceContext.router?.back?.(),
-    present: (opts) => instanceContext.router?.present?.(opts),
-    dismiss: () => instanceContext.router?.dismiss?.(),
+    navigate: (target, opts) => instanceContext.router.navigate(target, opts),
+    back: () => instanceContext.router.back(),
+    present: (opts) => instanceContext.router.present(opts),
+    dismiss: () => instanceContext.router.dismiss(),
 
     toast: (message, opts = {}) => {
-      instanceContext.storeActions?.set?.('toast', { message, ...opts, ts: Date.now() })
+      instanceContext.storeActions.set('toast', { message, ...opts, ts: Date.now() })
     },
     notify: (message, opts = {}) => {
-      instanceContext.notificationRouter?.show?.({ message, ...opts })
+      instanceContext.notificationRouter.show({ message, ...opts })
     },
     openExternal: (url) => {
       let parsed
@@ -246,7 +220,7 @@ export function resolveHostServices(instanceContext = {}) {
       globalThis.open?.(parsed.href, '_blank', 'noopener,noreferrer')
     },
     asset: (path) => `/assets/extensions/${String(path).replace(/^\/+/, '')}`,
-    t: (key, vars) => instanceContext.i18n ? instanceContext.i18n.t(key, vars) : key,
+    t: (key, vars) => instanceContext.i18n.t(key, vars),
 
     fetch: proxyFetch(false),
     fetchUserUrl: proxyFetch(true),

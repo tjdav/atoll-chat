@@ -28,7 +28,7 @@ export default definePlugin({
         Math.min(maxMs, baseMs * 2 ** Math.max(0, Number(retryCount) || 0))
 
       const session = (instanceContext) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
+        const userId = instanceContext.auth.session()?.user_id ?? '__anon__'
         let state = sessions.get(userId)
         if (!state) {
           state = {
@@ -544,7 +544,7 @@ export default definePlugin({
           globalThis.addEventListener?.('beforeunload', onPageHide)
           globalThis.addEventListener?.('pageshow', onPageShow)
 
-          const unsubReconnect = instanceContext?.socket?.onReconnect?.(() => {
+          const unsubReconnect = instanceContext.socket.onReconnect(() => {
             resetAndKickAll(state)
           })
           const onOnline = () => { resetAndKickAll(state) }

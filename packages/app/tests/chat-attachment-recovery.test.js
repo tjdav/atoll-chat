@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -13,7 +14,7 @@ import { createNodeDriver } from './helpers/sqlite.js'
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
 
 const createHarness = async ({ mls } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-me', { driver: createNodeDriver() })
   const values = new Map()
   const preferences = {
@@ -30,7 +31,7 @@ const createHarness = async ({ mls } = {}) => {
         : null
     )
   }
-  const auth = (await authPlugin.client.context({}))({ secureStorage })
+  const auth = (await authPlugin.client.context(testContext({})))(testContext({ secureStorage }))
   const socketHandlers = new Map()
   const socket = {
     on: (event, callback) => {
@@ -42,7 +43,7 @@ const createHarness = async ({ mls } = {}) => {
     connect: () => {},
     onReconnect: () => () => {}
   }
-  const chat = (await chatPlugin.client.context({}))({
+  const chat = (await chatPlugin.client.context(testContext({})))(testContext({
     auth: { ...auth, session: () => ({ user_id: 'u-me' }) },
     secureStorage,
     storage,
@@ -61,7 +62,7 @@ const createHarness = async ({ mls } = {}) => {
         restoreRoomGroup: async () => true
       }
     }
-  })
+  }))
   return {
     chat,
     db,

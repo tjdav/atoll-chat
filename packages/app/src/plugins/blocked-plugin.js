@@ -18,7 +18,7 @@ export default definePlugin({
 
       return (instanceContext) => {
         const load = async () => {
-          const userId = instanceContext.auth?.session?.()?.user_id ?? null
+          const userId = instanceContext.auth.session()?.user_id ?? null
           if (!userId) {
             if (loadedFor) {
               blocked.clear()

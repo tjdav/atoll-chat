@@ -94,8 +94,8 @@
       state.isEmpty = items.length === 0
     }
 
-    bot.subscribeInboxHints?.(() => { void sync() }, signal)
-    bot.onReconnect?.(() => { void sync() }, signal)
+    bot.subscribeInboxHints(() => { void sync() }, signal)
+    bot.onReconnect(() => { void sync() }, signal)
     await sync()
   }
 </script>

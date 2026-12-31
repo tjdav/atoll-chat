@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -7,7 +8,7 @@ import storagePlugin from '../src/plugins/storage-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
 const createContext = async ({ socket = null, capabilities = null } = {}) => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   await storage.openSqlite('u1', { driver: createNodeDriver() })
 
   const key = crypto.getRandomValues(new Uint8Array(32))
@@ -15,13 +16,13 @@ const createContext = async ({ socket = null, capabilities = null } = {}) => {
     get: async (name) => (name === 'derived:preferences_key' ? Buffer.from(key).toString('base64url') : null)
   }
   const auth = { session: () => ({ user_id: 'u1' }), onSessionChange: () => {} }
-  const open = async () => (await preferencesPlugin.client.context({}))({
+  const open = async () => (await preferencesPlugin.client.context(testContext({})))(testContext({
     storage,
     secureStorage,
     auth,
     ...(socket ? { socket } : {}),
     ...(capabilities ? { capabilities } : {})
-  })
+  }))
   return { storage, open }
 }
 
@@ -85,13 +86,13 @@ test('subscribers receive values decrypted after the plugin loads', async () => 
 })
 
 test('without a preferences key nothing is persisted', async () => {
-  const storage = (await storagePlugin.client.context({}))({})
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   await storage.openSqlite('u2', { driver: createNodeDriver() })
-  const prefs = (await preferencesPlugin.client.context({}))({
+  const prefs = (await preferencesPlugin.client.context(testContext({})))(testContext({
     storage,
     secureStorage: { get: async () => null },
     auth: { session: () => ({ user_id: 'u2' }), onSessionChange: () => {} }
-  })
+  }))
 
   prefs.set('app:theme', 'light')
   await prefs.settled()

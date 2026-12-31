@@ -21,7 +21,7 @@ export default definePlugin({
       return (instanceContext) => {
         const api = createBotApi()
         const capabilities = async () => {
-          try { return await instanceContext?.capabilities?.get?.() ?? {} } catch { return {} }
+          try { return await instanceContext.capabilities.get() ?? {} } catch { return {} }
         }
         const enabled = async () => Boolean((await capabilities()).bots_enabled)
         const capsulesEnabled = async () => Boolean((await capabilities()).capsules_enabled)
@@ -42,13 +42,10 @@ export default definePlugin({
         }
         const listOperators = guarded('listOperators')
         const listOperatorBots = guarded('listOperatorBots')
-        const currentUserId = () => instanceContext?.auth?.session?.()?.user_id ?? null
+        const currentUserId = () => instanceContext.auth.session()?.user_id ?? null
         const currentRoomEpoch = async (roomId) => {
-          try {
-            const mls = instanceContext?.crypto?.mls?.()
-            const epoch = await mls?.getEpoch?.(roomId)
-            return Number.isFinite(Number(epoch)) ? Number(epoch) : 0
-          } catch { return 0 }
+          const epoch = await instanceContext.crypto.mls().getEpoch(roomId)
+          return Number.isFinite(Number(epoch)) ? Number(epoch) : 0
         }
         const isOperatorOf = async (botId, userId = null) => {
           const current = currentUserId()
@@ -60,10 +57,10 @@ export default definePlugin({
           const bots = Array.isArray(payload) ? payload : (payload?.bots ?? [])
           return bots.some((item) => (item?.bot_id ?? item?.botId) === botId)
         }
-        const createSurfaceStateCache = (options = {}) => surfaceState.createSurfaceStateCache({
-          repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
-          ...options
-        })
+        const createSurfaceStateCache = async (options = {}) => {
+          const repo = options.repo ?? (await instanceContext.storage.repos()).surfaceStateCache
+          return surfaceState.createSurfaceStateCache({ ...options, repo })
+        }
         const uploadCapsuleAssetForSlot = async ({
           capsuleId,
           scopeKind = 'room',
@@ -87,7 +84,7 @@ export default definePlugin({
             if (!userIdValue) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
             const userKey = await userKeys.ensureUserEncryptionKey({
               api,
-              secureStorage: instanceContext?.secureStorage,
+              secureStorage: instanceContext.secureStorage,
               userId: userIdValue
             })
             keyWraps.push({
@@ -101,7 +98,7 @@ export default definePlugin({
               throw Object.assign(new Error('asset_scope_key_required'), { code: 'asset_scope_key_required' })
             }
             const epoch = await currentRoomEpoch(resolvedScopeKey)
-            const pair = instanceContext?.chat?.roomPublisherKey
+            const pair = instanceContext.chat.roomPublisherKey
               ? await instanceContext.chat.roomPublisherKey(resolvedScopeKey, epoch)
               : null
             if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
@@ -124,10 +121,7 @@ export default definePlugin({
 
         const roomSettingSecretFor = async (roomId) => {
           if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
-          const chat = instanceContext?.chat
-          if (!chat?.roomPublisherKey) {
-            throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
-          }
+          const chat = instanceContext.chat
           const pair = await chat.roomPublisherKey(roomId, 0, { noPublish: true })
           if (!pair?.secretKey) {
             throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
@@ -173,17 +167,14 @@ export default definePlugin({
         const publishPublisherKeyForRoom = async (roomId, requestedEpoch = null) => {
           await requireBots()
           if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
-          const chat = instanceContext?.chat
-          if (!chat?.roomPublisherKey) {
-            throw Object.assign(new Error('room_publisher_key_unavailable'), { code: 'room_publisher_key_unavailable' })
-          }
+          const chat = instanceContext.chat
           const epoch = Number.isInteger(requestedEpoch) ? requestedEpoch : await currentRoomEpoch(roomId)
           const pair = await chat.roomPublisherKey(roomId, epoch, { noPublish: true })
           if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
           let signature = null
           try {
-            const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
-            if (raw && typeof instanceContext?.auth?.deriveIdentityKey === 'function') {
+            const raw = await instanceContext.secureStorage.get('derived:identity_private_key')
+            if (raw) {
               const bytes = typeof raw === 'string' ? crypto.b64uToBytes(raw) : raw
               const identitySecret = await instanceContext.auth.deriveIdentityKey(bytes)
               signature = publisherKeys.signPublisherKey(identitySecret, { roomId, epoch, publicKey: pair.publicKey })
@@ -263,10 +254,10 @@ export default definePlugin({
           }
           const prefs = await botPreferences(botId).catch(() => null)
           if (!prefs || prefs.blocked || prefs.muted) return
-          const route = instanceContext?.router?.getRoute?.()
+          const route = instanceContext.router.getRoute()
           if (route?.rail === 'core.bots' && route?.detail === 'bot-detail' && route?.id === `inbox:${botId}`) return
           const meta = await botMetaForNotification(botId)
-          const translate = (key, params) => instanceContext?.i18n?.t?.(key, params) ?? key
+          const translate = (key, params) => instanceContext.i18n.t(key, params) ?? key
           const kind = String(payload?.kind ?? '')
           const bodyKey = kind === 'command_result'
             ? 'bots.inboxNotificationCommandResult'
@@ -276,7 +267,7 @@ export default definePlugin({
           const title = String(meta?.displayName ?? meta?.display_name ?? '').trim() ||
             String(meta?.handle ?? '').trim() ||
             translate('bots.inboxNotificationTitle')
-          instanceContext?.notificationRouter?.route?.({
+          instanceContext.notificationRouter.route({
             id: `bot-inbox:${messageId}`,
             senderUserId: botId,
             category: 'message',
@@ -284,8 +275,8 @@ export default definePlugin({
             body: translate(bodyKey),
             route: { rail: 'core.bots', list: 'bots', detail: 'bot-detail', id: `inbox:${botId}` }
           }, {
-            appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
-            backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
+            appState: instanceContext.lifecycle.isForeground() === false ? 'background' : 'foreground',
+            backgroundedForMs: instanceContext.lifecycle.backgroundedFor() ?? 0,
             activeRoomId: null,
             mutedRooms: [],
             blockedSenders: [],
@@ -333,7 +324,7 @@ export default definePlugin({
             await notifyListeners(queueHintListeners, payload)
           }
         }
-        instanceContext?.sync?.onBotUpdate?.((update) => dispatchBotUpdate(update))
+        instanceContext.sync.onBotUpdate((update) => dispatchBotUpdate(update))
         const dispatchSocketBotEvent = (eventName, envelope) => {
           const type = String(envelope?.event_type ?? envelope?.eventType ?? eventName)
           const payload = envelope?.payload && typeof envelope.payload === 'object'
@@ -350,7 +341,7 @@ export default definePlugin({
           'bot.operator_queue.updated',
           'bot.operator_queue.expired'
         ]) {
-          instanceContext?.socket?.on?.(eventName, (envelope) => dispatchSocketBotEvent(eventName, envelope))
+          instanceContext.socket.on(eventName, (envelope) => dispatchSocketBotEvent(eventName, envelope))
         }
 
         return {
@@ -436,7 +427,7 @@ export default definePlugin({
             if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
             return userKeys.ensureUserEncryptionKey({
               api,
-              secureStorage: instanceContext?.secureStorage,
+              secureStorage: instanceContext.secureStorage,
               userId,
               rotate: Boolean(options.rotate)
             })
@@ -459,7 +450,7 @@ export default definePlugin({
               if (userIdValue) {
                 const key = await userKeys.ensureUserEncryptionKey({
                   api,
-                  secureStorage: instanceContext?.secureStorage,
+                  secureStorage: instanceContext.secureStorage,
                   userId: userIdValue
                 })
                 resolvedUserSecret = key.secretKey
@@ -472,7 +463,7 @@ export default definePlugin({
               userSecret: resolvedUserSecret,
               roomSecretForEpoch: async (epoch) => {
                 if (!roomId) return null
-                const pair = instanceContext?.chat?.roomPublisherKey
+                const pair = instanceContext.chat.roomPublisherKey
                   ? await instanceContext.chat.roomPublisherKey(roomId, epoch)
                   : null
                 return pair?.secretKey ?? null
@@ -488,7 +479,7 @@ export default definePlugin({
                   Number(wrap?.epoch ?? 0) === currentEpoch
                 )
                 if (!alreadyWrapped) {
-                  const currentPair = instanceContext?.chat?.roomPublisherKey
+                  const currentPair = instanceContext.chat.roomPublisherKey
                     ? await instanceContext.chat.roomPublisherKey(roomId, currentEpoch)
                     : null
                   if (currentPair) {
@@ -512,7 +503,7 @@ export default definePlugin({
             await requireBots()
             if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
             const resolvedEpoch = Number.isInteger(epoch) ? epoch : await currentRoomEpoch(roomId)
-            const pair = instanceContext?.chat?.roomPublisherKey
+            const pair = instanceContext.chat.roomPublisherKey
               ? await instanceContext.chat.roomPublisherKey(roomId, resolvedEpoch)
               : null
             let secret = userSecret
@@ -521,7 +512,7 @@ export default definePlugin({
               if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
               const key = await userKeys.ensureUserEncryptionKey({
                 api,
-                secureStorage: instanceContext?.secureStorage,
+                secureStorage: instanceContext.secureStorage,
                 userId
               })
               secret = key.secretKey
@@ -542,7 +533,7 @@ export default definePlugin({
             const entry = await api.respondQueue(botId, requestId, ciphertext, note)
             return { entry, ciphertext }
           },
-          onReconnect: (callback, abortSignal) => instanceContext?.socket?.onReconnect?.(callback, abortSignal) ?? (() => {}),
+          onReconnect: (callback, abortSignal) => instanceContext.socket.onReconnect(callback, abortSignal) ?? (() => {}),
           onBotSyncEvent: (callback, abortSignal) => addListener(syncEventListeners, callback, abortSignal),
           onSurfaceUpdated: (callback, abortSignal) => addListener(surfaceUpdateListeners, callback, abortSignal),
           onSettingUpdated: (callback, abortSignal) => addListener(settingUpdateListeners, callback, abortSignal),
@@ -551,7 +542,7 @@ export default definePlugin({
           subscribeQueueHints: (callback, abortSignal) => {
             const offs = []
             for (const eventName of ['bot.operator_queue.updated', 'bot.operator_queue.expired']) {
-              const off = instanceContext?.socket?.on?.(eventName, callback, abortSignal)
+              const off = instanceContext.socket.on(eventName, callback, abortSignal)
               if (typeof off === 'function') offs.push(off)
             }
             offs.push(addListener(queueHintListeners, callback, abortSignal))

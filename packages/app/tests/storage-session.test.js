@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
@@ -76,7 +77,7 @@ test('the storage plugin exposes the current user database and follows the sessi
       onSessionChange: (callback) => { sessionListener = callback }
     }
   }
-  const storage = (await storagePlugin.client.context({}))(instanceContext)
+  const storage = (await storagePlugin.client.context(testContext({})))(testContext(instanceContext))
   await storage.openSqlite('u1', { driver })
 
   // Login opens the database for the current user.

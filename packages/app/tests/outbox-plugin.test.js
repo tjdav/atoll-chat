@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -57,7 +58,7 @@ const createFakeTimers = () => {
 test('enqueue persists immediately and delivers per-room FIFO', async () => {
   const { rows, instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const sent = []
   const events = []
   outbox.onEvent((event) => events.push(event.type))
@@ -81,7 +82,7 @@ test('enqueue persists immediately and delivers per-room FIFO', async () => {
 test('rooms run in parallel without blocking each other', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   let releaseFirst
   const firstStarted = new Promise((resolve) => { releaseFirst = resolve })
   let blocked = true
@@ -110,7 +111,7 @@ test('rooms run in parallel without blocking each other', async () => {
 test('transient failure reconnects with backoff and holds that room FIFO', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const attempts = []
   let failNext = true
   outbox.start({
@@ -142,7 +143,7 @@ test('transient failure reconnects with backoff and holds that room FIFO', async
 test('permanent failure passes later messages through and retry appends to the tail', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const attempts = []
   let fail = true
   outbox.start({
@@ -177,7 +178,7 @@ test('permanent failure passes later messages through and retry appends to the t
 test('transient failures stop after five attempts and the room moves on', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const attempts = []
   outbox.start({
     process: async (entry) => {
@@ -208,7 +209,7 @@ test('transient failures stop after five attempts and the room moves on', async 
 test('discard removes an entry and aborts an active process', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   let aborted = false
   outbox.start({
     process: async (entry, hooks) => {
@@ -250,7 +251,7 @@ test('legacy outbox rows migrate into the descriptor queue', async () => {
     created_at: 5
   })
   const { instanceContext } = createContext(rows)
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   await outbox.ready()
   const [entry] = outbox.list()
   assert.equal(entry.id, 'old')
@@ -274,7 +275,7 @@ test('restored entries emit restore events and resume processing', async () => {
     state: 'queued',
     created_at: 7
   })
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const events = []
   outbox.onEvent((event) => events.push(event))
   const sent = []
@@ -287,7 +288,7 @@ test('restored entries emit restore events and resume processing', async () => {
 })
 
 test('backoff grows exponentially and is capped at 30 seconds', async () => {
-  const outbox = (await outboxPlugin.client.context({}))({})
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext({}))
   assert.equal(outbox.backoffFor(0), 2_000)
   assert.equal(outbox.backoffFor(1), 4_000)
   assert.equal(outbox.backoffFor(2), 8_000)
@@ -296,7 +297,7 @@ test('backoff grows exponentially and is capped at 30 seconds', async () => {
 
 test('enqueue persists before the upload or send completes', async () => {
   const { rows, instanceContext } = createContext()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   let release
   const gate = new Promise((resolve) => { release = resolve })
   let started = false
@@ -345,7 +346,7 @@ test('restored reconnecting entries keep their remaining backoff', async () => {
     state: 'reconnecting',
     created_at: 1
   })
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const events = []
   const attempts = []
   outbox.onEvent((event) => events.push(event))
@@ -368,7 +369,7 @@ test('restored reconnecting entries keep their remaining backoff', async () => {
 test('discard removes queued messages held behind a reconnecting head', async () => {
   const { instanceContext } = createContext()
   const fake = createFakeTimers()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const attempts = []
   let failFirst = true
   outbox.start({
@@ -398,7 +399,7 @@ test('discard removes queued messages held behind a reconnecting head', async ()
 
 test('payload updates from a failed attempt are persisted for the retry', async () => {
   const { rows, instanceContext } = createContext()
-  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  const outbox = (await outboxPlugin.client.context(testContext({})))(testContext(instanceContext))
   const seen = []
   let fail = true
   outbox.start({

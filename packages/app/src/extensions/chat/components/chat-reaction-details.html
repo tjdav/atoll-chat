@@ -168,13 +168,13 @@
           row.setAttribute('interactive', 'false')
           if (reactor.id) {
             const loadAvatar = async () => {
-              const src = await Promise.resolve(chat?.userAvatar?.(reactor.id)).catch(() => '') ?? ''
+              const src = await Promise.resolve(chat.userAvatar(reactor.id)).catch(() => '') ?? ''
               if (signal.aborted || !row.isConnected) return
               if (src) row.setAttribute('avatar-src', src)
               else row.removeAttribute('avatar-src')
             }
             void loadAvatar()
-            chat?.onUserAvatarChange?.((changedId) => {
+            chat.onUserAvatarChange((changedId) => {
               if (!changedId || changedId === reactor.id) void loadAvatar()
             }, signal)
           }

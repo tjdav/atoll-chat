@@ -1,3 +1,4 @@
+import { testContext } from './helpers/context.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -6,14 +7,14 @@ import { resolveHostServices } from '../src/lib/extensions/host-services.js'
 
 test('host services expose room surface listings to extension components', async () => {
   const calls = []
-  const services = resolveHostServices({
+  const services = resolveHostServices(testContext({
     bot: {
       listRoomSurfaces: async (roomId) => {
         calls.push(roomId)
         return [{ surface_id: 'main', bot_id: 'bot_1' }]
       }
     }
-  })
+  }))
   assert.equal(typeof services.botExtensionApi.listRoomSurfaces, 'function')
   const rows = await services.botExtensionApi.listRoomSurfaces('room_1')
   assert.equal(rows[0].surface_id, 'main')
