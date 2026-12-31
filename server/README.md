@@ -1361,6 +1361,16 @@ VAPID (Voluntary Application Server Identification) key pairs allow web browsers
 3. **`DELETE /api/v1/users/me/push-subscriptions/:id`**
    - Revokes a subscription by setting `revoked_at = CURRENT_TIMESTAMP`.
    - Returns HTTP 204 No Content. Returns HTTP 404 if not found or owned by another user.
+4. **`PATCH /api/v1/users/me/notification-previews`**
+   - Body `{ "enabled": true | false }` stores the account-level notification preview choice and applies it to every active push subscription immediately.
+   - The server stores only this boolean; message preview content remains end-to-end encrypted for each subscription.
+
+### Notification Preview Keys
+
+Push subscriptions may include a P-256 `notification_preview_key` (base64url SPKI) and `notification_previews_enabled`.
+Senders fetch active keys from `GET /api/v1/rooms/:id/notification-preview-keys` and encrypt bounded preview payloads using `notification-preview-v1`.
+Android, iOS and desktop/browser clients decrypt locally with device-bound private keys; the server only relays ciphertext.
+Once `PATCH /api/v1/users/me/notification-previews` has been used, its account-level value overrides per-subscription flags. Before then, legacy per-subscription flags are preserved.
 
 ### Device Revocation Cascade
 
@@ -1411,7 +1421,7 @@ Notifications carry metadata only:
 }
 ```
 
-- `encrypted_payload`: Empty in V1. The server does not see message plaintext. Upon receiving a notification, the client's service worker uses `room_id` and `sender_user_id` to show a notification, fetches missing message ciphertexts via the delta sync API, and decrypts locally using the room key.
+- `encrypted_payload`: Optional `notification-preview-v1` ciphertext encrypted for one subscription when previews are enabled and a preview key is registered. The server never sees message plaintext; clients decrypt locally and fall back to generic text when unavailable or expired.
 - `collapse_key`: Set to `room_id` so the push service collapses multiple incoming messages in the same conversation into a single notification.
 
 #### Result Handling & Subscription Cleanup

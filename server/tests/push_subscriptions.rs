@@ -766,3 +766,256 @@ async fn test_notification_preview_keys_excludes_disabled_subscriptions() {
     assert_eq!(keys[0]["public_key"], "enabled-key");
     assert_ne!(keys[0]["subscription_id"], disabled_id);
 }
+
+
+#[tokio::test]
+async fn test_web_subscription_stores_preview_key_and_account_preview_switch_applies_to_all_devices()
+{
+    let (app, pool) = setup_test_app().await;
+    let user_id = register_user(&app, "preview_switch_owner", "password123", None).await;
+    let (_, login_body) =
+        login_user(&app, "preview_switch_owner", "password123", CLIENT_A, None).await;
+    let token = login_body["session_token"].as_str().unwrap().to_string();
+
+    let post_subscription = |token: String, body: Value| {
+        let app = app.clone();
+        async move {
+            let req = Request::builder()
+                .method("POST")
+                .uri("/api/v1/users/me/push-subscriptions")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::CREATED);
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    };
+
+    let web = post_subscription(
+        token.clone(),
+        json!({
+            "platform": "web",
+            "endpoint": "https://push.example/web-1",
+            "p256dh": "web-p256dh",
+            "auth": "web-auth",
+            "browser_id": "browser-preview",
+            "notification_preview_key": "web-key-1",
+            "notification_previews_enabled": true
+        }),
+    )
+    .await;
+    let web_id = web["id"].as_str().unwrap().to_string();
+
+    // Updating the existing web subscription replaces the key and preserves
+    // the legacy preview flag when the account override is still unset.
+    let web_updated = post_subscription(
+        token.clone(),
+        json!({
+            "platform": "web",
+            "endpoint": "https://push.example/web-1",
+            "p256dh": "web-p256dh",
+            "auth": "web-auth",
+            "browser_id": "browser-preview",
+            "notification_preview_key": "web-key-2"
+        }),
+    )
+    .await;
+    assert_eq!(web_updated["id"], web_id);
+    let (key, enabled): (String, i64) = sqlx::query_as(
+        "SELECT notification_preview_key, notification_previews_enabled FROM push_subscriptions WHERE id = ?",
+    )
+    .bind(&web_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(key, "web-key-2");
+    assert_eq!(enabled, 1);
+
+    let android = post_subscription(
+        token.clone(),
+        json!({
+            "platform": "android",
+            "push_token": "android-preview-switch",
+            "notification_preview_key": "android-key",
+            "notification_previews_enabled": false
+        }),
+    )
+    .await;
+    let android_id = android["id"].as_str().unwrap().to_string();
+
+    let patch_previews = |enabled: bool| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            let req = Request::builder()
+                .method("PATCH")
+                .uri("/api/v1/users/me/notification-previews")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "enabled": enabled }).to_string()))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    };
+
+    let off = patch_previews(false).await;
+    assert_eq!(off["notification_previews_enabled"], false);
+    let (account_off,): (i64,) = sqlx::query_as(
+        "SELECT notification_previews_enabled FROM users WHERE id = ?",
+    )
+    .bind(&user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(account_off, 0);
+    let flags: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, notification_previews_enabled FROM push_subscriptions WHERE id IN (?, ?) ORDER BY id",
+    )
+    .bind(&web_id)
+    .bind(&android_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(flags.len(), 2);
+    assert!(flags.iter().all(|(_, enabled)| *enabled == 0));
+
+    let on = patch_previews(true).await;
+    assert_eq!(on["notification_previews_enabled"], true);
+    let flags: Vec<(i64,)> = sqlx::query_as(
+        "SELECT notification_previews_enabled FROM push_subscriptions WHERE id IN (?, ?)",
+    )
+    .bind(&web_id)
+    .bind(&android_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(flags.len(), 2);
+    assert!(flags.iter().all(|(enabled,)| *enabled == 1));
+
+    // The account-level choice is authoritative for later device updates.
+    let android_updated = post_subscription(
+        token,
+        json!({
+            "platform": "android",
+            "push_token": "android-preview-switch",
+            "notification_preview_key": "android-key",
+            "notification_previews_enabled": false
+        }),
+    )
+    .await;
+    assert_eq!(android_updated["id"], android_id);
+    let (android_enabled,): (i64,) = sqlx::query_as(
+        "SELECT notification_previews_enabled FROM push_subscriptions WHERE id = ?",
+    )
+    .bind(&android_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(android_enabled, 1);
+}
+
+#[tokio::test]
+async fn test_notification_preview_keys_include_web_and_respect_account_switch() {
+    let (app, pool) = setup_test_app().await;
+    let user_a = register_user(&app, "web_preview_owner", "password123", None).await;
+    sqlx::query("INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_web_preview', 'WEBPREVIEW', 1, 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let _user_b = register_user(&app, "web_preview_member", "password123", Some("WEBPREVIEW")).await;
+
+    let (_, login_a) = login_user(&app, "web_preview_owner", "password123", CLIENT_A, None).await;
+    let token_a = login_a["session_token"].as_str().unwrap().to_string();
+    let (_, login_b) = login_user(&app, "web_preview_member", "password123", CLIENT_B, None).await;
+    let token_b = login_b["session_token"].as_str().unwrap().to_string();
+    let user_b = login_b["user_id"].as_str().unwrap().to_string();
+
+    sqlx::query("INSERT INTO rooms (id, owner_id) VALUES ('room-web-preview', ?)")
+        .bind(&user_a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO room_members (room_id, user_id, role) VALUES ('room-web-preview', ?, 'owner')")
+        .bind(&user_a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO room_members (room_id, user_id, role) VALUES ('room-web-preview', ?, 'member')")
+        .bind(&user_b)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let register_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "platform": "web",
+                "endpoint": "https://push.example/web-preview",
+                "p256dh": "web-p256dh",
+                "auth": "web-auth",
+                "browser_id": "browser-web-preview",
+                "notification_preview_key": "web-preview-public-key",
+                "notification_previews_enabled": true
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let register_resp = app.clone().oneshot(register_req).await.unwrap();
+    assert_eq!(register_resp.status(), StatusCode::CREATED);
+    let register_bytes = axum::body::to_bytes(register_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let register_body: Value = serde_json::from_slice(&register_bytes).unwrap();
+    let web_id = register_body["id"].as_str().unwrap().to_string();
+
+    let get_keys = || {
+        let app = app.clone();
+        let token_a = token_a.clone();
+        async move {
+            let req = Request::builder()
+                .method("GET")
+                .uri("/api/v1/rooms/room-web-preview/notification-preview-keys")
+                .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+                .body(Body::empty())
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    };
+
+    let keys = get_keys().await;
+    let entries = keys["keys"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["subscription_id"], web_id);
+    assert_eq!(entries[0]["public_key"], "web-preview-public-key");
+
+    let patch_req = Request::builder()
+        .method("PATCH")
+        .uri("/api/v1/users/me/notification-previews")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "enabled": false }).to_string()))
+        .unwrap();
+    let patch_resp = app.clone().oneshot(patch_req).await.unwrap();
+    assert_eq!(patch_resp.status(), StatusCode::OK);
+    let keys = get_keys().await;
+    assert_eq!(keys["keys"].as_array().unwrap().len(), 0);
+}

@@ -78,6 +78,7 @@ test('web push subscribe registers the worker and stores the subscription', asyn
   await withBrowserGlobals(async () => {
     const vapidKey = crypto.getRandomValues(new Uint8Array(65))
     const { calls, restore } = stubFetch([
+      new Response(JSON.stringify({ subscriptions: [] }), { status: 200, headers: { 'content-type': 'application/json' } }),
       new Response(JSON.stringify({ id: 'sub-1' }), { status: 201, headers: { 'content-type': 'application/json' } })
     ])
     try {
@@ -95,11 +96,94 @@ test('web push subscribe registers the worker and stores the subscription', asyn
 
       assert.equal(calls[0].url, '/api/v1/users/me/push-subscriptions')
       assert.equal(calls[0].options.headers.authorization, 'Bearer token-1')
-      const body = JSON.parse(calls[0].options.body)
+      assert.equal(calls[1].url, '/api/v1/users/me/push-subscriptions')
+      assert.equal(calls[1].options.method, 'POST')
+      const body = JSON.parse(calls[1].options.body)
       assert.equal(body.platform, 'web')
       assert.equal(body.endpoint, 'https://push.example/abc')
       assert.equal(body.p256dh, 'p256dh-key')
       assert.equal(body.auth, 'auth-key')
+      assert.equal(typeof body.notification_preview_key, 'string')
+      assert.ok(body.notification_preview_key.length > 40)
+      assert.equal(body.notification_previews_enabled, true)
+    } finally {
+      restore()
+    }
+  })
+})
+
+test('startup reconciles an existing web subscription key without changing its legacy preview flag', async () => {
+  await withBrowserGlobals(async () => {
+    const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const values = new Map([['atoll_browser_id', 'browser-test']])
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key) => values.get(key) ?? null,
+        setItem: (key, value) => { values.set(key, String(value)) },
+        removeItem: (key) => { values.delete(key) }
+      }
+    })
+    const { calls, restore } = stubFetch([
+      new Response(JSON.stringify({
+        subscriptions: [{ id: 'sub-old', platform: 'web', browser_id: 'browser-test' }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({ id: 'sub-old' }), { status: 201, headers: { 'content-type': 'application/json' } })
+    ])
+    try {
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        auth: {
+          getToken: () => 'token-1',
+          session: () => ({ user_id: 'user-1' })
+        }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      assert.equal(calls.length, 2)
+      assert.equal(calls[0].url, '/api/v1/users/me/push-subscriptions')
+      assert.equal(calls[0].options.headers.authorization, 'Bearer token-1')
+      assert.equal(calls[1].options.method, 'POST')
+      const body = JSON.parse(calls[1].options.body)
+      assert.equal(body.browser_id, 'browser-test')
+      assert.equal(typeof body.notification_preview_key, 'string')
+      assert.equal(Object.hasOwn(body, 'notification_previews_enabled'), false)
+    } finally {
+      restore()
+      if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor)
+      else delete globalThis.localStorage
+    }
+  }, { existing: true })
+})
+
+test('changing notification previews syncs the account-level switch', async () => {
+  await withBrowserGlobals(async () => {
+    const { calls, restore } = stubFetch([
+      new Response(JSON.stringify({ notification_previews_enabled: false }), { status: 200 })
+    ])
+    let preferenceCallback = null
+    try {
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        auth: {
+          getToken: () => 'token-1',
+          session: () => ({ user_id: 'user-1' })
+        },
+        preferences: {
+          get: () => true,
+          ready: async () => {},
+          subscribe: (_key, callback) => {
+            preferenceCallback = callback
+            return () => {}
+          }
+        }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      assert.equal(typeof preferenceCallback, 'function')
+      preferenceCallback(false)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].url, '/api/v1/users/me/notification-previews')
+      assert.equal(calls[0].options.method, 'PATCH')
+      assert.equal(calls[0].options.headers.authorization, 'Bearer token-1')
+      assert.deepEqual(JSON.parse(calls[0].options.body), { enabled: false })
     } finally {
       restore()
     }

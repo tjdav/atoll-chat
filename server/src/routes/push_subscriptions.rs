@@ -36,6 +36,11 @@ pub struct RegisterSubscriptionBody {
 
 use crate::error::ErrorResponse;
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetNotificationPreviewsBody {
+    pub enabled: bool,
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/users/me/push-subscriptions",
@@ -183,6 +188,40 @@ pub async fn revoke(
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "subscription_not_found" })),
         )),
+        Err(_) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "internal" })),
+        )),
+    }
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/users/me/notification-previews",
+    tag = "User",
+    summary = "Set notification preview preference",
+    description = "Stores the account-level notification preview choice and applies it to all active push subscriptions.",
+    security(
+        ("bearer_auth" = [])
+    ),
+    request_body(
+        content = SetNotificationPreviewsBody,
+        description = "Whether notification previews are enabled"
+    ),
+    responses(
+        (status = 200, description = "Notification preview preference saved"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
+pub async fn set_notification_previews(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Json(body): Json<SetNotificationPreviewsBody>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    match push::set_notification_previews(&state.pool, &auth_user.user_id, body.enabled).await {
+        Ok(()) => Ok(Json(json!({
+            "notification_previews_enabled": body.enabled
+        }))),
         Err(_) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": "internal" })),

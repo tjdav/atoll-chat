@@ -33,9 +33,9 @@ function read(store, key) {
 
 const fromBase64 = (value) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
 
-export async function readSessionToken() {
+export async function readSecret(key) {
   try {
-    const [record, deviceKey] = await Promise.all([read(SECRETS, 'session_token'), read(KEYS, DEVICE_KEY)])
+    const [record, deviceKey] = await Promise.all([read(SECRETS, key), read(KEYS, DEVICE_KEY)])
     if (!record || !deviceKey) return null
     const plaintext = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: fromBase64(record.iv) },
@@ -46,4 +46,8 @@ export async function readSessionToken() {
   } catch {
     return null
   }
+}
+
+export async function readSessionToken() {
+  return readSecret('session_token')
 }

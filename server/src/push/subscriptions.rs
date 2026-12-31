@@ -89,6 +89,16 @@ pub async fn register_subscription(
         _ => {}
     }
 
+    let account_preview_override: Option<i64> = sqlx::query_scalar(
+        "SELECT notification_previews_enabled FROM users WHERE id = ?",
+    )
+    .bind(&req.user_id)
+    .fetch_one(pool)
+    .await?;
+    let preview_enabled = account_preview_override
+        .map(|value| value != 0)
+        .or(req.notification_previews_enabled);
+
     if platform == "ios" || platform == "android" {
         if let Some(ref token) = req.push_token {
             let existing: Option<PushSubscriptionView> = sqlx::query_as(
@@ -118,7 +128,7 @@ pub async fn register_subscription(
                     "#,
                 )
                 .bind(&req.notification_preview_key)
-                .bind(req.notification_previews_enabled)
+                .bind(preview_enabled)
                 .bind(&req.voip_token)
                 .bind(&req.device_id)
                 .bind(&req.user_agent)
@@ -130,7 +140,7 @@ pub async fn register_subscription(
         }
     }
 
-    if platform == "web" {
+    if platform == "web" || platform == "desktop" {
         if let Some(ref browser_id) = req.browser_id {
             let existing: Option<PushSubscriptionView> = sqlx::query_as(
                 r#"
@@ -153,6 +163,8 @@ pub async fn register_subscription(
                         auth = ?,
                         user_agent = ?,
                         device_id = COALESCE(?, device_id),
+                        notification_preview_key = COALESCE(?, notification_preview_key),
+                        notification_previews_enabled = COALESCE(?, notification_previews_enabled),
                         last_used_at = CURRENT_TIMESTAMP
                     WHERE id = ?
                     RETURNING id, platform, browser_id, device_id, created_at, last_used_at
@@ -163,6 +175,8 @@ pub async fn register_subscription(
                 .bind(&req.auth)
                 .bind(&req.user_agent)
                 .bind(&req.device_id)
+                .bind(&req.notification_preview_key)
+                .bind(preview_enabled)
                 .bind(&existing_sub.id)
                 .fetch_one(pool)
                 .await?;
@@ -194,7 +208,7 @@ pub async fn register_subscription(
     .bind(&req.auth)
     .bind(&req.push_token)
     .bind(&req.notification_preview_key)
-    .bind(req.notification_previews_enabled.unwrap_or(true))
+    .bind(preview_enabled.unwrap_or(true))
     .bind(&req.voip_token)
     .bind(&req.browser_id)
     .bind(&req.user_agent)
@@ -202,6 +216,31 @@ pub async fn register_subscription(
     .await?;
 
     Ok(inserted)
+}
+
+/// Applies the account-level notification preview choice to every active
+/// device subscription. After this call the users column is authoritative.
+pub async fn set_notification_previews(
+    pool: &SqlitePool,
+    user_id: &str,
+    enabled: bool,
+) -> Result<(), PushError> {
+    let mut tx = pool.begin().await?;
+    let value = if enabled { 1_i64 } else { 0_i64 };
+    sqlx::query("UPDATE users SET notification_previews_enabled = ? WHERE id = ?")
+        .bind(value)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE push_subscriptions SET notification_previews_enabled = ? WHERE user_id = ? AND revoked_at IS NULL",
+    )
+    .bind(value)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn list_subscriptions(

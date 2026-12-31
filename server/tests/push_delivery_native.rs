@@ -558,3 +558,51 @@ async fn test_message_notification_omits_preview_for_disabled_subscription() {
     assert_eq!(body["message"]["data"]["encrypted_payload"], "");
     assert!(body["message"]["data"].get("preview_id").is_none());
 }
+
+
+#[tokio::test]
+async fn test_account_preview_switch_removes_message_preview_from_fcm_payload() {
+    let (pool, mock_server, coordinator, room_id) = setup_fcm_delivery().await;
+    let sub = register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "android".to_string(),
+            device_id: None,
+            endpoint: None,
+            p256dh: None,
+            auth: None,
+            push_token: Some("android-account-preview-off".to_string()),
+            notification_preview_key: Some("message-public-key".to_string()),
+            notification_previews_enabled: Some(true),
+            voip_token: None,
+            browser_id: None,
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    server::push::set_notification_previews(&pool, "user-b", false)
+        .await
+        .unwrap();
+    let mut previews = HashMap::new();
+    previews.insert(sub.id.clone(), "must-not-be-delivered".to_string());
+    coordinator
+        .dispatch_message_notification_with_previews(
+            &room_id,
+            "user-a",
+            Some("preview-account-off"),
+            &previews,
+        )
+        .await;
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let fcm = requests
+        .iter()
+        .find(|r| r.url.path().contains("messages:send"))
+        .expect("FCM send request");
+    let body: serde_json::Value = serde_json::from_slice(&fcm.body).unwrap();
+    assert_eq!(body["message"]["data"]["encrypted_payload"], "");
+    assert!(body["message"]["data"].get("preview_id").is_none());
+}

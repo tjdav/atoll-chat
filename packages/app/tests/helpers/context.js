@@ -88,7 +88,8 @@ const defaults = {
     delete: () => Promise.resolve(),
     keys: () => [],
     subscribe: () => unsubscribe(),
-    reload: async () => {}
+    reload: async () => {},
+    ready: async () => {}
   },
   lifecycle: {
     state: () => 'active',
