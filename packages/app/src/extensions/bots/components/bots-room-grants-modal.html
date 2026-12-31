@@ -299,6 +299,19 @@
               card.appendChild(saveSurfacesBtn)
             }
           }
+          const roomSettingDeclarations = Array.isArray(meta?.settings)
+            ? meta.settings.filter((declaration) => declaration?.scope === 'room')
+            : []
+          if (canManageSurfaces && roomSettingDeclarations.length > 0) {
+            const roomSettingsLabel = document.createElement('p')
+            roomSettingsLabel.className = 'bots-grants__summary'
+            roomSettingsLabel.textContent = i18n.t('bots.roomGrantsSettings')
+            const roomSettingsForm = document.createElement('bot-settings-form')
+            roomSettingsForm.setAttribute('scope', 'room')
+            roomSettingsForm.setAttribute('bot-id', view.botId)
+            roomSettingsForm.setAttribute('room-id', roomId)
+            card.append(roomSettingsLabel, roomSettingsForm)
+          }
           const actions = document.createElement('div')
           actions.className = 'bots-grants__actions'
           const saveBtn = document.createElement('button')

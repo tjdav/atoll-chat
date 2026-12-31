@@ -47,7 +47,6 @@
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
-    const { hydrateUserSettingFields, prepareUserSettingWrite } = await import('../../../lib/bot/settings-form.js')
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
     const {
       assetSlotAccept,
@@ -77,166 +76,6 @@
       const p = document.createElement('p')
       p.textContent = message || i18n.t('bots.loadFailed')
       content.appendChild(p)
-    }
-
-    const renderUserSettingsForm = async (container, botId, meta) => {
-      container.replaceChildren()
-      const raw = await bot.listUserSettings(botId).catch(() => [])
-      const entries = Array.isArray(raw) ? raw : (raw?.settings ?? [])
-      if (entries.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'bots-detail__summary'
-        empty.textContent = i18n.t('bots.noUserSettings')
-        container.appendChild(empty)
-        return
-      }
-      let userKey = null
-      let keyError = null
-      try {
-        userKey = await bot.ensureUserEncryptionKey()
-      } catch (err) {
-        keyError = err?.message ?? String(err)
-      }
-      const fields = await hydrateUserSettingFields({
-        settings: entries,
-        userSecret: userKey?.secretKey ?? userKey ?? null
-      })
-      const botPub = meta?.keyBundle?.botCommandPubkey ?? meta?.key_bundle?.bot_command_pubkey ?? null
-      const declarations = Array.isArray(meta?.settings) ? meta.settings : []
-      const status = document.createElement('p')
-      status.className = 'bots-detail__summary'
-      status.setAttribute('role', 'status')
-      status.setAttribute('aria-live', 'polite')
-      status.hidden = true
-      const setStatus = (text, error = false) => {
-        status.textContent = text
-        status.hidden = !text
-        if (error) status.dataset.error = 'true'
-        else delete status.dataset.error
-      }
-      const controls = []
-      for (const field of fields) {
-        const wrap = document.createElement('div')
-        wrap.className = 'bots-detail__field'
-        const declaration = declarations.find((item) => item.key === field.key)
-        const span = document.createElement('span')
-        span.textContent = field.label || field.key
-        let control
-        if (field.secret) {
-          control = document.createElement('input')
-          control.type = 'password'
-          control.autocomplete = 'new-password'
-          control.className = 'c-input'
-          control.placeholder = field.isSet ? i18n.t('bots.secretSetPlaceholder') : i18n.t('bots.secretPlaceholder')
-          control.setAttribute('aria-label', span.textContent)
-          const label = document.createElement('label')
-          label.className = 'bots-detail__field-label'
-          label.append(span, control)
-          wrap.appendChild(label)
-          const secretState = document.createElement('span')
-          secretState.className = 'bots-detail__summary'
-          secretState.textContent = field.isSet ? i18n.t('bots.secretSet') : i18n.t('bots.secretNotSet')
-          wrap.appendChild(secretState)
-          controls.push({ field, control, secretState })
-        } else if (field.type === 'boolean') {
-          control = document.createElement('input')
-          control.type = 'checkbox'
-          control.checked = field.value === true || field.value === 'true'
-          const label = document.createElement('label')
-          label.className = 'bots-detail__check'
-          label.append(control, span)
-          wrap.appendChild(label)
-          controls.push({ field, control })
-        } else if (field.type === 'select' && Array.isArray(declaration?.options) && declaration.options.length > 0) {
-          control = document.createElement('select')
-          control.className = 'c-input'
-          for (const option of declaration.options) {
-            const opt = document.createElement('option')
-            const value = option && typeof option === 'object' ? (option.value ?? option.id ?? JSON.stringify(option)) : String(option)
-            opt.value = String(value)
-            opt.textContent = option && typeof option === 'object' ? (option.label ?? option.name ?? String(value)) : String(option)
-            control.appendChild(opt)
-          }
-          if (field.value !== undefined && field.value !== null) control.value = String(field.value)
-          const label = document.createElement('label')
-          label.className = 'bots-detail__field-label'
-          label.append(span, control)
-          wrap.appendChild(label)
-          controls.push({ field, control })
-        } else {
-          control = document.createElement('input')
-          control.className = 'c-input'
-          control.type = field.type === 'number' ? 'number' : 'text'
-          control.value = field.value == null ? '' : String(field.value)
-          const label = document.createElement('label')
-          label.className = 'bots-detail__field-label'
-          label.append(span, control)
-          wrap.appendChild(label)
-          controls.push({ field, control })
-        }
-        if (field.description) {
-          const desc = document.createElement('span')
-          desc.className = 'bots-detail__summary'
-          desc.textContent = field.description
-          wrap.appendChild(desc)
-        }
-        if (field.decryptError) {
-          const errText = document.createElement('span')
-          errText.className = 'bots-detail__summary'
-          errText.dataset.error = 'true'
-          errText.textContent = `${i18n.t('bots.decryptFailed')}: ${field.decryptError}`
-          wrap.appendChild(errText)
-        }
-        container.appendChild(wrap)
-      }
-      container.appendChild(status)
-      if (keyError) {
-        setStatus(`${i18n.t('bots.keyUnavailable')}: ${keyError}`, true)
-      } else if (!botPub) {
-        setStatus(i18n.t('bots.settingsKeyUnavailable'), true)
-      }
-      const saveBtn = document.createElement('button')
-      saveBtn.type = 'button'
-      saveBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      saveBtn.dataset.action = 'save-bot-settings'
-      saveBtn.textContent = i18n.t('bots.saveSettings')
-      saveBtn.disabled = Boolean(keyError || !botPub)
-      saveBtn.addEventListener('click', async () => {
-        if (keyError || !botPub) return
-        saveBtn.disabled = true
-        setStatus(i18n.t('bots.savingSettings'))
-        try {
-          let written = 0
-          for (const { field, control, secretState } of controls) {
-            const rawValue = field.type === 'boolean' ? control.checked : control.value
-            const prepared = await prepareUserSettingWrite({
-              field,
-              rawValue,
-              botCommandPubkey: botPub,
-              clientPublicKey: userKey?.publicKey ?? null
-            })
-            if (prepared.skip) continue
-            if (prepared.error) {
-              control.setAttribute('aria-invalid', 'true')
-              setStatus(i18n.t('bots.settingInvalid', { field: field.label || field.key }), true)
-              return
-            }
-            control.removeAttribute('aria-invalid')
-            await bot.putUserSetting(botId, field.key, prepared.payload)
-            written += 1
-            if (field.secret) {
-              control.value = ''
-              if (secretState) secretState.textContent = i18n.t('bots.secretSet')
-            }
-          }
-          setStatus(i18n.t('bots.settingsSaved', { count: written }))
-        } catch (err) {
-          setStatus(err?.message ?? String(err), true)
-        } finally {
-          saveBtn.disabled = false
-        }
-      }, { signal })
-      container.appendChild(saveBtn)
     }
 
     const renderCapsule = async (capsuleId) => {
@@ -592,14 +431,29 @@
         }
         content.appendChild(ul)
 
-        const settingsTitle = document.createElement('p')
-        settingsTitle.className = 'bots-detail__section-title'
-        settingsTitle.textContent = i18n.t('bots.settings')
-        content.appendChild(settingsTitle)
-        const settingsForm = document.createElement('div')
-        settingsForm.className = 'bots-detail__prefs'
-        content.appendChild(settingsForm)
-        if (capsule.bot_id) await renderUserSettingsForm(settingsForm, capsule.bot_id, meta)
+        if (capsule.bot_id) {
+          const settingsTitle = document.createElement('p')
+          settingsTitle.className = 'bots-detail__section-title'
+          settingsTitle.textContent = i18n.t('bots.settings')
+          content.appendChild(settingsTitle)
+          const settingsForm = document.createElement('bot-settings-form')
+          settingsForm.setAttribute('scope', 'user')
+          settingsForm.setAttribute('bot-id', capsule.bot_id)
+          content.appendChild(settingsForm)
+
+          const declarations = Array.isArray(meta.settings) ? meta.settings : []
+          if (declarations.some((item) => item?.scope === 'bot')) {
+            const botSettingsTitle = document.createElement('p')
+            botSettingsTitle.className = 'bots-detail__section-title'
+            botSettingsTitle.textContent = i18n.t('bots.botSettings')
+            content.appendChild(botSettingsTitle)
+            const botSettingsForm = document.createElement('bot-settings-form')
+            botSettingsForm.setAttribute('scope', 'bot')
+            botSettingsForm.setAttribute('bot-id', capsule.bot_id)
+            botSettingsForm.setAttribute('capsule-id', capsule.id)
+            content.appendChild(botSettingsForm)
+          }
+        }
       }
 
       if (capsule.bot_id) {

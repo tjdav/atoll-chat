@@ -16,6 +16,7 @@ export default definePlugin({
       const userKeys = await import('../lib/bot/user-keys.js')
       const publisherKeys = await import('../lib/bot/publisher-keys.js')
       const assetCrypto = await import('../lib/bot/assets.js')
+      const settingsForm = await import('../lib/bot/settings-form.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -118,6 +119,52 @@ export default definePlugin({
             size_bytes: fileBytes.length,
             ciphertext: encrypted.ciphertext,
             key_wraps: keyWraps
+          })
+        }
+
+        const roomSettingSecretFor = async (roomId) => {
+          if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
+          const chat = instanceContext?.chat
+          if (!chat?.roomPublisherKey) {
+            throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
+          }
+          const pair = await chat.roomPublisherKey(roomId, 0, { noPublish: true })
+          if (!pair?.secretKey) {
+            throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
+          }
+          return pair.secretKey
+        }
+        const hydrateSettingFields = async ({ settings = [], userSecret = null, roomId = null } = {}) => {
+          await requireBots()
+          return settingsForm.hydrateSettingFields({
+            settings,
+            userSecret,
+            openClientValue: async (value, entry) => {
+              if ((entry?.scope ?? entry?.scopeKind) === 'room') {
+                const resolvedRoomId = roomId ?? entry?.scopeId ?? entry?.scope_id ?? null
+                return settingsForm.openRoomSettingValue(value, await roomSettingSecretFor(resolvedRoomId))
+              }
+              return crypto.openClientSetting(value, userSecret)
+            }
+          })
+        }
+        const prepareSettingFieldWrite = async ({
+          field,
+          rawValue,
+          botCommandPubkey,
+          clientPublicKey = null,
+          roomId = null
+        } = {}) => {
+          await requireBots()
+          const encryptClientValue = field?.scope === 'room' && roomId
+            ? async (value) => settingsForm.sealRoomSettingValue(value, await roomSettingSecretFor(roomId))
+            : null
+          return settingsForm.prepareSettingFieldWrite({
+            field,
+            rawValue,
+            botCommandPubkey,
+            clientPublicKey,
+            encryptClientValue
           })
         }
 
@@ -267,7 +314,12 @@ export default definePlugin({
           getBotKt: guarded('getBotKt'),
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),
+          listRoomSettings: guarded('listRoomSettings'),
           putRoomSetting: guarded('putRoomSetting'),
+          listBotSettings: guarded('listBotSettings'),
+          putBotSetting: guarded('putBotSetting'),
+          hydrateSettingFields,
+          prepareSettingFieldWrite,
           getBotPreferences: async (botId) => {
             await requireBots()
             const raw = await api.getBotPreferences(botId)

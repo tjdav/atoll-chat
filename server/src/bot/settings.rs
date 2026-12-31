@@ -280,21 +280,23 @@ pub async fn write_bot_setting(
     }))
 }
 
-pub async fn list_user_settings(
+async fn list_scoped_settings(
     state: &crate::AppState,
-    user_id: &str,
     bot_id: &str,
+    scope_kind: &str,
+    scope_id: &str,
 ) -> Result<Vec<Value>, ApiError> {
     let decls = load_declarations(&state.pool, bot_id).await?;
     let rows = sqlx::query(
-        "SELECT key, is_secret, value_encrypted_client, updated_at FROM bot_settings WHERE bot_id = ? AND scope_kind = 'user' AND scope_id = ? ORDER BY key ASC",
+        "SELECT key, is_secret, value_encrypted_client, updated_at FROM bot_settings WHERE bot_id = ? AND scope_kind = ? AND scope_id = ? ORDER BY key ASC",
     )
     .bind(bot_id)
-    .bind(user_id)
+    .bind(scope_kind)
+    .bind(scope_id)
     .fetch_all(&state.pool)
     .await?;
     let mut out = Vec::new();
-    for d in decls.into_iter().filter(|d| d.scope == "user") {
+    for d in decls.into_iter().filter(|d| d.scope == scope_kind) {
         let existing = rows.iter().find(|r| {
             r.try_get::<String, _>("key").map(|k| k == d.key).unwrap_or(false)
         });
@@ -318,6 +320,46 @@ pub async fn list_user_settings(
         }
     }
     Ok(out)
+}
+
+pub async fn list_user_settings(
+    state: &crate::AppState,
+    user_id: &str,
+    bot_id: &str,
+) -> Result<Vec<Value>, ApiError> {
+    list_scoped_settings(state, bot_id, "user", user_id).await
+}
+
+pub async fn list_room_settings(
+    state: &crate::AppState,
+    room_id: &str,
+    bot_id: &str,
+    actor_user_id: &str,
+) -> Result<Vec<Value>, ApiError> {
+    require_room_role(&state.pool, room_id, actor_user_id, &["owner", "admin"]).await?;
+    if active_grant_scopes(&state.pool, bot_id, room_id).await?.is_none() {
+        return Err(ApiError::Forbidden("bot_not_granted_in_room".to_string()));
+    }
+    list_scoped_settings(state, bot_id, "room", room_id).await
+}
+
+pub async fn list_bot_settings_for_owner(
+    state: &crate::AppState,
+    capsule_id: &str,
+    actor_user_id: &str,
+) -> Result<Vec<Value>, ApiError> {
+    let owner_bot: Option<(String, String)> = sqlx::query_as(
+        "SELECT c.owner_user_id, b.id FROM bot_capsules c JOIN bot_identities b ON b.capsule_id = c.id WHERE c.id = ?",
+    )
+    .bind(capsule_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let (owner_id, bot_id) =
+        owner_bot.ok_or_else(|| ApiError::NotFound("capsule_not_found".to_string()))?;
+    if owner_id != actor_user_id {
+        return Err(ApiError::Forbidden("not_capsule_owner".to_string()));
+    }
+    list_scoped_settings(state, &bot_id, "bot", "").await
 }
 
 pub async fn get_user_setting(

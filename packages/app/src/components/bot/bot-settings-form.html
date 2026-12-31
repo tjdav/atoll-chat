@@ -1,0 +1,277 @@
+<template id="bot-settings-form">
+  <div class="bot-settings-form" data-testid="bot-settings-form" data-scope="{{ formScope }}" ref="rootEl">
+    <p class="bot-settings-form__empty" hidden="{{ hideEmpty }}">{{ emptyText }}</p>
+    <div class="bot-settings-form__fields" ref="fieldsEl"></div>
+    <p class="bot-settings-form__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="saveBtn" data-action="save-bot-settings" hidden="{{ hideSave }}">{{ saveLabel }}</button>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .bot-settings-form { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bot-settings-form__fields { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bot-settings-form__field { display: flex; flex-direction: column; gap: var(--space-1); }
+  .bot-settings-form__field-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .bot-settings-form__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bot-settings-form__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bot-settings-form__summary[data-error="true"] { color: var(--color-danger-text); }
+  .bot-settings-form__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bot-settings-form__status[data-error="true"] { color: var(--color-danger-text); }
+  .bot-settings-form__empty { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    scope: { type: String, default: 'user' },
+    botId: { type: String, default: '' },
+    capsuleId: { type: String, default: '' },
+    roomId: { type: String, default: '' }
+  }
+
+  export function server() {
+    return {
+      scope: 'user',
+      botId: '',
+      capsuleId: '',
+      roomId: '',
+      statusText: '',
+      statusError: false,
+      hasFields: false
+    }
+  }
+
+  export const getters = {
+    formScope: ({ state }) => state.scope || 'user',
+    emptyText: ({ state, i18n }) => i18n.t(
+      state.scope === 'room'
+        ? 'bots.noRoomSettings'
+        : state.scope === 'bot'
+          ? 'bots.noBotSettings'
+          : 'bots.noUserSettings'
+    ),
+    saveLabel: ({ i18n }) => i18n.t('bots.saveSettings'),
+    statusError: ({ state }) => String(Boolean(state.statusError)),
+    hideStatus: ({ state }) => !state.statusText,
+    hideEmpty: ({ state }) => Boolean(state.hasFields) || Boolean(state.statusText),
+    hideSave: ({ state }) => !state.hasFields
+  }
+
+  export async function client({ state, refs, bot, i18n, signal }) {
+    const rootEl = refs('rootEl')
+    const fieldsEl = refs('fieldsEl')
+    const saveBtn = refs('saveBtn')
+    let controls = []
+    let botPub = null
+    let userKey = null
+    let keyError = null
+    let saving = false
+    let loadSeq = 0
+
+    const setStatus = (text, error = false) => {
+      state.statusText = text
+      state.statusError = Boolean(error)
+    }
+
+    const scope = () => state.scope || 'user'
+    const botId = () => state.botId || ''
+    const capsuleId = () => state.capsuleId || ''
+    const roomId = () => state.roomId || ''
+
+    const createField = (field, declaration) => {
+      const wrap = document.createElement('div')
+      wrap.className = 'bot-settings-form__field'
+      const span = document.createElement('span')
+      span.textContent = field.label || field.key
+      let control
+      let secretState = null
+      if (field.secret) {
+        control = document.createElement('input')
+        control.type = 'password'
+        control.autocomplete = 'new-password'
+        control.className = 'c-input'
+        control.placeholder = field.isSet ? i18n.t('bots.secretSetPlaceholder') : i18n.t('bots.secretPlaceholder')
+        control.setAttribute('aria-label', span.textContent)
+        const label = document.createElement('label')
+        label.className = 'bot-settings-form__field-label'
+        label.append(span, control)
+        wrap.appendChild(label)
+        secretState = document.createElement('span')
+        secretState.className = 'bot-settings-form__summary'
+        secretState.textContent = field.isSet ? i18n.t('bots.secretSet') : i18n.t('bots.secretNotSet')
+        wrap.appendChild(secretState)
+      } else if (field.type === 'boolean') {
+        control = document.createElement('input')
+        control.type = 'checkbox'
+        control.checked = field.value === true || field.value === 'true'
+        const label = document.createElement('label')
+        label.className = 'bot-settings-form__check'
+        label.append(control, span)
+        wrap.appendChild(label)
+      } else if (field.type === 'select' && Array.isArray(declaration?.options) && declaration.options.length > 0) {
+        control = document.createElement('select')
+        control.className = 'c-input'
+        for (const option of declaration.options) {
+          const opt = document.createElement('option')
+          const value = option && typeof option === 'object' ? (option.value ?? option.id ?? JSON.stringify(option)) : String(option)
+          opt.value = String(value)
+          opt.textContent = option && typeof option === 'object' ? (option.label ?? option.name ?? String(value)) : String(option)
+          control.appendChild(opt)
+        }
+        if (field.value !== undefined && field.value !== null) control.value = String(field.value)
+        const label = document.createElement('label')
+        label.className = 'bot-settings-form__field-label'
+        label.append(span, control)
+        wrap.appendChild(label)
+      } else {
+        control = document.createElement('input')
+        control.className = 'c-input'
+        control.type = field.type === 'number' ? 'number' : 'text'
+        control.value = field.value == null ? '' : String(field.value)
+        const label = document.createElement('label')
+        label.className = 'bot-settings-form__field-label'
+        label.append(span, control)
+        wrap.appendChild(label)
+      }
+      if (field.description) {
+        const desc = document.createElement('span')
+        desc.className = 'bot-settings-form__summary'
+        desc.textContent = field.description
+        wrap.appendChild(desc)
+      }
+      if (field.decryptError) {
+        const errText = document.createElement('span')
+        errText.className = 'bot-settings-form__summary'
+        errText.dataset.error = 'true'
+        errText.textContent = `${i18n.t('bots.decryptFailed')}: ${field.decryptError}`
+        wrap.appendChild(errText)
+      }
+      return { wrap, entry: { field, control, secretState } }
+    }
+
+    const putField = async (field, payload) => {
+      const currentScope = scope()
+      if (currentScope === 'room') {
+        return bot.putRoomSetting(roomId(), botId(), field.key, payload)
+      }
+      if (currentScope === 'bot') {
+        return bot.putBotSetting(capsuleId(), field.key, payload)
+      }
+      return bot.putUserSetting(botId(), field.key, payload)
+    }
+
+    const saveDisabled = () => saving || !botPub || (scope() !== 'room' && Boolean(keyError))
+
+    const save = async () => {
+      if (saveDisabled()) return
+      saving = true
+      saveBtn.disabled = true
+      setStatus(i18n.t('bots.savingSettings'))
+      try {
+        let written = 0
+        for (const { field, control, secretState } of controls) {
+          const rawValue = field.type === 'boolean' ? control.checked : control.value
+          const prepared = await bot.prepareSettingFieldWrite({
+            field,
+            rawValue,
+            botCommandPubkey: botPub,
+            clientPublicKey: userKey?.publicKey ?? null,
+            roomId: scope() === 'room' ? roomId() : null
+          })
+          if (prepared.skip) continue
+          if (prepared.error) {
+            control.setAttribute('aria-invalid', 'true')
+            setStatus(i18n.t('bots.settingInvalid', { field: field.label || field.key }), true)
+            return
+          }
+          control.removeAttribute('aria-invalid')
+          await putField(field, prepared.payload)
+          written += 1
+          if (field.secret) {
+            control.value = ''
+            if (secretState) secretState.textContent = i18n.t('bots.secretSet')
+          }
+        }
+        setStatus(i18n.t('bots.settingsSaved', { count: written }))
+        rootEl.dispatchEvent(new CustomEvent('bot-settings-saved', {
+          bubbles: true,
+          composed: true,
+          detail: { scope: scope(), count: written }
+        }))
+      } catch (err) {
+        setStatus(err?.message ?? String(err), true)
+      } finally {
+        saving = false
+        saveBtn.disabled = saveDisabled()
+      }
+    }
+
+    const load = async () => {
+      const current = ++loadSeq
+      controls = []
+      botPub = null
+      userKey = null
+      keyError = null
+      fieldsEl.replaceChildren()
+      state.hasFields = false
+      setStatus('')
+      const currentScope = scope()
+      const currentBotId = botId()
+      const currentCapsuleId = capsuleId()
+      const currentRoomId = roomId()
+      if (!currentBotId || (currentScope === 'room' && !currentRoomId) || (currentScope === 'bot' && !currentCapsuleId)) {
+        setStatus(i18n.t('bots.settingsUnavailable'), true)
+        return
+      }
+      try {
+        const meta = await bot.getBot(currentBotId).catch(() => null)
+        const raw = currentScope === 'room'
+          ? await bot.listRoomSettings(currentRoomId, currentBotId)
+          : currentScope === 'bot'
+            ? await bot.listBotSettings(currentCapsuleId)
+            : await bot.listUserSettings(currentBotId)
+        if (current !== loadSeq || signal.aborted) return
+        const entries = Array.isArray(raw) ? raw : (raw?.settings ?? [])
+        if (entries.length === 0) {
+          state.hasFields = false
+          return
+        }
+        if (currentScope !== 'room') {
+          try {
+            userKey = await bot.ensureUserEncryptionKey()
+          } catch (err) {
+            keyError = err?.message ?? String(err)
+          }
+        }
+        if (current !== loadSeq || signal.aborted) return
+        const fields = await bot.hydrateSettingFields({
+          settings: entries,
+          userSecret: userKey?.secretKey ?? userKey ?? null,
+          roomId: currentScope === 'room' ? currentRoomId : null
+        })
+        if (current !== loadSeq || signal.aborted) return
+        const declarations = Array.isArray(meta?.settings) ? meta.settings : []
+        botPub = meta?.keyBundle?.botCommandPubkey ?? meta?.key_bundle?.bot_command_pubkey ?? null
+        const fragment = document.createDocumentFragment()
+        for (const field of fields) {
+          const declaration = declarations.find((item) => item.key === field.key)
+          const built = createField(field, declaration)
+          controls.push(built.entry)
+          fragment.appendChild(built.wrap)
+        }
+        fieldsEl.replaceChildren(fragment)
+        state.hasFields = true
+        if (keyError) setStatus(`${i18n.t('bots.keyUnavailable')}: ${keyError}`, true)
+        else if (!botPub) setStatus(i18n.t('bots.settingsKeyUnavailable'), true)
+        saveBtn.disabled = saveDisabled()
+      } catch (err) {
+        if (current !== loadSeq || signal.aborted) return
+        setStatus(err?.message ?? String(err), true)
+      }
+    }
+
+    saveBtn.addEventListener('click', () => { void save() }, { signal })
+    await load()
+  }
+</script>
