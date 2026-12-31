@@ -24,6 +24,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Webhooks, proxy, LLM proxy, ledger, acks, timers | `server/src/bot/{webhooks,proxy,ledger,acks,timers}.rs` | `bot_m1_ops`, `bot_m1_engine_telemetry`, `bot_m5_runtime_failures`, `bot_m5_ops_maintenance` |
 | Cleanup, cascades, GDPR, quota/config | `server/src/cleanup/bots.rs`, `server/src/bot/cascade.rs`, `config.rs`, `gdpr.rs` | `bot_m5_lifecycle_cascades`, `gdpr`, `gdpr_identity`, `bot_config`, `backup_restore` |
 | Bot backup and restore | `server/src/backup/`, bot platform migrations and encrypted tables | `bot_m5_backup_restore` |
+| Abuse boundaries and resource quotas | `server/src/routes/bot_*`, `server/src/bot/{commands,state,timers,auth}.rs` | `bot_m5_security_limits` |
 | OpenAPI contract | `server/src/openapi.rs`, `docs/openapi.json` | `openapi_generation`, `contract_test` |
 
 ## Client surface and lifecycle
@@ -42,9 +43,10 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Expansive security/abuse, limits/load and browser accessibility matrices beyond the existing
-  focused server and client suites. Bot-specific backup/restore coverage lives in
-  `bot_m5_backup_restore`; delete cascades live in `bot_m5_lifecycle_cascades`.
+- Broader adversarial/fuzz, load/stress and browser accessibility matrices beyond the focused
+  `bot_m5_security_limits` abuse/quota checks and existing server/client suites. Bot-specific
+  backup/restore coverage lives in `bot_m5_backup_restore`; delete cascades live in
+  `bot_m5_lifecycle_cascades`.
 
 Reserved/deferred features remain out of scope: public Capsule gallery/publishing, machine-owner
 API tokens, `device`/`thread` scopes, room-less Capsules, operator assignment/escalation/
