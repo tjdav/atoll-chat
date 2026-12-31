@@ -112,6 +112,8 @@ Useful server test binaries include:
   `bot_m5_lifecycle_cascades`, `bot_m5_runtime_failures`, `bot_m5_manage_sessions`,
   `bot_m5_post_attachment`, `bot_m5_history_filters`, `bot_m5_public_bot_metadata`,
   `bot_m5_backup_restore`.
+- Security/limits: `bot_m5_security_limits` (membership/role checks, payload/rate/state/timer quotas,
+  credential boundary confusion, command/result ownership and idempotency).
 - Ops/contract: `bot_config`, `bot_test_profile`, `migration_schema`, `backup`,
   `backup_restore`, `admin_backups`, `openapi_generation`.
 
