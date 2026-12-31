@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { hydrateUserSettingFields, prepareUserSettingWrite } from '../src/lib/bot/settings-form.js'
+import {
+  hydrateSettingFields,
+  hydrateUserSettingFields,
+  openRoomSettingValue,
+  prepareSettingFieldWrite,
+  prepareUserSettingWrite,
+  sealRoomSettingValue
+} from '../src/lib/bot/settings-form.js'
 import { bytesToB64u, generateUserKeyPair, openJson, sealJson, BOT_INFO, prepareSettingWrite } from '../src/lib/bot/crypto.js'
 
 async function sealedClientValue (value, userPublicKey) {
@@ -96,4 +103,34 @@ test('settings form helper accepts pre-sealed payload shape compatibility', asyn
   assert.ok(sealed.value_encrypted_bot)
   assert.equal(await openJson(JSON.parse(sealed.value_encrypted_client), user.secretKey, BOT_INFO.settings), 'abc')
   assert.equal(bytesToB64u(new Uint8Array([1, 2])), 'AQI')
+})
+
+test('room setting values encrypt symmetrically and generic field writes use custom client encryption', async () => {
+  const roomSecret = new Uint8Array(32).fill(7)
+  const sealedRoom = await sealRoomSettingValue('room value', roomSecret)
+  assert.equal(await openRoomSettingValue(sealedRoom, roomSecret), 'room value')
+  await assert.rejects(() => openRoomSettingValue(sealedRoom, new Uint8Array(32).fill(8)))
+  await assert.rejects(() => openRoomSettingValue('not-json', roomSecret))
+
+  const bot = generateUserKeyPair()
+  const fields = await hydrateSettingFields({
+    settings: [
+      { key: 'topic', type: 'text', scope: 'room', secret: false, isSet: true, value: sealedRoom },
+      { key: 'secret', type: 'text', scope: 'room', secret: true, isSet: true, value: null }
+    ],
+    openClientValue: (value, entry) => entry.scope === 'room' ? openRoomSettingValue(value, roomSecret) : value
+  })
+  assert.equal(fields[0].value, 'room value')
+  assert.equal(fields[0].scope, 'room')
+  assert.equal(fields[1].value, '')
+  assert.equal(fields[1].isSet, true)
+
+  const write = await prepareSettingFieldWrite({
+    field: { key: 'topic', type: 'text', scope: 'room', secret: false },
+    rawValue: 'new topic',
+    botCommandPubkey: bot.publicKey,
+    encryptClientValue: (value) => sealRoomSettingValue(value, roomSecret)
+  })
+  assert.equal(await openRoomSettingValue(write.payload.value_encrypted_client, roomSecret), 'new topic')
+  assert.equal(await openJson(JSON.parse(write.payload.value_encrypted_bot), bot.secretKey, BOT_INFO.settings), 'new topic')
 })

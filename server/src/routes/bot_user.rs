@@ -220,6 +220,29 @@ pub async fn put_user_setting(
 }
 
 #[utoipa::path(
+    get,
+    path = "/api/v1/rooms/{room_id}/bots/{bot_id}/settings",
+    tag = "Bot Settings",
+    params(
+        ("room_id" = String, Path, description = "Room ID"),
+        ("bot_id" = String, Path, description = "Bot ID")
+    ),
+    responses(
+        (status = 200, description = "Room-scoped settings declarations/values"),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_room_settings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((room_id, bot_id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let items = settings::list_room_settings(&state, &room_id, &bot_id, &auth.user_id).await?;
+    Ok(Json(json!({ "settings": items })))
+}
+
+#[utoipa::path(
     put,
     path = "/api/v1/rooms/{room_id}/bots/{bot_id}/settings/{key}",
     tag = "Bot Settings",
@@ -244,6 +267,26 @@ pub async fn put_room_setting(
     Ok(Json(
         settings::write_room_setting(&state, &room_id, &bot_id, &auth.user_id, &key, req).await?,
     ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/capsules/{capsule_id}/settings",
+    tag = "Bot Settings",
+    params(("capsule_id" = String, Path, description = "Capsule ID")),
+    responses(
+        (status = 200, description = "Bot-scoped settings declarations/values"),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_bot_settings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(capsule_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let items = settings::list_bot_settings_for_owner(&state, &capsule_id, &auth.user_id).await?;
+    Ok(Json(json!({ "settings": items })))
 }
 
 #[utoipa::path(

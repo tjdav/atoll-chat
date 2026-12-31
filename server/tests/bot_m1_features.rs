@@ -240,6 +240,42 @@ async fn state_store_cas_transactions_migration_and_settings_sync() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["settings"][0]["value"], b64(b"client-greeting"));
 
+    // Room-scope settings: room owner/admin can list and write.
+    let (status, room_write) = request_json(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/rooms/{room_id}/bots/{}/settings/room_topic", bot.bot_id),
+        Some(&owner_token),
+        Some(json!({
+            "value_encrypted_client": b64(b"client-room"),
+            "value_encrypted_bot": b64(b"bot-room")
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{room_write}");
+    let (status, room_list) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/rooms/{room_id}/bots/{}/settings", bot.bot_id),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{room_list}");
+    assert_eq!(room_list["settings"][0]["key"], "room_topic");
+    assert_eq!(room_list["settings"][0]["value"], b64(b"client-room"));
+
+    let (_other_id, other_token) = register_extra_user(&app, &pool, "botstateother").await;
+    let (status, denied) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/rooms/{room_id}/bots/{}/settings", bot.bot_id),
+        Some(&other_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+
     // Secret setting: bot ciphertext only; user read returns null.
     let (status, secret_resp) = request_json(
         &app,
@@ -285,6 +321,35 @@ async fn state_store_cas_transactions_migration_and_settings_sync() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(runtime_secret["isSecret"], true);
+
+    // Capsule owner can list bot-scoped settings without exposing secrets.
+    let (status, bot_list) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/capsules/{}/settings", bot.capsule_id),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{bot_list}");
+    let bot_secret = bot_list["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["key"] == "api_token")
+        .expect("bot-scope secret declaration");
+    assert_eq!(bot_secret["isSet"], true);
+    assert!(bot_secret["value"].is_null());
+
+    let (status, denied) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/capsules/{}/settings", bot.capsule_id),
+        Some(&other_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
 
     // Sync carries settings hint without leaking secret.
     let (status, sync) = request_json(

@@ -23,6 +23,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/components/shell/extension-settings-section.html'),
   resolve(__dirname, 'src/components/bot/capsule-host.html'),
   resolve(__dirname, 'src/components/bot/capsule-surface-host.html'),
+  resolve(__dirname, 'src/components/bot/bot-settings-form.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-list.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),

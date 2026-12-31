@@ -6225,6 +6225,45 @@
         ]
       }
     },
+    "/api/v1/capsules/{capsule_id}/settings": {
+      "get": {
+        "tags": [
+          "Bot Settings"
+        ],
+        "operationId": "list_bot_settings",
+        "parameters": [
+          {
+            "name": "capsule_id",
+            "in": "path",
+            "description": "Capsule ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot-scoped settings declarations/values"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/capsules/{capsule_id}/settings/{key}": {
       "put": {
         "tags": [
@@ -12687,6 +12726,54 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{room_id}/bots/{bot_id}/settings": {
+      "get": {
+        "tags": [
+          "Bot Settings"
+        ],
+        "operationId": "list_room_settings",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Room-scoped settings declarations/values"
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
