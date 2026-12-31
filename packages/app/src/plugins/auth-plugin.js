@@ -26,6 +26,7 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { getSessionToken, setSessionToken, clearSessionToken } = await import('../lib/auth/token-store.js')
+      const { clearRouteSnapshot } = await import('../lib/navigation/route-snapshot.js')
       const { ed25519 } = await import('@noble/curves/ed25519.js')
       const { hkdf, expand } = await import('@noble/hashes/hkdf.js')
       const { sha256 } = await import('@noble/hashes/sha2.js')
@@ -208,6 +209,7 @@ export default definePlugin({
 
       const clearLocalSession = async (instanceContext) => {
         clearSessionToken()
+        clearRouteSnapshot(globalThis.localStorage)
         try {
           await instanceContext.secureStorage.delete('session_token')
         } catch {}
