@@ -8575,7 +8575,7 @@
           "Calls"
         ],
         "summary": "Leave a room call (§8.7.6)",
-        "description": "Leaves an active room call session (§8.7.6).",
+        "description": "Leaves an active room call session, ending it when fewer than two occupied users remain (§8.7.6).",
         "operationId": "leave_handler",
         "parameters": [
           {
@@ -10380,7 +10380,7 @@
           "Calls"
         ],
         "summary": "List notification preview public keys for room members",
-        "description": "Returns active mobile push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
+        "description": "Returns active push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
         "operationId": "notification_preview_keys_handler",
         "parameters": [
           {
@@ -14907,6 +14907,47 @@
           },
           "429": {
             "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/notification-previews": {
+      "patch": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Set notification preview preference",
+        "description": "Stores the account-level notification preview choice and applies it to all active push subscriptions.",
+        "operationId": "set_notification_previews",
+        "requestBody": {
+          "description": "Whether notification previews are enabled",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationPreviewsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Notification preview preference saved"
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -20218,6 +20259,13 @@
         "properties": {
           "client_id": {
             "type": "string"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Final effective call mode reported by the leaving client."
           }
         }
       },
@@ -23895,6 +23943,17 @@
         "properties": {
           "encryption_pubkey": {
             "type": "string"
+          }
+        }
+      },
+      "SetNotificationPreviewsBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

@@ -293,12 +293,21 @@ public final class CallNotificationManager {
         String sound = normalizeRingtoneSound(requestedSound);
         if (vibrate) startCallVibration(context);
         if (!playSound) return true;
+        MediaPlayer created = null;
         try {
-            MediaPlayer player = new MediaPlayer();
             boolean fromRaw = !"system".equals(sound);
+            int rawId = 0;
+            Uri uri = null;
             if (fromRaw) {
-                int rawId = rawResourceFor(context, sound);
+                rawId = rawResourceFor(context, sound);
                 if (rawId == 0) throw new Exception("missing ringtone resource");
+            } else {
+                uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (uri == null) throw new Exception("no system ringtone");
+            }
+            created = new MediaPlayer();
+            final MediaPlayer player = created;
+            if (fromRaw) {
                 AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawId);
                 try {
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
@@ -306,8 +315,6 @@ public final class CallNotificationManager {
                     try { afd.close(); } catch (Exception ignored) {}
                 }
             } else {
-                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                if (uri == null) throw new Exception("no system ringtone");
                 player.setDataSource(context, uri);
             }
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -337,7 +344,8 @@ public final class CallNotificationManager {
             ringtone = player;
             return true;
         } catch (Exception ignored) {
-            stopCallVibration();
+            if (created != null) releaseRingtonePlayer(created);
+            stopRingtone();
             return false;
         }
     }
@@ -346,12 +354,22 @@ public final class CallNotificationManager {
         stopRingtone();
         SharedPreferences p = prefs(context);
         if (!p.getBoolean("pref_ringtone", true) || !p.getBoolean("pref_sound", true)) return;
+        MediaPlayer created = null;
         try {
             String sound = normalizeRingtoneSound(p.getString("pref_ringtone_sound", "default"));
-            MediaPlayer player = new MediaPlayer();
-            if (!"system".equals(sound)) {
-                int rawId = rawResourceFor(context, sound);
+            boolean fromRaw = !"system".equals(sound);
+            int rawId = 0;
+            Uri uri = null;
+            if (fromRaw) {
+                rawId = rawResourceFor(context, sound);
                 if (rawId == 0) throw new Exception("missing ringtone resource");
+            } else {
+                uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (uri == null) return;
+            }
+            created = new MediaPlayer();
+            final MediaPlayer player = created;
+            if (fromRaw) {
                 AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawId);
                 try {
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
@@ -359,8 +377,6 @@ public final class CallNotificationManager {
                     try { afd.close(); } catch (Exception ignored) {}
                 }
             } else {
-                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                if (uri == null) return;
                 player.setDataSource(context, uri);
             }
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -371,7 +387,10 @@ public final class CallNotificationManager {
             player.prepare();
             player.start();
             ringtone = player;
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+            if (created != null) releaseRingtonePlayer(created);
+            stopRingtone();
+        }
     }
 
     private static PendingIntent actionIntent(Context context, String action, JSONObject call, int requestCode) {

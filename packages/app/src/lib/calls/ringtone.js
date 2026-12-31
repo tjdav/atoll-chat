@@ -80,14 +80,24 @@ export function fallbackRingtoneSound(sound) {
  * Plays a bundled ringtone on the web fallback path.
  * Returns the media element so callers can stop or discard it.
  */
-export function playWebRingtone(sound, { loop = true, AudioCtor = globalThis.Audio } = {}) {
-  if (typeof AudioCtor !== 'function') return null
+export function playWebRingtone(sound, { loop = true, AudioCtor = globalThis.Audio, signal = null } = {}) {
+  if (signal?.aborted || typeof AudioCtor !== 'function') return null
   try {
     const audio = new AudioCtor(ringtoneAssetPath(fallbackRingtoneSound(sound)))
     audio.loop = Boolean(loop)
     audio.preload = 'auto'
+    const stopIfAborted = () => stopWebRingtone(audio)
+    signal?.addEventListener?.('abort', stopIfAborted, { once: true })
     const started = audio.play?.()
-    if (started && typeof started.catch === 'function') started.catch(() => {})
+    if (started && typeof started.catch === 'function') {
+      started.catch(() => {
+        if (signal?.aborted) stopWebRingtone(audio)
+      })
+    }
+    if (signal?.aborted) {
+      stopWebRingtone(audio)
+      return null
+    }
     return audio
   } catch {
     return null

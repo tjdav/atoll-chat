@@ -141,3 +141,24 @@ test('sound sync script generates native copies once and cleans stale files', as
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('playWebRingtone aborts an in-progress web ringtone when its signal aborts', () => {
+  class FakeAudio {
+    constructor(src) { this.src = src; this.paused = true; this.removed = false; this.loaded = 0; this.listeners = new Map() }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute(name) { if (name === 'src') this.removed = true }
+    load() { this.loaded += 1 }
+    addEventListener(event, cb) { this.listeners.set(event, cb) }
+  }
+  const controller = new AbortController()
+  const audio = playWebRingtone('default', { loop: true, AudioCtor: FakeAudio, signal: controller.signal })
+  assert.equal(audio?.paused, false)
+  controller.abort()
+  assert.equal(audio?.paused, true)
+  assert.equal(audio?.removed, true)
+  assert.ok(audio?.loaded >= 1)
+  const aborted = new AbortController()
+  aborted.abort()
+  assert.equal(playWebRingtone('default', { AudioCtor: FakeAudio, signal: aborted.signal }), null)
+})

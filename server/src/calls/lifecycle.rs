@@ -398,13 +398,14 @@ pub async fn promote_call_mode(
 
 pub async fn leave_call(
     pool: &SqlitePool,
+    publisher: &Publisher,
     call_occupancy: &CallOccupancyStore,
     calling_enabled: bool,
     room_id: &str,
     call_id: &str,
     caller_id: &str,
     req: LeaveCallRequest,
-) -> Result<(), CallError> {
+) -> Result<bool, CallError> {
     if !calling_enabled {
         return Err(CallError::CallingDisabled);
     }
@@ -428,17 +429,46 @@ pub async fn leave_call(
 
     promote_call_mode(pool, room_id, call_id, req.mode.as_deref()).await?;
 
-    // 3. Remove client from occupancy
+    // 3. Remove client from occupancy. Repeating a leave for an already-absent
+    // client must stay idempotent and must not settle an unrelated call.
+    let was_participant = call_occupancy.is_participant(call_id, caller_id).await;
     call_occupancy
         .remove_client(call_id, caller_id, &req.client_id)
         .await;
+    if !was_participant {
+        return Ok(false);
+    }
 
-    // 4. If call is empty, clear call
-    if call_occupancy.participant_count(call_id).await == 0 {
+    let still_present = call_occupancy.is_participant(call_id, caller_id).await;
+    let remaining = call_occupancy.participant_count(call_id).await;
+    if remaining == 0 {
         call_occupancy.clear_call(call_id).await;
     }
 
-    Ok(())
+    // A user with another device still in the call has not left the session.
+    // A group call stays alive while at least two users remain; once only one
+    // occupied user remains, settle the call for every transport (including
+    // LiveKit, where a non-initiator callee's /end is forbidden).
+    if still_present || remaining > 1 {
+        return Ok(false);
+    }
+
+    let session_end: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
+        "SELECT ended_at FROM call_sessions WHERE id = ? AND room_id = ?",
+    )
+    .bind(call_id)
+    .bind(room_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((ended_at,)) = session_end else {
+        return Ok(false);
+    };
+    if ended_at.is_some() {
+        return Ok(false);
+    }
+
+    let ended = expire_call(pool, publisher, call_occupancy, room_id, call_id).await?;
+    Ok(ended.is_some())
 }
 
 pub async fn end_call(
