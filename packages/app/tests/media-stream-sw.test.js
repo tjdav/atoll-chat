@@ -136,6 +136,28 @@ test('streaming a bare GET pulls decrypted chunks lazily in bounded batches', as
   await reader.cancel()
 })
 
+test('a cross-origin attachment origin is used for native shell streaming', async () => {
+  const fixture = await makeFixture(20_000)
+  const urls = []
+  const manager = createMediaStreamManager({
+    fetchImpl: async (url, init) => {
+      urls.push(String(url))
+      return fixture.fetchImpl(url, init)
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_crossorigin', {
+    ...fixture.meta,
+    origin: 'https://wake.atoll.chat'
+  }, 'session-token', 'client-1')
+  const response = await manager.handleRequest(new Request('https://localhost/__atoll-media/stream_crossorigin', {
+    headers: { Range: 'bytes=0-99' }
+  }), 'client-1')
+  assert.equal(response.status, 206)
+  assert.deepEqual([...(await readAll(response))], [...fixture.plaintext.slice(0, 100)])
+  assert.ok(urls.every((url) => url.startsWith('https://wake.atoll.chat/api/v1/attachments/')))
+})
+
 test('a full-response 200 without Content-Range is still sliced for the requested range', async () => {
   const fixture = await makeFixture(36_000)
   const fullOnlyFetch = async () => new Response(fixture.ciphertext, { status: 200 })

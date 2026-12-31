@@ -221,7 +221,7 @@ export function createMediaStreamManager(options = {}) {
     }
     if (!token) throw new Error('Not authenticated')
     const res = await fetchImpl(
-      `/api/v1/attachments/${encodeURIComponent(stream.serverAttachmentId)}`,
+      `${stream.origin}/api/v1/attachments/${encodeURIComponent(stream.serverAttachmentId)}`,
       {
         headers: {
           Range: `bytes=${start}-${end}`,
@@ -423,6 +423,14 @@ export function createMediaStreamManager(options = {}) {
       if (!mimeType) throw new Error('missing media type')
       const purpose = String(meta.purpose || 'message')
       const roomId = String(meta.roomId || '')
+      let origin = ''
+      if (meta.origin) {
+        const parsed = new URL(String(meta.origin))
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          throw new Error('invalid attachment origin')
+        }
+        origin = parsed.origin
+      }
       if (streams.has(streamId)) removeStream(streamId)
       while (streams.size >= maxStreams) {
         const oldest = [...streams.entries()].sort((a, b) => a[1].lastAccessAt - b[1].lastAccessAt)[0]
@@ -437,6 +445,7 @@ export function createMediaStreamManager(options = {}) {
         inputKey,
         purpose,
         roomId,
+        origin,
         totalSize,
         paddedSize,
         encryptedSize,
