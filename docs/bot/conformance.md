@@ -32,7 +32,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Crypto helpers and user keys | `packages/app/src/lib/bot/{crypto,user-keys,settings-form,publisher-keys}.js` | `bot-crypto`, `bot-crypto-flows`, `bot-user-keys`, `bot-settings-form` |
 | Builder and capsule management UI | `packages/app/src/extensions/bots/components/bots-builder-modal.html`, `bots-detail-view.html`, `lib/bot/capsule-manage.js` | `bot-builder-model`, `bot-capsule-manage`, `bot-management-models` |
 | Room owner/admin grants, surfaces, settings | `bots-room-grants-modal.html`, `bots-capsule-surfaces-modal.html` | `bot-capsule-surfaces`, `bot-scoped-settings`, `bot-session-scope-ux` |
-| Surface host and state/action bridge | `components/bot/capsule-host.html`, `capsule-surface-host.html`, `lib/bot/{capsule-host,capsule-bridge,surface-state}.js` | `capsule-ui-validation`, `capsule-action-asset-bridge`, `bot-surface-state`, `bot-surface-layout` |
+| Surface host, shell docking and state/action bridge | `components/bot/capsule-host.html`, `capsule-surface-host.html`, `components/shell/{surface-host,slot-host}.html`, `lib/bot/{capsule-host,capsule-bridge,surface-state,capsule-surface-session}.js` | `capsule-ui-validation`, `capsule-action-asset-bridge`, `bot-surface-state`, `bot-surface-layout`, `bot-surface-docking` |
 | Published bot messages and member polish | `chat-plugin.js`, `chat-thread-view.html`, `chat-room-members-modal.html`, `lib/chat/room-members.js` | `bot-message-rendering`, `bot-member-header-polish`, `room-members` |
 | Slash commands, results, local messages, inbox | `lib/bot/{slash-commands,flows,command-result}.js`, `bots-detail-view.html` | `bot-slash`, `bot-command-result`, `bot-command-inbox-flows`, `bot-inbox-notifications` |
 | Publisher key publication | `plugins/{bot,chat}-plugin.js` | `bot-publisher-keys`, `bot-publisher-key-lifecycle` |
@@ -40,9 +40,8 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Native shell docking for embedded Capsule surface kinds `rail`, `list`, and `detail` (slot
-  surfaces dock into matching shell slots) and full modal/floating/sheet/popover mobile/a11y
-  behavior E2E coverage.
+- Full modal/floating/sheet/popover mobile/a11y behavior E2E coverage; embedded `rail`/`list`/`detail`
+  docked surfaces and `slot` surfaces have browser coverage.
 - Live-server browser E2E traversal crossing builder, runtime and engine from the UI remains
   future work; builder, grants, generated surface mounting, inbox preferences, asset binding and
   operator console response/decrypt flows have mocked app-suite coverage in

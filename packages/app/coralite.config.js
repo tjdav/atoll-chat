@@ -158,7 +158,8 @@ export default defineConfig({
     toast: null,
     localMessages: [],
     incomingShare: null,
-    composerShare: null
+    composerShare: null,
+    capsuleDock: null
   },
   preserveTestId: true,
   compilerOptimizations: 'all',

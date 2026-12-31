@@ -41,9 +41,10 @@
     hideBack: ({ state }) => state.mode !== 'surface'
   }
 
-  export async function client({ state, refs, router, bot, capsule, chat, session, i18n, signal }) {
+  export async function client({ state, refs, router, bot, capsule, chat, session, storeActions, i18n, signal }) {
     const {
       collectRoomCapsuleSurfaces,
+      isShellDockedSurfaceKind,
       normalizeDisabledSurfaceKeys,
       runtimeSurfaceFor
     } = await import('../../../lib/bot/capsule-surfaces.js')
@@ -54,6 +55,7 @@
     let models = []
     let activeSession = null
     let stateGeneration = 0
+    let dockRequestSeq = 0
 
     const setStatus = (text, error = false) => {
       state.statusText = text
@@ -117,6 +119,16 @@
     }
 
     const openSurface = (model) => {
+      if (isShellDockedSurfaceKind(model.surface.kind)) {
+        storeActions.set('capsuleDock', {
+          id: `dock-${Date.now()}-${++dockRequestSeq}`,
+          roomId,
+          kind: model.surface.kind,
+          model
+        })
+        router.dismiss()
+        return
+      }
       state.mode = 'surface'
       const surfaceGeneration = ++stateGeneration
       if (activeSession) activeSession.destroy()

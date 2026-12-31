@@ -53,9 +53,10 @@ can constrain roles; the client filters the catalog and presents runtime states.
 Floating surfaces persist their position per `(room, bot, surface)` through preferences. Session
 surfaces show a session hint when state requires participation. Asset slots with `session` scope
 offer session selectors derived from room sessions. Slot-kind surfaces declare a shell slot target
-such as `chat.headerActions` and dock into matching `slot-host`s for the active room; other kinds
-open through the room surface catalog overlay. Native shell docking for embedded
-`rail`/`list`/`detail` kinds remains tracked in the conformance matrix.
+such as `chat.headerActions` and dock into matching `slot-host`s for the active room. `rail`,
+`list`, and `detail` surfaces open from the room surface catalog into native shell docks: a rail
+panel beside the rail, the list pane, or the detail pane, with close/Escape restoring the shell.
+`modal`, `floating`, `sheet`, and `popover` surfaces open through the room surface catalog overlay.
 
 ### Settings
 
