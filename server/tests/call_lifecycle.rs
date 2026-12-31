@@ -522,8 +522,8 @@ async fn test_join_call_max_participants_cap_enforcement() {
 // -----------------------------------------------------------------------------
 
 #[tokio::test]
-async fn test_leave_call_happy_path_and_last_participant() {
-    let (app, pool, _mock, call_occupancy) = setup_test_app(true).await;
+async fn test_leave_call_non_owner_settles_two_party_call() {
+    let (app, pool, mock_sockudo, call_occupancy) = setup_test_app(true).await;
     let (alice_id, alice_token) =
         create_test_user(&app, &pool, "alice_leave", "client_alice_lv_101").await;
     let (bob_id, bob_token) = create_test_user(&app, &pool, "bob_leave", "client_bob_lv_101").await;
@@ -532,8 +532,6 @@ async fn test_leave_call_happy_path_and_last_participant() {
     add_room_member(&app, &alice_token, &room_id, &bob_id).await;
 
     let call_id = format!("c_leave_{}", ulid::Ulid::new());
-
-    // Alice and Bob join
     call_occupancy
         .add_client(&call_id, &alice_id, "client_alice_lv_101")
         .await;
@@ -542,27 +540,8 @@ async fn test_leave_call_happy_path_and_last_participant() {
         .await;
     seed_call_session(&pool, &call_id, &room_id, &alice_id).await;
 
-    // 1. Alice leaves
-    let req_a_leave = Request::builder()
-        .method("POST")
-        .uri(format!("/api/v1/rooms/{}/calls/{}/leave", room_id, call_id))
-        .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({ "client_id": "client_alice_lv_101" }).to_string(),
-        ))
-        .unwrap();
-
-    let resp_a_leave = app.clone().oneshot(req_a_leave).await.unwrap();
-    assert_eq!(resp_a_leave.status(), StatusCode::NO_CONTENT);
-
-    let cache_control = resp_a_leave.headers().get(header::CACHE_CONTROL).unwrap();
-    assert_eq!(cache_control, "no-store");
-
-    assert!(!call_occupancy.is_participant(&call_id, &alice_id).await);
-    assert!(call_occupancy.is_participant(&call_id, &bob_id).await);
-
-    // 2. Bob leaves (last participant)
+    // Bob (the callee, not the initiator/owner) leaves. This must settle the
+    // call for Alice, including on LiveKit where Bob cannot call /end.
     let req_b_leave = Request::builder()
         .method("POST")
         .uri(format!("/api/v1/rooms/{}/calls/{}/leave", room_id, call_id))
@@ -575,10 +554,80 @@ async fn test_leave_call_happy_path_and_last_participant() {
 
     let resp_b_leave = app.clone().oneshot(req_b_leave).await.unwrap();
     assert_eq!(resp_b_leave.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        resp_b_leave.headers().get(header::CACHE_CONTROL).unwrap(),
+        "no-store"
+    );
 
-    // Occupancy cleared, but call_sessions.ended_at remains NULL
     assert_eq!(call_occupancy.participant_count(&call_id).await, 0);
+    let (ended_at,): (Option<String>,) =
+        sqlx::query_as("SELECT ended_at FROM call_sessions WHERE id = ?")
+            .bind(&call_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(ended_at.is_some(), "callee leave must settle the call");
 
+    let requests = mock_sockudo.received_requests().await.unwrap();
+    let ended_events: Vec<Value> = requests
+        .iter()
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .filter(|body| body["name"] == "call.ended")
+        .collect();
+    assert_eq!(ended_events.len(), 1, "one call.ended event must be published");
+    let data_str = ended_events[0]["data"].as_str().unwrap();
+    let data: Value = serde_json::from_str(data_str).unwrap();
+    assert_eq!(data["call_id"], call_id);
+    assert_eq!(data["room_id"], room_id);
+    assert!(data["duration_seconds"].is_number());
+}
+
+#[tokio::test]
+async fn test_leave_call_keeps_group_call_until_one_participant_remains() {
+    let (app, pool, mock_sockudo, call_occupancy) = setup_test_app(true).await;
+    let (alice_id, alice_token) =
+        create_test_user(&app, &pool, "alice_group_lv", "client_alice_grp_101").await;
+    let (bob_id, bob_token) =
+        create_test_user(&app, &pool, "bob_group_lv", "client_bob_grp_101").await;
+    let (charlie_id, charlie_token) =
+        create_test_user(&app, &pool, "charlie_group_lv", "client_charlie_grp_101").await;
+
+    let room_id = create_room(&app, &alice_token).await;
+    add_room_member(&app, &alice_token, &room_id, &bob_id).await;
+    add_room_member(&app, &alice_token, &room_id, &charlie_id).await;
+
+    let call_id = format!("c_group_leave_{}", ulid::Ulid::new());
+    call_occupancy
+        .add_client(&call_id, &alice_id, "client_alice_grp_101")
+        .await;
+    call_occupancy
+        .add_client(&call_id, &bob_id, "client_bob_grp_101")
+        .await;
+    call_occupancy
+        .add_client(&call_id, &charlie_id, "client_charlie_grp_101")
+        .await;
+    seed_call_session(&pool, &call_id, &room_id, &alice_id).await;
+
+    let leave = |token: String, client_id: &'static str| {
+        let app = app.clone();
+        let room_id = room_id.clone();
+        let call_id = call_id.clone();
+        async move {
+            let req = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/rooms/{}/calls/{}/leave", room_id, call_id))
+                .header(header::AUTHORIZATION, format!("Bearer {}", token))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "client_id": client_id }).to_string()))
+                .unwrap();
+            app.oneshot(req).await.unwrap()
+        }
+    };
+
+    // First leave leaves two users in the call: stay active.
+    let resp = leave(alice_token, "client_alice_grp_101").await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert_eq!(call_occupancy.participant_count(&call_id).await, 2);
     let (ended_at,): (Option<String>,) =
         sqlx::query_as("SELECT ended_at FROM call_sessions WHERE id = ?")
             .bind(&call_id)
@@ -586,6 +635,30 @@ async fn test_leave_call_happy_path_and_last_participant() {
             .await
             .unwrap();
     assert!(ended_at.is_none());
+
+    // Second leave leaves one user: settle the call and clear occupancy.
+    let resp = leave(bob_token, "client_bob_grp_101").await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert_eq!(call_occupancy.participant_count(&call_id).await, 0);
+    let (ended_at,): (Option<String>,) =
+        sqlx::query_as("SELECT ended_at FROM call_sessions WHERE id = ?")
+            .bind(&call_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(ended_at.is_some());
+
+    let requests = mock_sockudo.received_requests().await.unwrap();
+    let ended_events = requests
+        .iter()
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .filter(|body| body["name"] == "call.ended")
+        .count();
+    assert_eq!(ended_events, 1);
+
+    // Leaving a settled call is still idempotent.
+    let resp = leave(charlie_token, "client_charlie_grp_101").await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]

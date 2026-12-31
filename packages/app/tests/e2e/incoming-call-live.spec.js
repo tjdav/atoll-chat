@@ -96,6 +96,17 @@ test('incoming call rings over the realtime relay and can be declined or accepte
     await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible({ timeout: 15_000 })
     await expect(bobPage.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible({ timeout: 15_000 })
 
+    // 3. Callee ends: Bob (non-initiator, non-owner) hangs up; the server
+    // settles the call on /leave and Alice also leaves the active call.
+    await startCall()
+    await expect(bobPage.locator('calls-incoming [data-testid="accept"]')).toBeVisible({ timeout: 20_000 })
+    await bobPage.locator('calls-incoming [data-testid="accept"]').click()
+    await expect(bobPage.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible({ timeout: 20_000 })
+    await bobPage.locator('[data-action="end-call"]').click()
+    await expect(bobPage.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible({ timeout: 15_000 })
+
     guard.assertClean()
   } finally {
     await bobContext.close()

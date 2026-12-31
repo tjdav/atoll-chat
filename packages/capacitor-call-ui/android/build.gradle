@@ -58,3 +58,15 @@ dependencies {
     implementation "androidx.core:core:1.15.0"
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
 }
+
+// Native ringtone/notification WAVs are generated from the canonical web
+// assets. Keep them present before Android resources are merged, even when a
+// build skips the JS package scripts.
+def callUiRepoRoot = projectDir.toPath().resolve('../../..').normalize().toFile()
+def syncCallSoundAssets = tasks.register('syncCallSoundAssets', Exec) {
+    workingDir callUiRepoRoot
+    commandLine 'node', 'packages/app/scripts/sync-sound-assets.mjs'
+}
+tasks.named('preBuild').configure {
+    dependsOn(syncCallSoundAssets)
+}

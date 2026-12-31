@@ -75,6 +75,10 @@ export default definePlugin({
       let sendVideoStateTo = null
       let broadcastVideoState = null
       let distributeCallKey = null
+      // Shared across every API instance produced from this plugin context:
+      // the socket listener and UI surfaces must stop the same ringtone media.
+      let ringtoneController = null
+      let previewController = null
       const callHistory = []
       const listeners = new Set()
 
@@ -127,8 +131,6 @@ export default definePlugin({
 
       return (instanceContext) => {
         const getMyUserId = () => instanceContext.auth.session()?.user_id ?? 'local'
-        let ringtoneController = null
-        let previewController = null
 
         // User preferences (settings UI) drive the initial draft and ringtone.
         const defaultMode = instanceContext.preferences.get('app:defaultCallMode')
@@ -238,7 +240,6 @@ export default definePlugin({
 
         const startRingtone = () => {
           ensureRingtoneControllers()
-          void ringtoneController.stop()
           const sound = selectedRingtoneSound()
           const enabled = instanceContext.preferences.get('app:ringtoneEnabled') !== false
           void ringtoneController.start({ sound, preview: false, enabled, loop: true })
@@ -246,7 +247,6 @@ export default definePlugin({
 
         const previewRingtone = (soundValue = selectedRingtoneSound()) => {
           ensureRingtoneControllers()
-          void previewController.stop()
           const platform = currentPlatform()
           const sound = normalizeRingtoneSound(soundValue, platform)
           return previewController.start({ sound, preview: true, enabled: true, loop: false })

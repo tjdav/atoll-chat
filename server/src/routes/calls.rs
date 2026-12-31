@@ -193,7 +193,7 @@ pub async fn join_handler(
     path = "/api/v1/rooms/{id}/calls/{call_id}/leave",
     tag = "Calls",
     summary = "Leave a room call (§8.7.6)",
-    description = "Leaves an active room call session (§8.7.6).",
+    description = "Leaves an active room call session, ending it when fewer than two occupied users remain (§8.7.6).",
     security(("bearer_auth" = [])),
     params(
         ("id" = String, Path, description = "Room ID"),
@@ -215,8 +215,9 @@ pub async fn leave_handler(
     Path((room_id, call_id)): Path<(String, String)>,
     Json(req): Json<LeaveCallRequest>,
 ) -> Result<(HeaderMap, StatusCode), ApiError> {
-    leave_call(
+    let ended = leave_call(
         &state.pool,
+        &state.publisher,
         &state.call_occupancy,
         state.config.calling_enabled,
         &room_id,
@@ -225,6 +226,18 @@ pub async fn leave_handler(
         req,
     )
     .await?;
+
+    if ended {
+        if let Some(delivery) = state.push_delivery.clone() {
+            let cid = call_id.clone();
+            let rid = room_id.clone();
+            tokio::spawn(async move {
+                delivery
+                    .dispatch_call_dismiss("call.cancel", &cid, &rid, None)
+                    .await;
+            });
+        }
+    }
 
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

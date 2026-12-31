@@ -346,3 +346,114 @@ test('end clears the active call synchronously before /end finishes', async () =
     globalThis.fetch = originalFetch
   }
 })
+
+test('ringtone started by the socket API instance stops when another API instance accepts', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u1'],
+          participant_clients: [{ user_id: 'u1', client_ids: ['client_self_123456'] }]
+        })
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    await withAudio(FakeAudio, async () => {
+      await withCapacitor(undefined, async () => {
+        const factory = await callPlugin.client.context(testContext({}))
+        const preferences = makePreferences({
+          'app:ringtoneEnabled': true,
+          'app:ringtoneSound': 'default',
+          'app:notificationSound': true,
+          'app:notificationVibration': true
+        })
+        const auth = { session: () => ({ user_id: 'u1' }) }
+        const socketState = makeSocket()
+        const socketApi = factory(testContext({ auth, preferences, socket: socketState.socket }))
+        const uiApi = factory(testContext({ auth, preferences, socket: makeSocket().socket }))
+        await tick()
+
+        socketState.handlers.get('call.started')({ call_id: 'shared-ring', room_id: 'r1', initiator_id: 'u2' })
+        await tick()
+        await tick()
+        assert.equal(uiApi.incoming()?.callId, 'shared-ring')
+        const ring = played.at(-1)
+        assert.equal(ring?.src, '/sounds/ringtone-default.wav')
+        assert.equal(ring?.paused, false)
+
+        // The UI API instance must stop the media owned by the socket API instance,
+        // synchronously before the call join finishes.
+        const accepting = uiApi.acceptIncoming()
+        assert.equal(ring?.paused, true)
+        const started = await accepting
+        assert.equal(started?.callId, 'shared-ring')
+        assert.equal(ring?.paused, true)
+        await uiApi.end()
+      })
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('remote call.ended stops a shared web ringtone even when a new API instance observes it', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  await withAudio(FakeAudio, async () => {
+    await withCapacitor(undefined, async () => {
+      const factory = await callPlugin.client.context(testContext({}))
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'default',
+        'app:notificationSound': true,
+        'app:notificationVibration': true
+      })
+      const auth = { session: () => ({ user_id: 'u1' }) }
+      const socketState = makeSocket()
+      factory(testContext({ auth, preferences, socket: socketState.socket }))
+      const uiApi = factory(testContext({ auth, preferences, socket: makeSocket().socket }))
+      await tick()
+      socketState.handlers.get('call.started')({ call_id: 'ended-ring', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      const ring = played.at(-1)
+      assert.equal(ring?.paused, false)
+      socketState.handlers.get('call.ended')({ call_id: 'ended-ring', room_id: 'r1' })
+      await tick()
+      assert.equal(ring?.paused, true)
+      assert.equal(uiApi.incoming(), null)
+    })
+  })
+})
