@@ -1,0 +1,343 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import { openApp } from './helpers/open-app.js'
+
+const audit = async (page, name) => {
+  const results = await new AxeBuilder({ page }).analyze()
+  const violations = results.violations.map(
+    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) - ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`
+  )
+  expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
+}
+
+const CAPABILITIES = {
+  version: '3.0.6',
+  bots_enabled: true,
+  capsules_enabled: true
+}
+
+const BOT_META = {
+  botId: 'bot-1',
+  capsuleId: 'cap-1',
+  displayName: 'Magic Bot',
+  handle: 'magic',
+  status: 'active',
+  activeVersion: '1.0.0',
+  activeVersionId: 'ver-1',
+  capabilities: ['read_commands', 'post_message', 'manage_surfaces'],
+  commands: [{ name: 'shake', description: 'Shake the ball' }],
+  settings: [],
+  actions: [{ name: 'shake', description: 'Shake', argsSchema: { type: 'object', properties: {} } }],
+  assetSlots: [],
+  surfaces: [
+    { id: 'main', kind: 'modal', scope: 'room', label: 'Magic' },
+    { id: 'side', kind: 'detail', scope: 'room', label: 'Side panel' }
+  ],
+  keyBundle: { version: 1, botCommandPubkey: 'pub' }
+}
+
+const GRANT = {
+  id: 'grant-1',
+  room_id: 'room',
+  bot_id: 'bot-1',
+  capsule_id: 'cap-1',
+  capsule_name: 'Magic Bot',
+  capsule_handle: 'magic',
+  version: '1.0.0',
+  status: 'active',
+  scopes: ['read_commands']
+}
+
+async function seedSession (page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+}
+
+async function createEmptyRoom (page, name) {
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill(name)
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  return page.evaluate(() => new URLSearchParams(location.search).get('id'))
+}
+
+test('room bot grants edit capabilities and persist surface visibility @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ capsules: [] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(BOT_META)
+  }))
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/bots$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ grants: [GRANT] })
+  }))
+  let patchedScopes = null
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/bots\/bot-1$/, (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue()
+    patchedScopes = route.request().postDataJSON()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...GRANT, scopes: patchedScopes.scopes })
+    })
+  })
+  let patchedMetadata = null
+  await page.route(/\/api\/v1\/rooms\/[^/]+$/, (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue()
+    patchedMetadata = route.request().postDataJSON()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ metadata_version: 2 })
+    })
+  })
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Bot Grants Room')
+  await openApp(page, `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=bots-room-grants`)
+
+  const modal = page.locator('bots-room-grants-modal')
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('.bots-grants__title')).toContainText('Magic Bot')
+  await expect(modal.locator('.bots-grants__title')).toContainText('@magic')
+  await audit(page, 'room bot grants')
+
+  // Grant capability save sends the selected capability set.
+  const postMessage = modal.locator('input[data-capability="post_message"]')
+  await expect(postMessage).not.toBeChecked()
+  await postMessage.check()
+  await modal.locator('[data-action="save-room-grant"]').click()
+  await expect(modal.locator('[role="status"]')).toContainText('Room bot grant updated.')
+  expect(patchedScopes?.scopes).toEqual(['read_commands', 'post_message'])
+
+  // Surface visibility save persists disabled keys into encrypted room metadata.
+  const mainSurface = modal.locator('input[data-surface-id="main"]')
+  await expect(mainSurface).toBeChecked()
+  await mainSurface.uncheck()
+  await modal.locator('[data-action="save-room-surfaces"]').click()
+  await expect(modal.locator('[role="status"]')).toContainText('Surface visibility saved.')
+  await expect(mainSurface).not.toBeChecked()
+  expect(typeof patchedMetadata?.metadata).toBe('string')
+  expect(patchedMetadata.metadata.length).toBeGreaterThan(0)
+})
+
+test('capsule surface modal mounts generated UI and renders runtime state shell @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(BOT_META)
+  }))
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/bots$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ grants: [GRANT] })
+  }))
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/surfaces$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{
+      surface_id: 'main',
+      bot_id: 'bot-1',
+      capsule_id: 'cap-1',
+      scope_kind: 'room',
+      sequence: 1
+    }])
+  }))
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/sessions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ sessions: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/manifest$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      capsuleId: 'cap-1',
+      version: '1.0.0',
+      handle: 'magic',
+      actions: [{ name: 'shake', description: 'Shake', argsSchema: { type: 'object', properties: {} } }],
+      ui: {
+        componentTag: 'x-magic-8-ball',
+        source: '<template><div class="magic-8-ball"><ui-text token="result"></ui-text><ui-button action="shake">Ask</ui-button></div></template><script type="module">export const getters = { result: ({ state }) => state.result ?? "Ask the Magic 8-Ball" }</script><style>.magic-8-ball { display: flex; flex-direction: column; gap: 8px; }</style>'
+      }
+    })
+  }))
+  await page.route(/\/api\/v1\/surfaces\/main\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Capsule Surface Room')
+  await openApp(page, `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=capsule-surfaces`)
+
+  const modal = page.locator('bots-capsule-surfaces-modal')
+  await expect(modal).toBeVisible()
+  const surfaceButton = modal.locator('button[data-surface-id="main"]')
+  await expect(surfaceButton).toContainText('Magic')
+  await expect(surfaceButton).toContainText('modal · room')
+  await expect(modal.locator('button[data-surface-id="side"]')).toContainText('Side panel')
+
+  await surfaceButton.click()
+  const surfaceHost = modal.locator('capsule-surface-host')
+  await expect(surfaceHost).toBeVisible()
+  await expect(surfaceHost.locator('.magic-8-ball')).toBeVisible()
+  await expect(surfaceHost.locator('.magic-8-ball')).toContainText('Ask the Magic 8-Ball')
+  await expect(surfaceHost.locator('ui-button')).toHaveText('Ask')
+  await audit(page, 'capsule surface modal')
+
+  await surfaceHost.locator('.capsule-surface__close').click()
+  await expect(modal.locator('button[data-surface-id="main"]')).toBeVisible()
+})
+
+test('bot inbox preferences enforce opt-in block behavior @settings @a11y', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ capsules: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      id: 'cap-1',
+      bot_id: 'bot-1',
+      name: 'Magic Bot',
+      handle: 'magic',
+      status: 'active',
+      active_version: '1.0.0',
+      owner_user_id: 'user-test'
+    })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{ version: '1.0.0', status: 'active', id: 'ver-1' }])
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(BOT_META)
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1\/(health|activity|tokens|operators)$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({})
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ bindings: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [{ botId: 'bot-1', displayName: 'Magic Bot', handle: 'magic', unreadCount: 1 }] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  let savedPrefs = null
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-1\/preferences$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      savedPrefs = route.request().postDataJSON()
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ botId: 'bot-1', ...savedPrefs })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ botId: 'bot-1', allowDirectMessages: true, blocked: false, muted: false })
+    })
+  })
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/encryption-key$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ encryption_pubkey: 'server-key' })
+    })
+  })
+
+  await openApp(page, '/app/?rail=core.bots&list=bots&detail=bot-detail&id=inbox:bot-1')
+  const detail = page.locator('bots-detail-view')
+  await expect(detail).toBeVisible()
+  await expect(detail.locator('.bots-detail__section-title', { hasText: 'Preferences' })).toBeVisible()
+  await audit(page, 'bot inbox preferences')
+  const allow = detail.getByLabel('Allow direct messages from this bot')
+  const block = detail.getByLabel('Block this bot')
+  const mute = detail.getByLabel('Mute notifications from this bot')
+  await expect(allow).toBeChecked()
+  await block.check()
+  await expect(allow).not.toBeChecked()
+  await expect(allow).toBeDisabled()
+  await mute.check()
+  await detail.locator('[data-action="save-bot-preferences"]').click()
+  await expect(detail.locator('[role="status"]')).toContainText('Preferences saved.')
+  expect(savedPrefs).toEqual({
+    allow_direct_messages: false,
+    blocked: true,
+    muted: true
+  })
+})
