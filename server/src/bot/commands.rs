@@ -267,12 +267,13 @@ pub async fn invoke_command(
     })
     .to_string();
 
-    sqlx::query(
+    let inserted = sqlx::query(
         r#"
         INSERT INTO bot_commands
             (id, bot_id, room_id, sender_user_id, sender_client_id, action, request_id,
              ciphertext, origin_json, context_json, state, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?)
+        ON CONFLICT DO NOTHING
         "#,
     )
     .bind(&command_id)
@@ -288,6 +289,22 @@ pub async fn invoke_command(
     .bind(expires_at)
     .execute(&state.pool)
     .await?;
+    if inserted.rows_affected() == 0 {
+        if let Some(rid) = req.request_id.as_deref() {
+            let existing = sqlx::query(
+                "SELECT * FROM bot_commands WHERE bot_id = ? AND sender_user_id = ? AND request_id = ?",
+            )
+            .bind(&req.bot_id)
+            .bind(user_id)
+            .bind(rid)
+            .fetch_optional(&state.pool)
+            .await?;
+            if let Some(row) = existing {
+                return command_row_to_view(&row, true, true).await;
+            }
+        }
+        return Err(ApiError::Conflict("command_id_conflict".to_string()));
+    }
 
     let actor = actor_user(user_id, vec![role], vec![]);
     let origin = req.origin.as_ref().map(|o| origin_capsule(
@@ -371,6 +388,7 @@ pub async fn bot_submit_command_result(
     command_id: &str,
     req: SubmitCommandResultRequest,
 ) -> Result<CommandView, ApiError> {
+    let result_type = req.result_type.clone().unwrap_or_else(|| "text".to_string());
     let row = load_command_row(&state.pool, command_id).await?;
     let row_bot: String = row.try_get("bot_id")?;
     if row_bot != bot_id {
@@ -379,9 +397,7 @@ pub async fn bot_submit_command_result(
     let current_state: String = row.try_get("state")?;
     if matches!(current_state.as_str(), "completed" | "failed") {
         let existing_type: Option<String> = row.try_get("result_type").ok().flatten();
-        if existing_type == req.result_type
-            || (existing_type.is_none() && req.result_type.is_none())
-        {
+        if existing_type.as_deref() == Some(result_type.as_str()) {
             return command_row_to_view(&row, false, false).await;
         }
         return Err(ApiError::Conflict("result_already_submitted".to_string()));
@@ -393,16 +409,15 @@ pub async fn bot_submit_command_result(
     if result_bytes.len() as u64 > state.config.bot.max_command_payload_bytes {
         return Err(ApiError::BadRequest("result_too_large".to_string()));
     }
-    let result_type = req.result_type.unwrap_or_else(|| "text".to_string());
     let ttl_hours = state.config.bot.command_ttl_hours.max(1) as i64;
     let expires = Utc::now() + Duration::hours(ttl_hours);
     let next_state = if req.error_code.is_some() { "failed" } else { "completed" };
-    sqlx::query(
+    let updated = sqlx::query(
         r#"
         UPDATE bot_commands
         SET state = ?, result_ciphertext = ?, result_type = ?, result_at = CURRENT_TIMESTAMP,
             completed_at = CURRENT_TIMESTAMP, result_expires_at = ?, error_code = ?
-        WHERE id = ?
+        WHERE id = ? AND state NOT IN ('completed', 'failed', 'cancelled', 'expired')
         "#,
     )
     .bind(next_state)
@@ -413,6 +428,18 @@ pub async fn bot_submit_command_result(
     .bind(command_id)
     .execute(&state.pool)
     .await?;
+    if updated.rows_affected() == 0 {
+        let row = load_command_row(&state.pool, command_id).await?;
+        let current_state: String = row.try_get("state")?;
+        if matches!(current_state.as_str(), "completed" | "failed") {
+            let existing_type: Option<String> = row.try_get("result_type").ok().flatten();
+            if existing_type.as_deref() == Some(result_type.as_str()) {
+                return command_row_to_view(&row, false, false).await;
+            }
+            return Err(ApiError::Conflict("result_already_submitted".to_string()));
+        }
+        return Err(ApiError::Conflict("command_not_active".to_string()));
+    }
     let sender_user_id: String = row.try_get("sender_user_id")?;
     let room_id: String = row.try_get("room_id")?;
     let _ = allocate_bot_sync_event(

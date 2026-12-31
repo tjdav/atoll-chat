@@ -13,7 +13,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Grants, roles, reapproval, MLS triggers | `server/src/bot/grants.rs`, `server/src/routes/bot_grants.rs` | `bot_m1_ops`, `bot_m5_lifecycle_cascades`, `bot_m5_upgrade_e2e` |
 | State scopes, CAS, transactions, TTL, migrations | `server/src/bot/state.rs`, `bot-runtime/src/engine.rs` | `bot_m1_features`, `bot_m5_upgrade_e2e`, `bot_m5_ops_maintenance` |
 | Settings scopes and encryption boundaries | `server/src/bot/settings.rs`, `server/src/routes/bot_user.rs` | `bot_m1_features`, `bot_m5_e2e`, client settings tests |
-| Commands, durable events, runtime results | `server/src/bot/commands.rs`, `events.rs`, `failures.rs`, `bot-runtime` | `bot_m1_core`, `bot_m2_runtime`, `bot_m5_e2e`, `bot_m5_runtime_failures` |
+| Commands, durable events, runtime results | `server/src/bot/commands.rs`, `events.rs`, `failures.rs`, `bot-runtime` | `bot_m1_core`, `bot_m2_runtime`, `bot_m5_e2e`, `bot_m5_runtime_failures`, `bot_m5_command_concurrency` |
 | Room messages, attachments, reactions, edits/deletes | `server/src/bot/messages.rs`, `attachments.rs`, `bot-runtime/src/runtime_host.rs` | `bot_m1_social`, `bot_m5_post_attachment`, `bot_m5_history_filters` |
 | Surfaces, overlays, sequences, expiry | `server/src/bot/surfaces.rs`, client `surface-state.js` | server surface tests, `bot-surface-state`, `bot-surface-layout`, `bot-capsule-surfaces` |
 | Publisher keys and encrypted room messaging | `server/src/bot/messages.rs`, `packages/app/src/lib/bot/publisher-keys.js` | `bot_m1_social`, `bot-publisher-keys`, `bot-publisher-key-lifecycle`, `bot-message-rendering` |
@@ -43,10 +43,10 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Broader adversarial/fuzz, load/stress and browser accessibility matrices beyond the focused
-  `bot_m5_security_limits` abuse/quota checks and existing server/client suites. Bot-specific
-  backup/restore coverage lives in `bot_m5_backup_restore`; delete cascades live in
-  `bot_m5_lifecycle_cascades`.
+- Broader adversarial/fuzz, sustained load/stress and browser accessibility matrices beyond the
+  focused `bot_m5_security_limits` / `bot_m5_command_concurrency` checks and existing server/client
+  suites. Bot-specific backup/restore coverage lives in `bot_m5_backup_restore`; delete cascades
+  live in `bot_m5_lifecycle_cascades`.
 
 Reserved/deferred features remain out of scope: public Capsule gallery/publishing, machine-owner
 API tokens, `device`/`thread` scopes, room-less Capsules, operator assignment/escalation/
