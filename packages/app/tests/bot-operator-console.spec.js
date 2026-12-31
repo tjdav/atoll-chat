@@ -15,7 +15,8 @@ const audit = async (page, name) => {
   expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
 }
 
-test('operator console decrypts queue payloads, sends encrypted responses and audits @chat @a11y', async ({ page }) => {
+test('operator console decrypts queue payloads, sends encrypted responses and audits @chat @a11y @responsive', async ({ page }, testInfo) => {
+  const compact = testInfo.project.name === 'mobile'
   const operator = generateUserKeyPair()
   const bot = generateUserKeyPair()
   const operatorSecret = bytesToB64u(operator.secretKey)
@@ -105,9 +106,13 @@ test('operator console decrypts queue payloads, sends encrypted responses and au
   await openApp(page, '/app/?rail=dev.atoll.recipes.operator-console&list=operator-console&detail=operator-console-request&id=bot-1%3Areq-1')
   const list = page.locator('x-operator-console-list')
   const detail = page.locator('x-operator-console-detail')
-  await expect(list).toBeVisible()
+  if (compact) {
+    await expect(list).toBeHidden()
+  } else {
+    await expect(list).toBeVisible()
+    await expect(list.locator('button.c-list-btn')).toHaveAttribute('data-request-id', 'req-1')
+  }
   await expect(detail).toBeVisible()
-  await expect(list.locator('button.c-list-btn')).toHaveAttribute('data-request-id', 'req-1')
   await expect(detail.locator('.op-console__payload').first()).toContainText('Approve refund?')
   await expect(detail.locator('[data-action="send-operator-response"]')).toBeVisible()
   await audit(page, 'operator console')
@@ -121,4 +126,10 @@ test('operator console decrypts queue payloads, sends encrypted responses and au
   const envelopeJson = JSON.parse(new TextDecoder().decode(b64uToBytes(responsePayload.response_ciphertext)))
   expect(envelopeJson.info).toBe(OPERATOR_RESPONSE_INFO)
   expect(await openJson(envelopeJson, bot.secretKey, OPERATOR_RESPONSE_INFO)).toEqual({ body: 'Approved' })
+  if (compact) {
+    await page.locator('.surface-host__back-btn').click()
+    await expect(list).toBeVisible()
+    await expect(detail).toBeHidden()
+    await audit(page, 'operator console list')
+  }
 })
