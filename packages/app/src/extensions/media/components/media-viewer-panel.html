@@ -225,6 +225,13 @@
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const { getActiveInstance } = await import('../../../lib/instance.js')
     const { openVideoStream, prewarmVideoStream } = await import('../../../lib/media/video-stream.js')
+    const {
+      initialStreamPrebuffer,
+      raisedStreamPrebuffer,
+      streamByteOffset,
+      streamLookaheadBytes,
+      streamRefillBytes
+    } = await import('../../../lib/media/stream-prebuffer.js')
     void prewarmVideoStream()
     const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
     const surface = refs('surface')
@@ -311,6 +318,8 @@
     let videoBufferTimer = null
     let videoAbort = null
     let sessionSoundChosen = false
+    let streamWindowLastSentAt = 0
+    const STREAM_REFILL_PAUSE_DELAY_MS = 200
 
     const mimeOf = (item) => String(item?.mimeType || item?.type || '')
     const isImageItem = (item) => mimeOf(item).startsWith('image/')
@@ -2026,6 +2035,7 @@
       resumePlayback = true
     }) => {
       const token = ++videoToken
+      streamWindowLastSentAt = 0
       if (videoBufferTimer) {
         clearTimeout(videoBufferTimer)
         videoBufferTimer = null
@@ -2053,13 +2063,18 @@
         revealed: false,
         playbackStarted: false,
         mutedFallback: false,
-        errorHandled: false
+        errorHandled: false,
+        prebufferStarted: false,
+        prebufferDone: kind !== 'stream',
+        bitrateBps: 0,
+        refilling: false,
+        refillPaused: false
       }
       videoState = session
       applyZoom()
       state.hasPreview = true
       try { previewVideo.load?.() } catch {}
-      if (session.startAt <= 0) void attemptVideoPlay(token)
+      if (session.kind !== 'stream' && session.startAt <= 0) void attemptVideoPlay(token)
     }
 
     const startVideoFallback = async (item, seq, { startAt = 0, resumePlayback = true } = {}) => {
@@ -2117,6 +2132,165 @@
         startAt,
         resumePlayback
       })
+    }
+
+    const beginStreamPrebuffer = async (session) => {
+      const token = session.token
+      const item = session.item
+      const totalSize = Number(item?.originalPlaintextSize ?? item?.size)
+      const duration = Number(previewVideo.duration)
+      const lookaheadBytes = streamLookaheadBytes(totalSize)
+      const initial = initialStreamPrebuffer({ totalSize, duration })
+      const bitrate = initial.bitrate
+      let aheadBytes = initial.bytes
+      const signal = videoAbort?.signal
+      let result = null
+      try {
+        result = await session.handle.buffer({
+          fromByte: 0,
+          aheadBytes,
+          lookaheadBytes,
+          signal
+        })
+      } catch {
+        result = null
+      }
+      if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
+      if (!result) {
+        void startVideoFallback(item, session.seq, { startAt: 0, resumePlayback: true })
+        return
+      }
+      const raised = raisedStreamPrebuffer({
+        bytes: aheadBytes,
+        bitrate,
+        duration,
+        totalSize,
+        rateBps: result.rateBps
+      })
+      if (raised > aheadBytes) {
+        aheadBytes = raised
+        try {
+          result = await session.handle.buffer({
+            fromByte: 0,
+            aheadBytes,
+            lookaheadBytes,
+            signal
+          })
+        } catch {
+          result = null
+        }
+        if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
+        if (!result) {
+          void startVideoFallback(item, session.seq, { startAt: 0, resumePlayback: true })
+          return
+        }
+      }
+      session.bitrateBps = bitrate
+      session.prebufferDone = true
+      if (previewVideo.readyState >= 2) revealVideo(session)
+      void attemptVideoPlay(session.token)
+    }
+
+    const sendStreamWindow = (session, force = false) => {
+      if (!session || session.kind !== 'stream' || !session.prebufferDone || !session.handle?.updateWindow) return
+      const timestamp = Date.now()
+      if (!force && timestamp - streamWindowLastSentAt < 1000) return
+      const totalSize = Number(session.item?.originalPlaintextSize ?? session.item?.size)
+      const duration = Number(previewVideo.duration)
+      if (!Number.isFinite(totalSize) || totalSize <= 0 || !Number.isFinite(duration) || duration <= 0) return
+      streamWindowLastSentAt = timestamp
+      const fromByte = streamByteOffset({ totalSize, duration, seconds: previewVideo.currentTime })
+      const aheadBytes = streamLookaheadBytes(Math.max(1, totalSize - fromByte))
+      session.handle.updateWindow({ fromByte, aheadBytes })
+    }
+
+    const resumeStreamPlayback = (session) => {
+      const video = previewVideo
+      const retryMuted = () => {
+        if (videoState !== session) return
+        session.mutedFallback = true
+        video.muted = true
+        try {
+          const attempt = video.play()
+          if (attempt && typeof attempt.then === 'function') {
+            attempt.then(() => {
+              if (videoState !== session) return
+              session.playbackStarted = true
+              if (session.revealed) showUnmute()
+            }).catch(() => {})
+          }
+        } catch {}
+      }
+      try {
+        const attempt = video.play()
+        if (attempt && typeof attempt.then === 'function') {
+          attempt.then(() => {
+            if (videoState !== session) return
+            session.playbackStarted = true
+          }).catch(retryMuted)
+        }
+      } catch {
+        retryMuted()
+      }
+    }
+
+    const maybeRefillStream = (session) => {
+      if (!session || session.kind !== 'stream' || !session.prebufferDone) return
+      if (session.refilling || !session.resumePlayback) return
+      const video = previewVideo
+      if (video.paused || video.ended || video.seeking) return
+      const duration = Number(video.duration)
+      const totalSize = Number(session.item?.originalPlaintextSize ?? session.item?.size)
+      if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(totalSize) || totalSize <= 0) return
+      const buffered = video.buffered
+      let bufferedEnd = video.currentTime
+      let hasRange = false
+      for (let i = 0; i < buffered.length; i += 1) {
+        if (buffered.start(i) <= video.currentTime + 0.05 && buffered.end(i) > bufferedEnd) {
+          bufferedEnd = buffered.end(i)
+          hasRange = true
+        }
+      }
+      if (!hasRange) return
+      if (bufferedEnd >= duration - 0.1) return
+      if (bufferedEnd - video.currentTime > 0.35) return
+      const fromByte = streamByteOffset({ totalSize, duration, seconds: video.currentTime })
+      const remaining = Math.max(0, totalSize - fromByte)
+      if (remaining <= 0) return
+      const bitrate = session.bitrateBps > 0 ? session.bitrateBps : totalSize / duration
+      const refillBytes = streamRefillBytes({ remaining, bitrate })
+      if (refillBytes <= 0) return
+      const lookaheadBytes = streamLookaheadBytes(remaining)
+      const token = session.token
+      session.refilling = true
+      let pausedForRefill = false
+      const pauseTimer = setTimeout(() => {
+        if (videoState !== session || session.token !== token) return
+        if (video.paused || video.ended) return
+        pausedForRefill = true
+        session.refillPaused = true
+        try { video.pause() } catch {}
+        setLoading(true)
+      }, STREAM_REFILL_PAUSE_DELAY_MS)
+      const finish = () => {
+        clearTimeout(pauseTimer)
+        if (videoState !== session || session.token !== token) return
+        session.refilling = false
+        if (!pausedForRefill) return
+        session.refillPaused = false
+        if (session.seq !== renderSeq || video.ended || !session.resumePlayback) {
+          setLoading(false)
+          return
+        }
+        setLoading(false)
+        if (video.paused) resumeStreamPlayback(session)
+      }
+      Promise.resolve(session.handle.buffer({
+        fromByte,
+        aheadBytes: refillBytes,
+        lookaheadBytes,
+        signal: videoAbort?.signal
+      })).then(finish, finish)
     }
 
     const loadVideoPreview = async (item, seq) => {
@@ -2201,17 +2375,25 @@
 
     previewVideo.addEventListener('loadedmetadata', () => {
       const session = videoState
-      if (!session || session.startAt <= 0) return
-      const duration = Number(previewVideo.duration)
-      const target = Number.isFinite(duration) && duration > 0
-        ? Math.min(session.startAt, Math.max(0, duration - 0.05))
-        : session.startAt
-      try { previewVideo.currentTime = target } catch {}
-      void attemptVideoPlay(session.token)
+      if (!session) return
+      if (session.startAt > 0) {
+        const duration = Number(previewVideo.duration)
+        const target = Number.isFinite(duration) && duration > 0
+          ? Math.min(session.startAt, Math.max(0, duration - 0.05))
+          : session.startAt
+        try { previewVideo.currentTime = target } catch {}
+        void attemptVideoPlay(session.token)
+        return
+      }
+      if (session.kind === 'stream' && !session.prebufferStarted) {
+        session.prebufferStarted = true
+        void beginStreamPrebuffer(session)
+      }
     }, { signal })
     previewVideo.addEventListener('loadeddata', () => {
       const session = videoState
       if (!session) return
+      if (session.kind === 'stream' && !session.prebufferDone && session.startAt <= 0) return
       if (session.startAt > 0 && previewVideo.seeking) return
       revealVideo(session)
     }, { signal })
@@ -2239,11 +2421,26 @@
         clearTimeout(videoBufferTimer)
         videoBufferTimer = null
       }
-      if (videoState.revealed) setLoading(false)
+      if (videoState.revealed && !videoState.refillPaused) setLoading(false)
     }, { signal })
     previewVideo.addEventListener('waiting', scheduleVideoBuffering, { signal })
     previewVideo.addEventListener('stalled', scheduleVideoBuffering, { signal })
     previewVideo.addEventListener('seeking', scheduleVideoBuffering, { signal })
+    previewVideo.addEventListener('seeking', () => {
+      sendStreamWindow(videoState, true)
+    }, { signal })
+    previewVideo.addEventListener('seeked', () => {
+      sendStreamWindow(videoState, true)
+    }, { signal })
+    previewVideo.addEventListener('timeupdate', () => {
+      const session = videoState
+      if (!session) return
+      sendStreamWindow(session, false)
+      maybeRefillStream(session)
+    }, { signal })
+    previewVideo.addEventListener('playing', () => {
+      sendStreamWindow(videoState, false)
+    }, { signal })
     previewVideo.addEventListener('error', handleVideoError, { signal })
     previewVideo.addEventListener('volumechange', () => {
       const session = videoState

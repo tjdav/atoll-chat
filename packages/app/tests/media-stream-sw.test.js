@@ -118,7 +118,7 @@ test('a tail range fetches only the header and tail chunks needed for seeking', 
   assert.ok(calls[1].range.endsWith(String(chunkStart + 16384 + 16 - 1)))
 })
 
-test('streaming a bare GET pulls decrypted chunks lazily in large batches', async () => {
+test('streaming a bare GET pulls a small startup batch without downloading the file', async () => {
   const { plaintext, calls, manager } = await createHarness({ size: 3_000_000 })
   const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_12345678'), 'client-1')
   assert.equal(response.status, 200)
@@ -129,13 +129,132 @@ test('streaming a bare GET pulls decrypted chunks lazily in large batches', asyn
   // The first response uses a small 512 KiB startup batch, not the whole file.
   assert.equal(first.value.byteLength, 32 * 16384)
   assert.deepEqual([...first.value], [...plaintext.slice(0, 32 * 16384)])
-  // Follow-up 2 MiB batches are prefetched concurrently in the background.
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 1)
   assert.equal(calls[0].range, `bytes=0-${56 + 32 * 16400 - 1}`)
-  assert.equal(calls[1].range, `bytes=${56 + 32 * 16400}-${56 + 160 * 16400 - 1}`)
-  assert.equal(calls[2].range, `bytes=${56 + 160 * 16400}-${56 + 184 * 16400 - 1}`)
   await reader.cancel()
+})
+
+test('setWindow prebuffers the target in parallel and reports throughput', async () => {
+  const fixture = await makeFixture(1_200_000)
+  let active = 0
+  let maxActive = 0
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 4,
+    fetchImpl: async (url, init) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      try { return await fixture.fetchImpl(url, init) } finally { active -= 1 }
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_prefetch', fixture.meta, 'session-token', 'client-1')
+  const targetBytes = 900_000
+  const result = await manager.setWindow('stream_prefetch', 0, targetBytes, 'client-1', true)
+  assert.equal(result.ready, true)
+  assert.ok(result.rateBps > 0)
+  assert.ok(result.bufferedBytes >= targetBytes)
+  assert.ok(maxActive >= 3, `expected parallel prefetch, max active was ${maxActive}`)
+  assert.ok(fixture.calls.some((call) => call.range.startsWith('bytes=0-')))
+  // Reading the prebuffered window is served entirely from memory.
+  const before = fixture.calls.length
+  const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_prefetch', {
+    headers: { Range: 'bytes=0-99999' }
+  }), 'client-1')
+  assert.deepEqual([...(await readAll(response))], [...fixture.plaintext.slice(0, 100000)])
+  assert.equal(fixture.calls.length, before)
+})
+
+test('lookahead prefetch keeps filling past the prebuffer target', async () => {
+  const fixture = await makeFixture(2_000_000)
+  let active = 0
+  let maxActive = 0
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 8,
+    prefetchConcurrency: 2,
+    fetchImpl: async (url, init) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      await new Promise((resolve) => setTimeout(resolve, 8))
+      try { return await fixture.fetchImpl(url, init) } finally { active -= 1 }
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_lookahead', fixture.meta, 'token', 'client-1')
+  // Wait only for 150 KB, but ask the worker to keep a 600 KB lookahead
+  // window prefetched continuously.
+  const result = await manager.setWindow('stream_lookahead', 0, 600_000, 'client-1', true, 150_000)
+  assert.equal(result.ready, true)
+  assert.equal(result.bufferedBytes, 10 * 16384)
+  const deadline = Date.now() + 2000
+  const expectedChunks = Math.ceil(600_000 / 16384)
+  while (manager.stats().chunks < expectedChunks && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.ok(manager.stats().chunks >= expectedChunks, `expected lookahead prefetch of ${expectedChunks} chunks, got ${manager.stats().chunks}`)
+  assert.ok(maxActive <= 2, `expected prefetch concurrency <= 2, got ${maxActive}`)
+  // Reading any chunk in the lookahead window now avoids further fetches.
+  const before = fixture.calls.length
+  const offset = 20 * 16384
+  const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_lookahead', {
+    headers: { Range: `bytes=${offset}-${offset + 1023}` }
+  }), 'client-1')
+  assert.deepEqual([...(await readAll(response))], [...fixture.plaintext.slice(offset, offset + 1024)])
+  assert.equal(fixture.calls.length, before)
+})
+
+test('seeking cancels stale prefetch jobs and foreground ranges still load', async () => {
+  const fixture = await makeFixture(2_000_000)
+  const pending = []
+  const signals = []
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 4,
+    fetchImpl: (url, init) => {
+      signals.push(init.signal)
+      if (pending.length < 3) {
+        return new Promise((resolve, reject) => {
+          const abort = () => reject(new DOMException('Aborted', 'AbortError'))
+          if (init.signal?.aborted) { abort(); return }
+          init.signal?.addEventListener?.('abort', abort, { once: true })
+          pending.push(() => fixture.fetchImpl(url, init).then(resolve, reject))
+        })
+      }
+      return fixture.fetchImpl(url, init)
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_seek', fixture.meta, 'token', 'client-1')
+  const firstWindow = manager.setWindow('stream_seek', 0, 1_500_000, 'client-1', true)
+  firstWindow.catch(() => {})
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.ok(signals.some((signal) => signal && !signal.aborted))
+  const seekStart = 1_200_000
+  const result = await manager.setWindow('stream_seek', seekStart, 300_000, 'client-1', true)
+  assert.equal(result.ready, true)
+  // Stale prefetch jobs were aborted by the new window.
+  assert.ok(signals.some((signal) => signal?.aborted))
+  const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_seek', {
+    headers: { Range: `bytes=${seekStart}-${seekStart + 4095}` }
+  }), 'client-1')
+  assert.equal(response.status, 206)
+  assert.deepEqual([...(await readAll(response))], [...fixture.plaintext.slice(seekStart, seekStart + 4096)])
+})
+
+test('closing a stream rejects pending prebuffer waiters', async () => {
+  const fixture = await makeFixture(1_000_000)
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 1,
+    fetchImpl: () => new Promise(() => {}),
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_closewait', fixture.meta, 'token', 'client-1')
+  const wait = manager.setWindow('stream_closewait', 0, 500_000, 'client-1', true)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  manager.closeStream('stream_closewait', 'client-1')
+  await assert.rejects(() => wait, /Stream closed|closed|Abort/i)
 })
 
 test('a cross-origin attachment origin is used for native shell streaming', async () => {
