@@ -128,11 +128,22 @@ export async function consumeNativeCallAction() {
   }
 }
 
+export async function consumeNativeCallDismissals() {
+  const plugin = nativeCallUI()
+  if (!plugin?.consumePendingCallDismissals) return []
+  try {
+    const result = await plugin.consumePendingCallDismissals()
+    return Array.isArray(result?.actions) ? result.actions : []
+  } catch {
+    return []
+  }
+}
+
 export function onNativeCallAction(callback, signal) {
   const plugin = nativeCallUI()
   if (!plugin?.addListener) return () => {}
   const handle = plugin.addListener('callAction', (event) => {
-    if (event?.action) callback(event)
+    if (event?.action || event?.type === 'call.answered' || event?.type === 'call.cancel') callback(event)
   })
   const abort = () => { Promise.resolve(handle).then((h) => h?.remove?.()).catch(() => {}) }
   signal?.addEventListener?.('abort', abort, { once: true })

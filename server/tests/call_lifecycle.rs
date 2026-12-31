@@ -343,6 +343,15 @@ async fn test_join_call_idempotent_rejoin_same_and_different_user() {
     assert_eq!(resp_alice1.status(), StatusCode::OK);
 
     let req_count_after_alice1 = mock_sockudo.received_requests().await.unwrap().len();
+    let requests_after_alice1 = mock_sockudo.received_requests().await.unwrap();
+    assert!(
+        !requests_after_alice1.iter().any(|r| {
+            serde_json::from_slice::<Value>(&r.body)
+                .ok()
+                .is_some_and(|body| body["name"] == "call.answered")
+        }),
+        "first join must not publish call.answered"
+    );
 
     // 2. Alice rejoins with same client_id
     let req_alice2 = Request::builder()
@@ -376,9 +385,25 @@ async fn test_join_call_idempotent_rejoin_same_and_different_user() {
     let resp_bob = app.clone().oneshot(req_bob).await.unwrap();
     assert_eq!(resp_bob.status(), StatusCode::OK);
 
-    // Assert no new call.started event
-    let req_count_after_bob = mock_sockudo.received_requests().await.unwrap().len();
-    assert_eq!(req_count_after_alice1, req_count_after_bob);
+    // A second participant joining publishes call.answered with the answering
+    // user id and client id so their other devices stop ringing.
+    let requests_after_bob = mock_sockudo.received_requests().await.unwrap();
+    let answered_events: Vec<Value> = requests_after_bob
+        .iter()
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .filter(|body| body["name"] == "call.answered")
+        .collect();
+    assert_eq!(answered_events.len(), 1);
+    assert_eq!(
+        answered_events[0]["channels"].as_array().unwrap()[0],
+        format!("private-room-{}", room_id)
+    );
+    let data_str = answered_events[0]["data"].as_str().unwrap();
+    let data_json: Value = serde_json::from_str(data_str).unwrap();
+    assert_eq!(data_json["call_id"], call_id);
+    assert_eq!(data_json["room_id"], room_id);
+    assert_eq!(data_json["answered_by"], bob_id);
+    assert_eq!(data_json["client_id"], "client_bob_rj_101");
 
     // Both users are in occupancy
     assert!(call_occupancy.is_participant(&call_id, &alice_id).await);

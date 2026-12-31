@@ -257,6 +257,65 @@ async fn test_instance_push_disabled_still_allows_call_dismiss() {
     assert_eq!(mock_server.received_requests().await.unwrap().len(), 1);
 }
 
+
+#[tokio::test]
+async fn test_call_answered_dismiss_only_targets_answering_user() {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/send/a"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/send/b"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&mock_server)
+        .await;
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-1", "user-a").await;
+    add_member(&pool, "room-1", "user-b").await;
+
+    for (user, endpoint, browser) in [
+        ("user-a", "/send/a", "browser-a"),
+        ("user-b", "/send/b", "browser-b"),
+    ] {
+        register_subscription(
+            &pool,
+            RegisterRequest {
+                user_id: user.to_string(),
+                platform: "web".to_string(),
+                device_id: None,
+                endpoint: Some(format!("{}{}", mock_server.uri(), endpoint)),
+                p256dh: Some(dummy_p256dh()),
+                auth: Some(dummy_auth()),
+                push_token: None,
+                notification_preview_key: None,
+                notification_previews_enabled: None,
+                voip_token: None,
+                browser_id: Some(browser.to_string()),
+                user_agent: None,
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    let (coordinator, _) = create_coordinator(pool, |_| {}).await;
+    coordinator
+        .dispatch_call_answered("call-1", "room-1", "user-a")
+        .await;
+
+    let requests = mock_server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].url.path().ends_with("/send/a"));
+}
+
 #[tokio::test]
 async fn test_sender_does_not_receive_own_notification() {
     let pool = common::setup_test_db().await;

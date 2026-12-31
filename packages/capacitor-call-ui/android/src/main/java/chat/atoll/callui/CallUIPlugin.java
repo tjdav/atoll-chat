@@ -4,6 +4,7 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -17,6 +18,7 @@ public class CallUIPlugin extends Plugin {
     private static volatile boolean foreground = false;
     private static volatile CallUIPlugin instance;
     private static JSObject pendingAction;
+    private static final java.util.List<JSObject> pendingDismissals = new java.util.ArrayList<>();
 
     public static boolean isAppForeground() {
         return foreground;
@@ -32,6 +34,19 @@ public class CallUIPlugin extends Plugin {
                 p.notifyListeners("callAction", action, true);
             } else {
                 pendingAction = action;
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Queues an answered/cancelled dismissal for delivery when the WebView resumes. */
+    static void queueCallDismissal(Map<String, String> data) {
+        try {
+            JSONObject obj = new JSONObject();
+            for (Map.Entry<String, String> entry : data.entrySet()) obj.put(entry.getKey(), entry.getValue());
+            JSObject action = JSObject.fromJSONObject(obj);
+            synchronized (pendingDismissals) {
+                pendingDismissals.add(action);
+                while (pendingDismissals.size() > 20) pendingDismissals.remove(0);
             }
         } catch (Exception ignored) {}
     }
@@ -219,5 +234,17 @@ public class CallUIPlugin extends Plugin {
         JSObject action = pendingAction;
         pendingAction = null;
         call.resolve(action == null ? new JSObject() : action);
+    }
+
+    @PluginMethod
+    public void consumePendingCallDismissals(PluginCall call) {
+        JSArray actions = new JSArray();
+        synchronized (pendingDismissals) {
+            for (JSObject action : pendingDismissals) actions.put(action);
+            pendingDismissals.clear();
+        }
+        JSObject result = new JSObject();
+        result.put("actions", actions);
+        call.resolve(result);
     }
 }
