@@ -153,7 +153,8 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Room bot grants, capability edits, surface visibility persistence | app | `bot-platform.spec.js:68` | covered | Mocked API; includes axe audit. |
 | Capsule surface catalog and generated UI mount | app | `bot-platform.spec.js:145` | covered | Mounts validated generated component with mocked manifest; axe audit. |
 | Bot inbox preferences opt-in/block behavior | app | `bot-platform.spec.js:226` | covered | Blocking clears and disables DM opt-in; axe audit. |
-| Capsule builder, operator console, asset binding browser flows | - | server/unit coverage | gap | Server/runtime E2E and client unit tests exist; browser traversal pending. |
+| Operator console payload decrypt + encrypted response | app | `bot-operator-console.spec.js:19` | covered | Mocked queue APIs; verifies response envelope with bot key; axe audit. |
+| Capsule builder and asset binding browser flows | - | server/unit coverage | gap | Server/runtime E2E and client unit tests exist; browser traversal pending. |
 | Embedded surface shell docking and full mobile/a11y surface matrix | - | - | gap | Modal/host presentation exists; true shell docking for rail/list/detail/slot pending. |
 
 ### security

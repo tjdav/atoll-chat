@@ -26,7 +26,6 @@
 
   export const getters = {
     heading: ({ i18n }) => i18n.t('operatorConsole.requestTitle'),
-    statusText: ({ state }) => state.statusText,
     hideStatus: ({ state }) => !state.statusText
   }
 
@@ -128,8 +127,8 @@
             requestId,
             response: { body: text }
           })
+          await load({ preserveStatus: true })
           setStatus(i18n.t('operatorConsole.answered'))
-          await load()
         } catch (err) {
           if (err?.status === 409 || err?.status === 410) {
             setStatus(i18n.t('operatorConsole.conflict'), true)
@@ -154,7 +153,7 @@
       parent.appendChild(p)
     }
 
-    const load = async () => {
+    const load = async ({ preserveStatus = false } = {}) => {
       const current = ++seq
       const { botId, requestId } = parseRouteId()
       if (!botId || !requestId) {
@@ -177,7 +176,7 @@
         }
         if (current !== seq || signal.aborted) return
         renderEntry({ botId, requestId, entry, meta, payload, decryptError })
-        setStatus('')
+        if (!preserveStatus) setStatus('')
       } catch (err) {
         if (current !== seq || signal.aborted) return
         content.replaceChildren()
