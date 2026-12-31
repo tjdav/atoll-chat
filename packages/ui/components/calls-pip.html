@@ -6,12 +6,15 @@
     <span class="pip-window__actions">
       <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
         <ui-icon name="{{ muteIcon }}" tone="{{ muteTone }}" size="md" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ muteLabel }}</span>
       </button>
       <button type="button" ref="expandBtn" data-action="pip-expand" aria-label="{{ expandLabel }}">
         <ui-icon name="maximize" size="md" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ expandLabel }}</span>
       </button>
       <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="{{ endLabel }}">
         <ui-icon name="end-call" size="md" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ endLabel }}</span>
       </button>
     </span>
   </div>

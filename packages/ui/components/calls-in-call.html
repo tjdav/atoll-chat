@@ -22,21 +22,27 @@
     <div class="incall__controls" ref="controlsBar" hidden="{{ hideControls }}">
       <button type="button" class="incall__ctrl" ref="muteBtn" data-action="toggle-mute" data-muted="{{ muted }}" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
         <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ muteLabel }}</span>
       </button>
       <button type="button" class="incall__ctrl" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}" hidden="{{ hideSpeaker }}">
         <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ speakerLabel }}</span>
       </button>
       <button type="button" class="incall__ctrl" ref="videoBtn" data-action="toggle-video" data-active="{{ videoEnabled }}" aria-label="{{ videoLabel }}" aria-pressed="{{ videoEnabled }}">
         <ui-icon name="{{ videoIcon }}" tone="{{ videoTone }}" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ videoLabel }}</span>
       </button>
       <button type="button" class="incall__ctrl" ref="flipBtn" data-action="flip-camera" aria-label="{{ flipLabel }}" hidden="{{ hideFlip }}">
         <ui-icon name="camera-rotate" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ flipLabel }}</span>
       </button>
       <button type="button" class="incall__ctrl" ref="minimizeBtn" data-action="minimize-call" aria-label="{{ minimizeLabel }}">
         <ui-icon name="pip" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ minimizeLabel }}</span>
       </button>
       <button type="button" class="incall__ctrl incall__end" ref="endBtn" data-action="end-call" aria-label="{{ endLabel }}">
         <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ endLabel }}</span>
       </button>
     </div>
   </div>

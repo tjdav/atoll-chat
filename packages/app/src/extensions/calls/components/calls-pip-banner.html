@@ -32,7 +32,7 @@
     pipSummary: ({ state }) => state.summaryText,
     pipActive: ({ state }) => String(state.isActive),
     hidePip: ({ state }) => !state.isActive,
-    mute: ({ i18n }) => i18n.t('callspipbanner.arialabel.mute'),
+    mute: ({ state, i18n }) => i18n.t(state.isMuted ? 'calls.unmuteMic' : 'calls.muteMic'),
     expandCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.expandCall'),
     endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall')
   }
