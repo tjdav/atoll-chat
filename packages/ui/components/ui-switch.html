@@ -70,6 +70,25 @@
     })
     if (pending !== undefined) state.checked = Boolean(pending)
 
+    const syncFromHost = () => {
+      if (!host?.getAttribute) return
+      const label = host.getAttribute('label')
+      if (label !== null && label !== state.label) state.label = label
+      const disabled = host.hasAttribute('disabled')
+      if (Boolean(state.disabled) !== disabled) state.disabled = disabled
+      const hasChecked = host.hasAttribute('checked')
+      if (hasChecked !== Boolean(state.checked)) {
+        const attr = host.getAttribute('checked')
+        state.checked = hasChecked && attr !== 'false'
+      }
+    }
+    if (host?.getAttribute) {
+      const observer = new MutationObserver(syncFromHost)
+      observer.observe(host, { attributes: true, attributeFilter: ['label', 'disabled', 'checked'] })
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
+    syncFromHost()
+
     refs('control').addEventListener('click', () => {
       if (state.disabled) return
       state.checked = !state.checked
