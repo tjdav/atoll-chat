@@ -28,7 +28,7 @@ export function placeholderName(userId) {
 
 /**
  * Normalizes one member from `GET /rooms/:id/members`.
- * Users and bots share a shape; bots carry `bot_id` and a plaintext name.
+ * Users and bots share a shape; bots carry `bot_id`, a plaintext name and handle.
  *
  * @param {object} item
  * @param {number} [index]
@@ -43,6 +43,7 @@ export function normalizeMember(item = {}, index = 0) {
     userId: userId || null,
     isBot,
     role,
+    handle: isBot ? String(item?.handle ?? '').trim() : '',
     displayName: String(item?.display_name ?? item?.name ?? '').trim(),
     joinedAt: item?.joined_at ?? null
   }

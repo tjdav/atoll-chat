@@ -1598,14 +1598,24 @@
             if (msg.bot) {
               const chip = document.createElement('span')
               chip.className = 'chat-msg__bot-chip'
-              chip.dataset.verified = msg.bot.signatureValid === true
+              const verified = msg.bot.signatureValid === true
                 ? 'verified'
                 : msg.bot.signatureValid === false
                   ? 'invalid'
                   : 'unverified'
+              chip.dataset.verified = verified
               if (msg.bot.keyLeafIndex != null) {
                 chip.dataset.botKeyLeafIndex = String(msg.bot.keyLeafIndex)
               }
+              const verifyTitle = i18n.t(
+                verified === 'verified'
+                  ? 'chat.botVerified'
+                  : verified === 'invalid'
+                    ? 'chat.botInvalidSignature'
+                    : 'chat.botUnverified'
+              )
+              chip.title = verifyTitle
+              chip.setAttribute('aria-label', `${i18n.t('chat.roleBot')} — ${verifyTitle}`)
               chip.textContent = i18n.t('chat.roleBot')
               meta.appendChild(chip)
             }
