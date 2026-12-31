@@ -801,7 +801,10 @@ pub async fn send_bot_user_message(
             .fetch_optional(&state.pool)
             .await?;
             match pref {
-                Some((allow, blocked)) if allow == 1 && blocked == 0 => {}
+                Some((_, blocked)) if blocked == 1 => {
+                    return Err(ApiError::Forbidden("bot_blocked".to_string()))
+                }
+                Some((allow, _)) if allow == 1 => {}
                 _ => {
                     return Err(ApiError::Forbidden("direct_messages_not_opted_in".to_string()))
                 }
@@ -1036,6 +1039,11 @@ pub async fn update_user_bot_preference(
     }
     if let Some(v) = req.blocked {
         blocked = if v { 1 } else { 0 };
+    }
+    if blocked == 1 {
+        // Blocking revokes direct-message consent; unblocking requires an
+        // explicit opt-in again instead of silently restoring delivery.
+        allow = 0;
     }
     if let Some(v) = req.muted {
         muted = if v { 1 } else { 0 };
