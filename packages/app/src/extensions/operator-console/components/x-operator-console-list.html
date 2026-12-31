@@ -33,7 +33,6 @@
     botLabel: ({ i18n }) => i18n.t('operatorConsole.botLabel'),
     refreshLabel: ({ i18n }) => i18n.t('operatorConsole.refresh'),
     emptyLabel: ({ i18n }) => i18n.t('operatorConsole.empty'),
-    statusText: ({ state }) => state.statusText,
     hideStatus: ({ state }) => !state.statusText,
     hideEmpty: ({ state }) => !(state.loaded && state.isEmpty)
   }
