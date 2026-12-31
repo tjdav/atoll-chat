@@ -61,3 +61,6 @@ server route annotations. Keep it in sync with `server openapi generate --out do
 - Shared runtime/engine/proto tests run with the server crate workspace.
 - Run the client unit suite with `pnpm --filter @atoll/app test:unit`, and server tests through
   the batch targets or individual `cargo test --test bot_...` commands.
+- Run the live browser build/deploy/grant/surface-action flow against the real server, engine and
+  runtime with `ATOLL_E2E_BOTS=1 pnpm --filter @atoll/app exec playwright test --config
+  playwright.e2e.config.js tests/e2e/bot-platform-live.spec.js`.

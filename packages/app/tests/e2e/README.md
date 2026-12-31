@@ -7,16 +7,27 @@ pnpm --filter @atoll/app test:e2e
 ```
 
 Playwright's `global-setup.js` automatically:
-1. Builds `packages/app/dist` (`coralite build`).
-2. Builds the Rust server binary (`cargo build --bin server`).
+1. Generates the local SQLite/CoreCrypto WASM assets (`scripts/build-sqlite-worker.mjs`) and builds `packages/app/dist` (`coralite build`).
+2. Builds the Rust server binary (`cargo build --bin server`), plus the engine/runtime binaries when `ATOLL_E2E_BOTS=1`.
 3. Starts the local server via `packages/app/scripts/start-e2e-server.sh` with a clean SQLite database at `${TMPDIR:-/tmp}/atoll-e2e/atoll.db` (override with `ATOLL_E2E_DIR`), local FS attachment storage, calling + TURN enabled, and the `core.hangouts` `voice` session type configured.
-4. Waits for `/health`, runs all specs in `tests/e2e/`, and stops the server in `global-teardown.js`.
+4. Waits for `/health`, runs all specs in `tests/e2e/`, and stops the server (and optional bot services) in `global-teardown.js`.
 
 ## Specs
 - `flows.spec.js`: Real OPAQUE registration/login (with `/api/v1/oprf/blind`), room messages + `/api/v1/users/me/sync` + read-state, C2SP encrypted attachment upload + 206 Range download, TURN + call join/signal/end, and two-context device linking.
 - `extensions-live.spec.js`: Live browser UI flows across `core.admin`, `core.chat`, `core.links`, `core.settings`, `core.profile`, `V2-209` capabilities probe, `core.hangouts`, `core.calls`, and `core.join` with strict `/api/v1/*` error guards and SQLite persistence checks.
 - `account-security-live.spec.js`: Recovery-code regeneration and deleting a throwaway account from the settings.
 - `realtime-typing.spec.js`: Typing indicators over a local Sockudo relay (opt-in, see below).
+- `bot-platform-live.spec.js`: Opt-in (`ATOLL_E2E_BOTS=1`) full bot flow: build/preview/deploy a Magic 8-Ball Capsule through the UI, wait for runtime provisioning, compile/create/activate version 1.0.0, grant it to a room, open the generated surface and verify the decrypted durable action result.
+
+## Bot Platform (optional)
+Set `ATOLL_E2E_BOTS=1` to have the harness also build and start `bobtail-engine` and
+`atoll-bot-runtime`, configure `BOTS_ENABLED` / `CAPSULES_ENABLED` and the engine/runtime tokens,
+and run the live bot spec. Without the flag the bot spec is skipped and the server starts with
+bots disabled.
+
+```sh
+ATOLL_E2E_BOTS=1 pnpm --filter @atoll/app exec playwright test --config playwright.e2e.config.js tests/e2e/bot-platform-live.spec.js
+```
 
 ## Realtime Relay (optional)
 Realtime specs (typing indicators) need a Sockudo relay. Start one locally
@@ -39,8 +50,10 @@ Sockudo relay with the fixture credentials and wires `WEBSOCKET_URL` /
 The flag is opt-in; default dev startup stays offline-usable.
 
 ## Environment Overrides
-- `ATOLL_E2E_DIR` — Base directory for the E2E database, attachments, models, key transparency log, session types, relay config, and server PID file (default: `${TMPDIR:-/tmp}/atoll-e2e`).
-- `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`).
+- `ATOLL_E2E_DIR` — Base directory for the E2E database, attachments, models, key transparency log, session types, relay config, server PID files, and optional bot runtime keystore/logs (default: `${TMPDIR:-/tmp}/atoll-e2e`).
+- `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`). An explicit external server is reused as-is; `ATOLL_E2E_BOTS=1` only starts local bot services.
+- `ATOLL_E2E_BOTS` — Set to `1` to build/start the bot engine and runtime and enable the live bot platform spec.
+- `BOT_ENGINE_URL`, `BOT_ENGINE_SERVICE_TOKEN`, `BOT_RUNTIME_ENROLLMENT_TOKEN` — Override the default local bot service endpoint/tokens.
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.
 
 ## Troubleshooting

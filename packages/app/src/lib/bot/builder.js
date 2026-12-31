@@ -221,6 +221,20 @@ export function buildUiPreviewCompileRequest ({ composition = null, intent = '',
   }
 }
 
+export function buildInitialCompileRequest ({ capsuleId, name, handle, composition, intent, recipeId = null, locale = null, telemetry = {} } = {}) {
+  return {
+    capsuleId,
+    ...(String(name ?? '').trim() ? { name: String(name).trim() } : {}),
+    ...(String(handle ?? '').trim() ? { handle: String(handle).trim() } : {}),
+    intent: String(intent ?? '').trim(),
+    ...(recipeId ? { recipeId } : {}),
+    ...(nonEmptyObject(composition?.slots) ? { slots: composition.slots } : {}),
+    composition,
+    ...(locale ? { locale } : {}),
+    ...(telemetry ?? {})
+  }
+}
+
 export function buildUpgradeCompileRequest ({ capsuleId, version, name, handle, composition, intent, recipeId = null, locale = null, telemetry = {} } = {}) {
   return {
     capsuleId,

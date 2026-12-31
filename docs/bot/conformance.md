@@ -37,13 +37,10 @@ about gaps that remain open; rejected/reserved features stay in
 | Slash commands, results, local messages, inbox | `lib/bot/{slash-commands,flows,command-result}.js`, `bots-detail-view.html` | `bot-slash`, `bot-command-result`, `bot-command-inbox-flows`, `bot-inbox-notifications` |
 | Publisher key publication | `plugins/{bot,chat}-plugin.js` | `bot-publisher-keys`, `bot-publisher-key-lifecycle` |
 | Sync hints and surfaces refresh | `sync-plugin.js`, `bot-plugin.js`, `bots-capsule-surfaces-modal.html` | `bot-sync-events`, `bot-surface-state` |
+| Live builder, runtime and engine browser flow | `scripts/start-e2e-server.sh`, `tests/e2e/global-setup.js`, `bots-builder-modal.html` | `tests/e2e/bot-platform-live.spec.js` (opt-in `ATOLL_E2E_BOTS=1`) |
 
 ## Open gaps (not yet complete)
 
-- Live-server browser E2E traversal crossing builder, runtime and engine from the UI remains
-  future work; builder, grants, generated surface mounting, inbox preferences, asset binding and
-  operator console response/decrypt flows have mocked app-suite coverage in
-  `packages/app/tests/bot-platform.spec.js` and `packages/app/tests/bot-operator-console.spec.js`.
 - Expansive security/abuse, backup/restore/delete, limits/load and browser accessibility matrices
   beyond the existing server tests and focused client suites.
 

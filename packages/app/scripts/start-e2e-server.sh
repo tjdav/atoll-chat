@@ -45,6 +45,20 @@ export PUSH_DELIVERY_ENABLED=false
 export LINK_PREVIEW_PROXY_ENABLED="${LINK_PREVIEW_PROXY_ENABLED:-true}"
 export LINK_PREVIEW_PROXY_KEY_PATH="${LINK_PREVIEW_PROXY_KEY_PATH:-$ATOLL_E2E_DIR/link-preview.key}"
 
+# Bot platform (opt-in): ATOLL_E2E_BOTS=1 makes global-setup build/start the
+# engine and runtime services and points the server at them (see tests/e2e/README.md).
+if [ "${ATOLL_E2E_BOTS:-0}" = "1" ]; then
+  export BOTS_ENABLED=true
+  export CAPSULES_ENABLED=true
+  export BOT_ENGINE_AVAILABLE=true
+  export BOT_ENGINE_URL="${BOT_ENGINE_URL:-http://127.0.0.1:18090}"
+  export BOT_ENGINE_PROFILE=test
+  export BOT_ENGINE_SERVICE_TOKEN="${BOT_ENGINE_SERVICE_TOKEN:-e2e-engine-token}"
+  export BOT_RUNTIME_ENROLLMENT_TOKEN="${BOT_RUNTIME_ENROLLMENT_TOKEN:-e2e-runtime-token}"
+  export BOT_OPERATOR_QUEUE_ENABLED="${BOT_OPERATOR_QUEUE_ENABLED:-true}"
+  export BOT_SERVER_SIGNING_KEY_PATH="${BOT_SERVER_SIGNING_KEY_PATH:-$ATOLL_E2E_DIR/bot-server-signing.key}"
+fi
+
 # Realtime relay (opt-in): with ATOLL_E2E_REALTIME=1 and a local Sockudo
 # (scripts/start-e2e-sockudo.sh), point the server at it with the fixture's
 # app credentials so realtime specs can run. Without it the app stays in its
@@ -65,7 +79,8 @@ max_per_room = 3
 EOF
 
 cd "$ROOT/server"
-if [ -x "$ROOT/server/target/debug/server" ]; then
-  exec "$ROOT/server/target/debug/server"
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/server/target}"
+if [ -x "$TARGET_DIR/debug/server" ]; then
+  exec "$TARGET_DIR/debug/server"
 fi
 exec cargo run --bin server

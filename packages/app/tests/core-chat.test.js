@@ -353,6 +353,54 @@ test('room roles come from /rooms and locally created rooms are owner-owned', as
   }
 })
 
+test('listRooms notifies room listeners when only the server role changes', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  const controller = new AbortController()
+  const roomId = 'abcdefghijklmnopqrstuv'
+  let role = 'moderator'
+  let changes = 0
+  setSessionToken('token')
+  const now = Date.now()
+  await harness.db.driver.run(
+    'INSERT INTO rooms (room_id, name, created_at, updated_at, joined_at, server_room, metadata_blob, metadata_version) VALUES (?, ?, ?, ?, ?, 1, ?, 1)',
+    [roomId, 'Server Room', now, now, now, Uint8Array.from([1])]
+  )
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'POST') return { ok: true, json: async () => ({}) }
+    return {
+      ok: true,
+      json: async () => ({
+        rooms: [{
+          id: roomId,
+          name: 'Server Room',
+          current_user_role: role,
+          metadata: 'AQ',
+          metadata_version: 1,
+          created_at: '2026-01-01T00:00:00Z'
+        }]
+      })
+    }
+  }
+  try {
+    harness.chat.onRoomsChange(() => { changes += 1 }, controller.signal)
+    await harness.chat.listRooms()
+    assert.equal(harness.chat.roomRole(roomId), 'moderator')
+    assert.equal(changes, 1)
+
+    changes = 0
+    role = 'admin'
+    await harness.chat.listRooms()
+    assert.equal(harness.chat.roomRole(roomId), 'admin')
+    assert.equal(changes, 1)
+  } finally {
+    controller.abort()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
 test('listRooms marks server rooms missing from the authoritative list as left', async () => {
   const notifications = []
   const harness = await createHarness({ notifications })
