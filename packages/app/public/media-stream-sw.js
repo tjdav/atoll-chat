@@ -148,6 +148,11 @@ export function createMediaStreamManager(options = {}) {
   const maxChunksPerStream = options.maxChunksPerStream ?? 2048
   const prefetchConcurrency = options.prefetchConcurrency ?? 4
   const prefetchBatchChunks = options.prefetchBatchChunks ?? 128
+  const prefetchStartupChunks = options.prefetchStartupChunks ?? 32
+  const urgentChunks = options.urgentChunks ?? 32
+  const decryptBatchChunks = options.decryptBatchChunks ?? 16
+  const prefetchRetryBaseMs = options.prefetchRetryBaseMs ?? 500
+  const prefetchRetryMaxMs = options.prefetchRetryMaxMs ?? 8000
   const maxStreams = options.maxStreams ?? 8
   const ttlMs = options.ttlMs ?? 2 * 60 * 60 * 1000
   const idleMs = options.idleMs ?? 15 * 60 * 1000
@@ -230,6 +235,27 @@ export function createMediaStreamManager(options = {}) {
     for (const waiter of waiters) waiter.reject(error)
   }
 
+  const flushRangeWaiters = (stream, error) => {
+    if (!stream.rangeWaiters.length) return
+    const waiters = stream.rangeWaiters
+    stream.rangeWaiters = []
+    stream.prefetch.demands = []
+    for (const waiter of waiters) waiter.reject(error)
+  }
+
+  const settleRangeWaiters = (stream) => {
+    if (!stream.rangeWaiters.length) return
+    const remaining = []
+    for (const waiter of stream.rangeWaiters) {
+      if (!rangeCached(stream, waiter.first, waiter.last)) {
+        remaining.push(waiter)
+        continue
+      }
+      waiter.resolve()
+    }
+    stream.rangeWaiters = remaining
+  }
+
   const settleWaiters = (stream) => {
     const prefetch = stream.prefetch
     if (!prefetch?.waiters.length) return
@@ -255,6 +281,10 @@ export function createMediaStreamManager(options = {}) {
     if (!stream) return false
     streams.delete(id)
     if (stream.prefetch) {
+      if (stream.prefetch.retryTimer) {
+        clearTimeout(stream.prefetch.retryTimer)
+        stream.prefetch.retryTimer = null
+      }
       for (const job of stream.prefetch.jobs.values()) {
         try { job.controller.abort() } catch {}
       }
@@ -262,6 +292,10 @@ export function createMediaStreamManager(options = {}) {
       const waiters = stream.prefetch.waiters
       stream.prefetch.waiters = []
       for (const waiter of waiters) waiter.reject(new DOMException('Stream closed', 'AbortError'))
+      stream.prefetch.demands = []
+      const rangeWaiters = stream.rangeWaiters
+      stream.rangeWaiters = []
+      for (const waiter of rangeWaiters) waiter.reject(new DOMException('Stream closed', 'AbortError'))
     }
     try { stream.abortController.abort() } catch {}
     stream.cache.clear()
@@ -285,7 +319,7 @@ export function createMediaStreamManager(options = {}) {
     return stream
   }
 
-  const fetchEncryptedRange = async (stream, start, end, options = {}) => {
+  const requestEncryptedRange = async (stream, start, end, options = {}) => {
     const { retried = false, signal = stream.abortController.signal } = options
     if (stream.abortController.signal.aborted || signal.aborted) {
       throw new DOMException('Stream closed', 'AbortError')
@@ -310,16 +344,110 @@ export function createMediaStreamManager(options = {}) {
       const fresh = await readToken()
       if (fresh && fresh !== token) {
         stream.token = fresh
-        return fetchEncryptedRange(stream, start, end, { retried: true, signal })
+        return requestEncryptedRange(stream, start, end, { retried: true, signal })
       }
     }
-    if (!res.ok) throw new Error(`Attachment range request failed (${res.status})`)
-    const body = new Uint8Array(await res.arrayBuffer())
+    if (!res.ok) {
+      try { await res.body?.cancel?.() } catch {}
+      throw new Error(`Attachment range request failed (${res.status})`)
+    }
     const normalized = normalizeRangeResponse(res, start, end)
-    if (!normalized) throw new Error('Unexpected attachment range response')
+    if (!normalized) {
+      try { await res.body?.cancel?.() } catch {}
+      throw new Error('Unexpected attachment range response')
+    }
+    return { res, normalized }
+  }
+
+  const fetchEncryptedRange = async (stream, start, end, options = {}) => {
+    const { res, normalized } = await requestEncryptedRange(stream, start, end, options)
+    const body = new Uint8Array(await res.arrayBuffer())
     const slice = body.subarray(normalized.offset, normalized.offset + normalized.length)
     if (slice.byteLength !== normalized.length) throw new Error('Attachment range response is truncated')
     return slice
+  }
+
+  const createResponseByteReader = async (res, normalized) => {
+    const { offset, length } = normalized
+    const reader = res.body?.getReader?.()
+    if (!reader) {
+      const body = new Uint8Array(await res.arrayBuffer())
+      const slice = body.subarray(offset, offset + length)
+      if (slice.byteLength !== length) throw new Error('Attachment range response is truncated')
+      let cursor = 0
+      return {
+        async readExact(count) {
+          if (count < 0 || cursor + count > slice.byteLength) {
+            throw new Error('Attachment range response is truncated')
+          }
+          const output = slice.slice(cursor, cursor + count)
+          cursor += count
+          return output
+        },
+        async finish() {
+          if (cursor !== slice.byteLength) throw new Error('Attachment range response is truncated')
+        },
+        async cancel() {}
+      }
+    }
+    let buffered = new Uint8Array(0)
+    let skip = offset
+    let remaining = length
+    let done = false
+    const readMore = async () => {
+      const part = await reader.read()
+      if (part.done) {
+        done = true
+        return
+      }
+      if (!part.value || part.value.byteLength === 0) return
+      buffered = part.value instanceof Uint8Array ? part.value : new Uint8Array(part.value)
+    }
+    const cancel = async () => {
+      try { await reader.cancel() } catch {}
+    }
+    return {
+      async readExact(count) {
+        if (!Number.isSafeInteger(count) || count < 0 || count > remaining) {
+          throw new Error('Attachment range response is truncated')
+        }
+        const output = new Uint8Array(count)
+        let at = 0
+        while (at < count) {
+          if (buffered.byteLength === 0) {
+            if (done) throw new Error('Attachment range response is truncated')
+            await readMore()
+            continue
+          }
+          if (skip > 0) {
+            const drop = Math.min(skip, buffered.byteLength)
+            buffered = buffered.subarray(drop)
+            skip -= drop
+            continue
+          }
+          const take = Math.min(count - at, buffered.byteLength)
+          output.set(buffered.subarray(0, take), at)
+          buffered = buffered.subarray(take)
+          at += take
+        }
+        remaining -= count
+        return output
+      },
+      async finish() {
+        if (remaining > 0 || skip > 0) throw new Error('Attachment range response is truncated')
+        try {
+          const tail = await reader.read()
+          if (!tail.done) {
+            await cancel()
+            return
+          }
+          reader.releaseLock?.()
+        } catch {
+          await cancel()
+        }
+      },
+      cancel
+    }
   }
 
   const ensureCrypto = (stream) => {
@@ -350,64 +478,71 @@ export function createMediaStreamManager(options = {}) {
       deferred.push({ index, promise, resolve, reject })
     }
     ;(async () => {
+      let byteReader = null
+      let cryptDeferred = null
+      let rejectCrypto = null
+      let cryptSettled = false
       try {
-        let crypt
-        let ciphertext
-        if (first === 0 && !stream.cryptPromise) {
+        const combinedHeader = first === 0 && !stream.cryptPromise
+        if (combinedHeader) {
           // The common first range request can carry the C2SP header and the
           // first chunk batch in one round trip. Publish a shared promise
           // immediately so concurrent prefetch batches wait for this header
           // instead of issuing a second header request.
           let resolveCrypto
-          let rejectCrypto
-          const cryptDeferred = new Promise((resolve, reject) => {
+          cryptDeferred = new Promise((resolve, reject) => {
             resolveCrypto = resolve
             rejectCrypto = reject
           })
           cryptDeferred.catch(() => {})
           stream.cryptPromise = cryptDeferred
-          try {
-            const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last), { signal })
-            if (combined.byteLength < HEADER_SIZE) throw new Error('C2SP header is truncated')
-            const derived = await deriveC2spKeys(combined.subarray(0, HEADER_SIZE), stream.inputKey, {
-              purpose: stream.purpose,
-              roomId: stream.roomId
-            })
-            if (stream.cryptPromise === cryptDeferred) stream.cryptPromise = derived
-            resolveCrypto(derived)
-            crypt = derived
-            ciphertext = combined.subarray(HEADER_SIZE)
-          } catch (error) {
-            if (stream.cryptPromise === cryptDeferred) stream.cryptPromise = null
-            rejectCrypto(error)
-            throw error
-          }
-        } else {
-          const start = chunkCipherStart(stream, first)
-          const end = chunkCipherEnd(stream, last)
-          ;[crypt, ciphertext] = await Promise.all([
-            ensureCrypto(stream),
-            fetchEncryptedRange(stream, start, end, { signal })
-          ])
+          cryptDeferred = { promise: cryptDeferred, resolve: resolveCrypto }
         }
-        let offset = 0
-        const slices = deferred.map((item) => {
-          const length = chunkCipherLength(stream, item.index)
-          const slice = ciphertext.subarray(offset, offset + length)
-          if (slice.byteLength !== length) throw new Error('Encrypted chunk is truncated')
-          offset += length
-          return slice
-        })
-        if (offset !== ciphertext.byteLength) throw new Error('Unexpected trailing encrypted bytes')
-        const plaintexts = await Promise.all(deferred.map((item, at) => (
-          decryptC2spChunk(slices[at], crypt.key, crypt.baseNonce, item.index)
-        )))
-        deferred.forEach((item, at) => {
-          cacheChunk(stream, item.index, plaintexts[at])
-          item.resolve(plaintexts[at])
-        })
-        settleWaiters(stream)
+        const start = combinedHeader ? 0 : chunkCipherStart(stream, first)
+        const end = chunkCipherEnd(stream, last)
+        const cryptTask = combinedHeader ? null : ensureCrypto(stream)
+        const requestTask = requestEncryptedRange(stream, start, end, { signal })
+        const { res, normalized } = await requestTask
+        byteReader = await createResponseByteReader(res, normalized)
+        let crypt
+        if (combinedHeader) {
+          const header = await byteReader.readExact(HEADER_SIZE)
+          const derived = await deriveC2spKeys(header, stream.inputKey, {
+            purpose: stream.purpose,
+            roomId: stream.roomId
+          })
+          if (stream.cryptPromise === cryptDeferred.promise) stream.cryptPromise = derived
+          cryptDeferred.resolve(derived)
+          cryptSettled = true
+          crypt = derived
+        } else {
+          crypt = await cryptTask
+        }
+        let batch = []
+        for (let at = 0; at < deferred.length; at += 1) {
+          const item = deferred[at]
+          const ciphertext = await byteReader.readExact(chunkCipherLength(stream, item.index))
+          batch.push({ item, ciphertext })
+          if (batch.length >= decryptBatchChunks || at === deferred.length - 1) {
+            const plaintexts = await Promise.all(batch.map((entry) => (
+              decryptC2spChunk(entry.ciphertext, crypt.key, crypt.baseNonce, entry.item.index)
+            )))
+            batch.forEach((entry, batchAt) => {
+              cacheChunk(stream, entry.item.index, plaintexts[batchAt])
+              entry.item.resolve(plaintexts[batchAt])
+            })
+            batch = []
+            settleWaiters(stream)
+            settleRangeWaiters(stream)
+          }
+        }
+        await byteReader.finish()
       } catch (error) {
+        if (byteReader) await byteReader.cancel()
+        if (cryptDeferred && !cryptSettled) {
+          if (stream.cryptPromise === cryptDeferred.promise) stream.cryptPromise = null
+          rejectCrypto(error)
+        }
         for (const item of deferred) {
           if (stream.inflight.get(item.index) === item.promise) {
             stream.inflight.delete(item.index)
@@ -425,6 +560,18 @@ export function createMediaStreamManager(options = {}) {
     return Promise.all(deferred.map((item) => item.promise))
   }
 
+  const waitForScheduledRange = (stream, first, last) => {
+    if (rangeCached(stream, first, last)) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      const prefetch = stream.prefetch
+      stream.rangeWaiters.push({ first, last, resolve, reject })
+      if (!prefetch.demands.some((demand) => demand.first <= first && demand.last >= last)) {
+        prefetch.demands.push({ first, last })
+      }
+      pumpPrefetch(stream)
+    })
+  }
+
   const getChunks = async (stream, first, last) => {
     let attempt = 0
     while (true) {
@@ -433,7 +580,11 @@ export function createMediaStreamManager(options = {}) {
       let runEnd = null
       const flush = () => {
         if (runStart === null) return
-        waits.push(fetchChunksRun(stream, runStart, runEnd))
+        if (runEnd - runStart + 1 <= urgentChunks) {
+          waits.push(fetchChunksRun(stream, runStart, runEnd))
+        } else {
+          waits.push(waitForScheduledRange(stream, runStart, runEnd))
+        }
         runStart = null
         runEnd = null
       }
@@ -477,35 +628,87 @@ export function createMediaStreamManager(options = {}) {
     })
   }
 
-  const pumpPrefetch = (stream) => {
+  const armPrefetchRetry = (stream) => {
     const prefetch = stream.prefetch
-    if (!prefetch || prefetch.failed || prefetch.toChunk < prefetch.fromChunk) return
-    while (prefetch.jobs.size < prefetchConcurrency) {
-      let cursor = prefetch.fromChunk
-      while (cursor <= prefetch.toChunk && (stream.cache.has(cursor) || stream.inflight.has(cursor))) {
+    if (!prefetch || prefetch.retryTimer || stream.abortController.signal.aborted) return
+    const delay = Math.min(
+      prefetchRetryMaxMs,
+      prefetchRetryBaseMs * (2 ** Math.max(0, prefetch.failures - 1))
+    )
+    prefetch.retryTimer = setTimeout(() => {
+      prefetch.retryTimer = null
+      if (stream.abortController.signal.aborted || !streams.has(stream.id)) return
+      prefetch.failed = null
+      pumpPrefetch(stream)
+    }, delay)
+  }
+
+  const nextPrefetchJob = (stream) => {
+    const prefetch = stream.prefetch
+    for (let i = 0; i < prefetch.demands.length;) {
+      const demand = prefetch.demands[i]
+      let cursor = demand.first
+      while (cursor <= demand.last && (stream.cache.has(cursor) || stream.inflight.has(cursor))) {
         cursor += 1
       }
-      if (cursor > prefetch.toChunk) break
-      const first = cursor
-      const maxLast = Math.min(prefetch.toChunk, first + prefetchBatchChunks - 1)
-      let last = first
+      if (cursor > demand.last) {
+        prefetch.demands.splice(i, 1)
+        continue
+      }
+      const maxLast = Math.min(demand.last, cursor + prefetchBatchChunks - 1)
+      let last = cursor
       while (last + 1 <= maxLast && !stream.cache.has(last + 1) && !stream.inflight.has(last + 1)) {
         last += 1
       }
+      return { first: cursor, last, source: 'demand' }
+    }
+    if (prefetch.paused || prefetch.toChunk < prefetch.fromChunk) return null
+    let cursor = prefetch.fromChunk
+    while (cursor <= prefetch.toChunk && (stream.cache.has(cursor) || stream.inflight.has(cursor))) {
+      cursor += 1
+    }
+    if (cursor > prefetch.toChunk) return null
+    const first = cursor
+    const maxLast = Math.min(prefetch.toChunk, first + prefetchBatchChunks - 1)
+    let last = first
+    while (last + 1 <= maxLast && !stream.cache.has(last + 1) && !stream.inflight.has(last + 1)) {
+      last += 1
+    }
+    if (first === 0 && !stream.cryptPromise && last - first + 1 > prefetchStartupChunks) {
+      last = first + prefetchStartupChunks - 1
+    }
+    return { first, last, source: 'prefetch' }
+  }
+
+  const pumpPrefetch = (stream) => {
+    const prefetch = stream.prefetch
+    if (!prefetch || prefetch.retryTimer || prefetch.failed) return
+    if (prefetch.paused && prefetch.demands.length === 0) return
+    while (prefetch.jobs.size < prefetchConcurrency) {
+      const next = nextPrefetchJob(stream)
+      if (!next) break
+      const { first, last, source } = next
       const key = `${first}:${last}`
       const controller = new AbortController()
-      const job = { first, last, controller, promise: null }
+      const job = { first, last, source, controller, promise: null }
       prefetch.jobs.set(key, job)
       job.promise = fetchChunksRun(stream, first, last, { signal: controller.signal })
-        .catch((error) => {
+        .then(() => {
+          prefetch.failures = 0
+        }, (error) => {
           if (isAbortError(error) || controller.signal.aborted || stream.abortController.signal.aborted) return
-          prefetch.failed = error
-          flushWaitersError(stream, error)
+          prefetch.failures += 1
+          if (prefetch.failures >= 3) {
+            flushWaitersError(stream, error)
+            flushRangeWaiters(stream, error)
+          }
+          armPrefetchRetry(stream)
         })
         .finally(() => {
           if (prefetch.jobs.get(key) === job) prefetch.jobs.delete(key)
           if (stream.abortController.signal.aborted) return
           settleWaiters(stream)
+          settleRangeWaiters(stream)
           pumpPrefetch(stream)
         })
     }
@@ -624,6 +827,7 @@ export function createMediaStreamManager(options = {}) {
         inflight: new Map(),
         cacheLimitChunks: maxChunksPerStream,
         cumulativeDecryptedBytes: 0,
+        rangeWaiters: [],
         prefetch: {
           fromByte: 0,
           aheadBytes: 0,
@@ -631,7 +835,11 @@ export function createMediaStreamManager(options = {}) {
           toChunk: -1,
           jobs: new Map(),
           waiters: [],
-          failed: null
+          demands: [],
+          failed: null,
+          retryTimer: null,
+          failures: 0,
+          paused: false
         }
       })
       return { streamId, url: `${STREAM_PATH_PREFIX}${streamId}` }
@@ -644,7 +852,7 @@ export function createMediaStreamManager(options = {}) {
         return Promise.reject(new Error('Stream not found'))
       }
       const total = stream.totalSize
-      const maxWindowChunks = Math.max(1, maxChunksPerStream - prefetchBatchChunks * prefetchConcurrency - 16)
+      const maxWindowChunks = Math.max(1, maxChunksPerStream - prefetchBatchChunks * prefetchConcurrency)
       const maxAheadBytes = maxWindowChunks * CHUNK_SIZE
       let start = Math.floor(Number(fromByte) || 0)
       if (!Number.isFinite(start) || start < 0) start = 0
@@ -680,8 +888,10 @@ export function createMediaStreamManager(options = {}) {
         }
         prefetch.waiters = keep
       }
-      // Cancel bulk jobs outside the new playback window (seek / jump).
+      // Cancel stale background prefetch jobs outside the new playback
+      // window, but keep foreground range demands alive.
       for (const job of prefetch.jobs.values()) {
+        if (job.source !== 'prefetch') continue
         if (job.last < fromChunk || job.first > toChunk) {
           try { job.controller.abort() } catch {}
         }
@@ -711,6 +921,15 @@ export function createMediaStreamManager(options = {}) {
         pumpPrefetch(stream)
         settleWaiters(stream)
       })
+    },
+
+    setPaused(streamId, paused, clientId = '') {
+      const stream = getStream(streamId)
+      if (!stream) return false
+      if (clientId && stream.clientId && clientId !== stream.clientId) return false
+      stream.prefetch.paused = Boolean(paused)
+      if (!stream.prefetch.paused) pumpPrefetch(stream)
+      return true
     },
 
     closeStream(streamId, clientId = '') {
@@ -803,6 +1022,10 @@ export function installMediaStreamWorker(scope) {
     if (!data || typeof data !== 'object') return
     if (data.type === 'ATOLL_MEDIA_STREAM_PING') {
       event.ports?.[0]?.postMessage({ type: 'ATOLL_MEDIA_STREAM_PONG', features: ['buffer-v1'] })
+      return
+    }
+    if (data.type === 'ATOLL_MEDIA_STREAM_PAUSE') {
+      manager.setPaused(data.streamId, data.paused, event.source?.id ?? '')
       return
     }
     if (data.type === 'ATOLL_MEDIA_STREAM_WINDOW') {
