@@ -424,6 +424,9 @@
       globalThis.location?.assign?.('/username-save/')
       return
     }
+    const routeMemory = await import('../../lib/navigation/route-snapshot.js')
+    const scrollMemory = await import('../../lib/navigation/scroll-memory.js')
+    const { getActiveInstance } = await import('../../lib/instance.js')
 
     const listPane = refs('listPane')
     const rootEl = refs('rootEl')
@@ -981,6 +984,173 @@
       if (route.rail === 'core.chat' && route.id) socket.subscribeRoom(route.id)
     }
 
+    const navStorage = globalThis.localStorage
+    const memory = {
+      owner: null,
+      ready: false,
+      activeRoute: null,
+      syncedKey: null,
+      pendingRestore: null,
+      restoreAbort: null,
+      restoringKey: null,
+      persistTimer: null
+    }
+    const currentMemoryOwner = () => {
+      const userId = auth.session()?.user_id
+      if (!userId) return null
+      const instance = getActiveInstance() || globalThis.location?.origin || 'https://atoll.chat'
+      return { userId: String(userId), instance: String(instance) }
+    }
+    const memoryRouteKey = (route) => routeMemory.routeKey(routeMemory.stableRouteOf(route) ?? route)
+    const clearPersistTimer = () => {
+      if (memory.persistTimer) {
+        globalThis.clearTimeout(memory.persistTimer)
+        memory.persistTimer = null
+      }
+    }
+    const cancelPendingRestore = () => {
+      const controller = memory.restoreAbort
+      memory.restoreAbort = null
+      memory.restoringKey = null
+      memory.pendingRestore = null
+      controller?.abort()
+    }
+    const writeActiveSnapshot = (scrollOverride = undefined) => {
+      if (!memory.ready || !memory.owner || !memory.activeRoute) return
+      if (memory.pendingRestore || memory.restoringKey) return
+      const scroll = scrollOverride ?? scrollMemory.captureScrollSnapshot({
+        listPane,
+        detailPane,
+        route: memory.activeRoute
+      })
+      routeMemory.writeRouteSnapshot({
+        owner: memory.owner,
+        route: memory.activeRoute,
+        scroll
+      }, navStorage)
+    }
+    const scheduleCapture = () => {
+      if (!memory.ready || !memory.owner || !memory.activeRoute) return
+      if (memory.pendingRestore || memory.restoringKey || memory.persistTimer) return
+      memory.persistTimer = globalThis.setTimeout(() => {
+        memory.persistTimer = null
+        writeActiveSnapshot()
+      }, 60)
+    }
+    const flushCapture = () => {
+      clearPersistTimer()
+      if (memory.pendingRestore || memory.restoringKey) return
+      writeActiveSnapshot()
+    }
+    const startPendingRestore = (stableRoute, pending) => {
+      const key = pending.key
+      const controller = new AbortController()
+      memory.restoreAbort = controller
+      memory.restoringKey = key
+      clearPersistTimer()
+      Promise.resolve(scrollMemory.restoreScrollSnapshot({
+        listPane,
+        detailPane,
+        route: stableRoute,
+        scroll: pending.scroll,
+        signal: controller.signal
+      }))
+        .catch(() => {})
+        .finally(() => {
+          if (memory.restoreAbort !== controller) return
+          memory.restoreAbort = null
+          memory.restoringKey = null
+          if (memory.pendingRestore === pending) memory.pendingRestore = null
+          if (signal.aborted) return
+          if (memory.activeRoute && memoryRouteKey(memory.activeRoute) === key) {
+            clearPersistTimer()
+            writeActiveSnapshot()
+          }
+        })
+    }
+    const afterRouteSynced = (route) => {
+      if (signal.aborted || route?.overlay) return
+      if (routeMemory.isActiveCallRoute(route)) {
+        // A call is a live session, not a screen worth reopening. Remember the
+        // Calls list instead, so relaunching lands on call history.
+        const callsList = {
+          rail: 'core.calls',
+          list: 'calls',
+          detail: 'call',
+          overlay: null,
+          id: null,
+          params: {}
+        }
+        cancelPendingRestore()
+        clearPersistTimer()
+        memory.activeRoute = callsList
+        memory.syncedKey = memoryRouteKey(callsList)
+        if (memory.ready && memory.owner) {
+          routeMemory.writeRouteSnapshot({ owner: memory.owner, route: callsList, scroll: {} }, navStorage)
+        }
+        return
+      }
+      if (routeMemory.isTransientRoute(route)) return
+      const stable = routeMemory.stableRouteOf(route)
+      if (!stable) return
+      const key = memoryRouteKey(stable)
+      if (memory.pendingRestore && memory.pendingRestore.key === key) {
+        memory.activeRoute = stable
+        memory.syncedKey = key
+        if (!memory.restoringKey) startPendingRestore(stable, memory.pendingRestore)
+        return
+      }
+      const same = memory.syncedKey === key
+      memory.activeRoute = stable
+      if (!same) {
+        if (memory.restoringKey && memory.restoringKey !== key) cancelPendingRestore()
+        memory.syncedKey = key
+        if (memory.ready && memory.owner) {
+          routeMemory.writeRouteSnapshot({
+            owner: memory.owner,
+            route: stable,
+            scroll: {}
+          }, navStorage)
+        }
+      }
+      scheduleCapture()
+    }
+
+    rootEl.addEventListener('scroll', scheduleCapture, { capture: true, passive: true, signal })
+    const cancelRestoreOnInteraction = () => {
+      if (!memory.restoringKey) return
+      cancelPendingRestore()
+      scheduleCapture()
+    }
+    rootEl.addEventListener('pointerdown', cancelRestoreOnInteraction, { capture: true, passive: true, signal })
+    rootEl.addEventListener('touchstart', cancelRestoreOnInteraction, { capture: true, passive: true, signal })
+    rootEl.addEventListener('wheel', cancelRestoreOnInteraction, { capture: true, passive: true, signal })
+    rootEl.addEventListener('keydown', cancelRestoreOnInteraction, { capture: true, signal })
+    lifecycle.onBackground(() => { flushCapture() }, signal)
+    globalThis.addEventListener?.('pagehide', flushCapture, { signal })
+    auth.onSessionChange((session) => {
+      const nextOwner = session?.user_id ? currentMemoryOwner() : null
+      if (!nextOwner) {
+        clearPersistTimer()
+        cancelPendingRestore()
+        routeMemory.clearRouteSnapshot(navStorage)
+        memory.owner = null
+        memory.ready = false
+        memory.activeRoute = null
+        memory.syncedKey = null
+        return
+      }
+      if (memory.owner && (memory.owner.userId !== nextOwner.userId || memory.owner.instance !== nextOwner.instance)) {
+        clearPersistTimer()
+        cancelPendingRestore()
+        routeMemory.clearRouteSnapshot(navStorage)
+        memory.activeRoute = null
+        memory.syncedKey = null
+      }
+      memory.owner = nextOwner
+      memory.ready = true
+    }, signal)
+
     let routeGeneration = 0
     let syncQueue = Promise.resolve()
     const enqueueSync = (route) => {
@@ -990,6 +1160,7 @@
           if (generation !== routeGeneration) return
           await syncRoute(route, generation)
           if (generation === routeGeneration) {
+            afterRouteSynced(route)
             globalThis.dispatchEvent?.(new CustomEvent('atoll:surface-changed'))
           }
         })
@@ -1000,13 +1171,85 @@
     router.subscribe((route) => {
       const routeRoomId = route.params?.roomId ?? route.id ?? ''
       if (dockRoomId && routeRoomId !== dockRoomId) storeActions.set('capsuleDock', null)
+      if (!route.overlay && !routeMemory.isTransientRoute(route)) {
+        const nextKey = memoryRouteKey(route)
+        if (memory.pendingRestore && memory.pendingRestore.key !== nextKey) cancelPendingRestore()
+        if (memory.restoringKey && memory.restoringKey !== nextKey) cancelPendingRestore()
+      } else if (memory.activeRoute) {
+        flushCapture()
+      }
       enqueueSync(route)
       if (realtimeStarted && route.rail === 'core.chat' && route.id) {
         socket.subscribeRoom(route.id)
       }
     }, signal)
+    const loadRestorableRoute = async (stored) => {
+      const target = routeMemory.stableRouteOf(stored?.route)
+      if (!target || routeMemory.isTransientRoute(target)) return null
+      let scroll = routeMemory.normalizeScrollSnapshot(stored?.scroll)
+      if (target.rail === 'core.chat' && target.detail === 'chat' && target.id && target.id !== 'default') {
+        const rooms = await chat.listCachedRooms().catch(() => [])
+        if (!Array.isArray(rooms) || !rooms.some((room) => room?.id === target.id)) {
+          // The saved room was deleted or is no longer available: fall back to
+          // the nearest parent screen and keep only its list scroll.
+          return {
+            route: { ...target, id: null },
+            scroll: scroll.list ? { list: scroll.list } : {}
+          }
+        }
+      }
+      return { route: target, scroll }
+    }
+    const storedSnapshotAtBoot = routeMemory.readRouteSnapshot(navStorage)
+    const explicitRouteAtBoot = routeMemory.hasExplicitRoute(globalThis.location?.search ?? '')
+    const waitForRouteDecision = !explicitRouteAtBoot && Boolean(storedSnapshotAtBoot)
+    const routeBootTask = (async () => {
+      const session = await auth.boot()
+      if (signal.aborted) return
+      const owner = session?.user_id ? currentMemoryOwner() : null
+      const stored = storedSnapshotAtBoot
+      if (stored && owner && !routeMemory.snapshotOwnerMatches(stored, owner)) {
+        routeMemory.clearRouteSnapshot(navStorage)
+      }
+      if (!owner) {
+        memory.owner = null
+        memory.ready = false
+        return
+      }
+      memory.owner = owner
+      memory.ready = true
+      if (!stored || !routeMemory.snapshotOwnerMatches(stored, owner)) {
+        if (memory.syncedKey && memory.activeRoute) scheduleCapture()
+        return
+      }
+      const explicit = routeMemory.hasExplicitRoute(globalThis.location?.search ?? '')
+      if (!explicit) {
+        const resolved = await loadRestorableRoute(stored)
+        if (signal.aborted || !resolved) return
+        memory.pendingRestore = {
+          key: memoryRouteKey(resolved.route),
+          scroll: resolved.scroll
+        }
+        router.navigate({ ...resolved.route, replace: true })
+      } else {
+        const current = router.getRoute()
+        if (current.overlay) return
+        const currentStable = routeMemory.stableRouteOf(current)
+        const resolved = await loadRestorableRoute(stored)
+        if (signal.aborted || !resolved || !currentStable) return
+        if (routeMemory.routeKey(currentStable) === routeMemory.routeKey(resolved.route)) {
+          memory.pendingRestore = {
+            key: memoryRouteKey(currentStable),
+            scroll: resolved.scroll
+          }
+          if (memory.syncedKey === memory.pendingRestore.key) afterRouteSynced(current)
+        }
+      }
+    })()
     const bootTask = ensureRealtime()
-    const initialSyncTask = enqueueSync(router.getRoute())
+    const initialSyncTask = waitForRouteDecision
+      ? routeBootTask.then(() => enqueueSync(router.getRoute()))
+      : enqueueSync(router.getRoute())
     void Promise.allSettled([bootTask, initialSyncTask]).then(() => {
       if (signal.aborted || bootRedirected) return
       bootScreen.hide()

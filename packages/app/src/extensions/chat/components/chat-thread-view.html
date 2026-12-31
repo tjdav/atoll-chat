@@ -351,6 +351,7 @@
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack()
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
+    const { normalizeScrollState } = await import('../../../lib/navigation/route-snapshot.js')
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
@@ -822,7 +823,15 @@
 
     const contentObserver = new ResizeObserver(() => {
       if (listRendering) return
-      if (sendPin || (pinned && !userDetached)) scrollerEl.scrollTop = scrollerEl.scrollHeight
+      if (sendPin || (pinned && !userDetached)) {
+        scrollerEl.scrollTop = scrollerEl.scrollHeight
+      } else if (userDetached && anchorEl?.isConnected) {
+        // Keep a detached reader on the same message while late media/fonts
+        // or new arrivals change the height of the thread.
+        const containerRect = scrollerEl.getBoundingClientRect()
+        const currentRect = anchorEl.getBoundingClientRect()
+        scrollerEl.scrollTop += currentRect.top - (containerRect.top + anchorOffset)
+      }
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
       scrollState?.syncRead()
@@ -879,6 +888,53 @@
       surface?.close?.()
     }
     let pageSize = 50
+    const CHAT_RESTORE_MAX_PAGE_SIZE = 500
+    const CHAT_RESTORE_PAGE_STEP = 50
+    const CHAT_RESTORE_SETTLE_MS = 350
+    let pendingChatRestore = null
+    const clearChatRestoreTimer = (pending) => {
+      if (!pending?.settleTimer) return
+      clearTimeout(pending.settleTimer)
+      pending.settleTimer = null
+    }
+    const settleChatRestore = (pending, applied = true) => {
+      if (!pending) return
+      clearChatRestoreTimer(pending)
+      if (pendingChatRestore === pending) pendingChatRestore = null
+      pending.resolve?.(applied)
+    }
+    const scheduleChatRestoreSettle = (pending) => {
+      clearChatRestoreTimer(pending)
+      pending.settleTimer = setTimeout(() => {
+        pending.settleTimer = null
+        if (pendingChatRestore !== pending || signal.aborted) return
+        const target = findChatRestoreAnchor(pending)
+        if (target?.isConnected) {
+          const containerRect = scrollerEl.getBoundingClientRect()
+          const anchorRect = target.getBoundingClientRect()
+          const delta = (anchorRect.top - containerRect.top) - Number(pending.scroll.anchorOffset || 0)
+          scrollerEl.scrollTop = Math.max(0, scrollerEl.scrollTop + delta)
+          pinned = false
+          userDetached = true
+          pinning = false
+          anchorEl = target
+          anchorOffset = Number(pending.scroll.anchorOffset || 0)
+          lastScrollTop = scrollerEl.scrollTop
+          paintScrollChrome()
+          scrollState?.syncRead()
+        }
+        settleChatRestore(pending, Boolean(target?.isConnected))
+      }, CHAT_RESTORE_SETTLE_MS)
+    }
+    const findChatRestoreAnchor = (pending) => {
+      const anchor = pending?.resolvedAnchor
+      if (!anchor?.id) return null
+      if (anchor.kind === 'local') {
+        return messagesEl.querySelector(`[data-local-message-id="${CSS.escape(anchor.id)}"]`)
+      }
+      const bubble = messagesEl.querySelector(`[data-message-id="${CSS.escape(anchor.id)}"]`)
+      return bubble?.closest('.chat-msg-row') ?? bubble ?? null
+    }
     let typingContext = { memberNicknames: new Map(), peerNames: {}, botNames: new Map(), directRoomTitle: '', roomTitle: '', roomDescription: '' }
     const senderLabelFor = (id) => {
       const bot = typingContext.botNames?.get(id)
@@ -1187,15 +1243,21 @@
       const previousScrollTop = scrollerEl.scrollTop
 
       const roomId = activeRoomId()
+      if (pendingChatRestore && pendingChatRestore.roomId !== roomId) {
+        settleChatRestore(pendingChatRestore, false)
+      }
       const roomChanged = roomId !== lastRenderRoomId
       if (roomChanged) {
         lastRenderRoomId = roomId
         lastRenderedId = null
         unseen = 0
-        pageSize = 50
+        const restoreForRoom = pendingChatRestore?.roomId === roomId ? pendingChatRestore : null
+        pageSize = restoreForRoom && !restoreForRoom.scroll.atBottom
+          ? Math.max(50, Math.min(CHAT_RESTORE_MAX_PAGE_SIZE, restoreForRoom.targetPageSize))
+          : 50
         liveSendStates.clear()
-        pinned = true
-        userDetached = false
+        pinned = restoreForRoom ? restoreForRoom.scroll.atBottom : true
+        userDetached = restoreForRoom ? !restoreForRoom.scroll.atBottom : false
         pinning = false
         const keepPrefix = `${roomId}:`
         for (const [key, transcriptState] of transcriptStates) {
@@ -1205,6 +1267,21 @@
         }
         paintScrollChrome()
       }
+      scrollerEl.dataset.chatPageSize = String(pageSize)
+      const previousAnchor = (!roomChanged && userDetached && anchorEl?.isConnected)
+        ? (() => {
+            const bubble = anchorEl.matches?.('[data-message-id]')
+              ? anchorEl
+              : anchorEl.querySelector?.('[data-message-id]')
+            const messageId = bubble?.dataset?.messageId ?? null
+            const localId = anchorEl.dataset?.localMessageId ?? null
+            if (!messageId && !localId) return null
+            return {
+              anchor: messageId ? { kind: 'message', id: messageId } : { kind: 'local', id: localId },
+              offset: Number(anchorOffset) || 0
+            }
+          })()
+        : null
       await blocked.ready()
       if (renderSignal.aborted) return
       const blockedIds = blocked.list() ?? []
@@ -1224,8 +1301,10 @@
         messagesEl.setAttribute('aria-busy', 'true')
       }
 
+      const fetchPageSize = pageSize
+      scrollerEl.dataset.chatPageSize = String(fetchPageSize)
       const windowResultPromise = chat.listMessageWindow
-        ? chat.listMessageWindow(roomId, { limit: pageSize, excludeSenders: blockedIds })
+        ? chat.listMessageWindow(roomId, { limit: fetchPageSize, excludeSenders: blockedIds })
         : chat.listMessages(roomId, { excludeSenders: blockedIds })
             .then((messages) => ({ messages, hasMore: null, full: true }))
       const [windowResult, localMessages, nicknameRows, peerNames, roomMetadata] = await Promise.all([
@@ -1273,6 +1352,65 @@
       const visibleMessages = messages.filter((m) => !isBlocked(m) && !isExpired(m, now))
       const historyNotice = visibleMessages.some((m) => m.state === 'history' && !m.deleted)
       const bubbleMessages = visibleMessages.filter((m) => m.state !== 'history' || m.deleted)
+
+      // Restoring a previously scrolled chat may need a deeper history window
+      // (for example when new messages shifted an older anchor out of the
+      // newest page), or the nearest surviving message when it was deleted.
+      const restoreForRender = pendingChatRestore?.roomId === roomId ? pendingChatRestore : null
+      if (restoreForRender && !restoreForRender.scroll.atBottom) {
+        const anchorMessageId = restoreForRender.scroll.anchorMessageId
+        const anchorLocalId = restoreForRender.scroll.anchorLocalId
+        const exactMessage = anchorMessageId && visibleMessages.some((m) => m.id === anchorMessageId)
+        const exactLocal = anchorLocalId && localMessages.some((m) => m.id === anchorLocalId)
+        if (exactMessage || exactLocal) {
+          restoreForRender.resolvedAnchor = exactMessage
+            ? { kind: 'message', id: anchorMessageId }
+            : { kind: 'local', id: anchorLocalId }
+        } else {
+          const timed = [
+            ...visibleMessages.map((m) => ({ kind: 'message', id: m.id, ts: Number(m.createdAt) || 0 })),
+            ...localMessages.map((m) => ({ kind: 'local', id: m.id, ts: Number(m.createdAt) || 0 }))
+          ]
+          const oldestTs = timed.length > 0
+            ? Math.min(...timed.map((item) => item.ts || Number.POSITIVE_INFINITY))
+            : null
+          const savedTs = Number(restoreForRender.scroll.anchorTimestamp) || null
+          const desiredPageSize = Math.max(50, Math.min(
+            CHAT_RESTORE_MAX_PAGE_SIZE,
+            Number(restoreForRender.targetPageSize) || 50
+          ))
+          if (fetchPageSize < desiredPageSize) {
+            pageSize = desiredPageSize
+            scheduleRender()
+            return
+          }
+          const canLoadOlder = Boolean(windowHasMore) && fetchPageSize < CHAT_RESTORE_MAX_PAGE_SIZE
+          const anchorCouldBeOlder = savedTs == null ||
+            (Number.isFinite(oldestTs) && oldestTs > savedTs)
+          if (canLoadOlder && anchorCouldBeOlder) {
+            const nextPageSize = Math.min(CHAT_RESTORE_MAX_PAGE_SIZE, fetchPageSize + CHAT_RESTORE_PAGE_STEP)
+            if (nextPageSize > fetchPageSize) {
+              pageSize = nextPageSize
+              restoreForRender.targetPageSize = nextPageSize
+              scheduleRender()
+              return
+            }
+          }
+          let nearest = null
+          if (timed.length > 0) {
+            if (savedTs != null) {
+              nearest = timed.reduce((best, item) => {
+                const dist = Math.abs((item.ts || 0) - savedTs)
+                return !best || dist < best.dist ? { item, dist } : best
+              }, null)?.item ?? null
+            }
+            if (!nearest) nearest = timed[0]
+          }
+          restoreForRender.resolvedAnchor = nearest
+            ? { kind: nearest.kind, id: nearest.id }
+            : null
+        }
+      }
 
       // Unseen count for the jump-to-latest FAB: messages that arrived after
       // the last render while the user was scrolled up.
@@ -1371,6 +1509,8 @@
         mount(renderRoot.childNodes)
         scrollState = null
         listRendering = false
+        const restoreEmpty = pendingChatRestore?.roomId === roomId ? pendingChatRestore : null
+        if (restoreEmpty) settleChatRestore(restoreEmpty, true)
         paintScrollChrome()
         return
       }
@@ -1422,6 +1562,7 @@
           row.classList.add('chat-msg-row--reacted')
         }
         row.dataset.groupFirst = String(groupFirst)
+        row.dataset.messageTimestamp = String(Number(msg.createdAt) || 0)
         bubble.dataset.groupFirst = String(groupFirst)
         bubble.dataset.groupLast = String(groupLast)
         if (!isOwn) {
@@ -2558,6 +2699,7 @@
           const card = document.createElement('div')
           card.className = 'chat-local-msg'
           card.dataset.localMessageId = loc.id
+          card.dataset.localMessageTimestamp = String(Number(loc.createdAt) || 0)
 
           const contentWrap = document.createElement('div')
           const source = document.createElement('div')
@@ -2657,18 +2799,82 @@
       // Start reading where the user left off; otherwise keep the end in view.
       const fitsOnScreen = scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8
       const sendPins = Boolean(activeSendPin?.rendered && sendPin?.token === activeSendPin.token)
-      const preferBottom = sendPins || fitsOnScreen || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
-      if (preferBottom) {
-        pinned = true
-        userDetached = false
-        if (fitsOnScreen || sendPins) unseen = 0
-        scrollerEl.scrollTop = scrollerEl.scrollHeight
-      } else if (dividerEl) {
-        pinned = false
-        userDetached = true
-        if (!fitsOnScreen) dividerEl.scrollIntoView({ block: 'start' })
-      } else if (userDetached) {
-        scrollerEl.scrollTop = previousScrollTop
+      const restoreNow = pendingChatRestore?.roomId === roomId ? pendingChatRestore : null
+      scrollerEl.dataset.chatPageSize = String(fetchPageSize)
+      if (restoreNow) {
+        if (restoreNow.scroll.atBottom || fitsOnScreen) {
+          pinned = true
+          userDetached = false
+          pinning = false
+          unseen = 0
+          scrollerEl.scrollTop = scrollerEl.scrollHeight
+          scheduleChatRestoreSettle(restoreNow)
+        } else {
+          let anchorTarget = findChatRestoreAnchor(restoreNow)
+          if (!anchorTarget) {
+            const targetTs = Number(restoreNow.scroll.anchorTimestamp) || null
+            let best = null
+            for (const element of messagesEl.querySelectorAll('.chat-msg-row, .chat-local-msg')) {
+              const timestamp = Number(
+                element.dataset?.messageTimestamp ??
+                element.dataset?.localMessageTimestamp ??
+                element.querySelector?.('[data-message-id]')?.dataset?.messageTimestamp ??
+                0
+              )
+              if (!Number.isFinite(timestamp) || timestamp <= 0) continue
+              const dist = targetTs == null ? 0 : Math.abs(timestamp - targetTs)
+              if (!best || dist < best.dist) best = { element, dist }
+            }
+            anchorTarget = best?.element ?? null
+          }
+          if (anchorTarget) {
+            const containerRect = scrollerEl.getBoundingClientRect()
+            const anchorRect = anchorTarget.getBoundingClientRect()
+            const delta = (anchorRect.top - containerRect.top) - Number(restoreNow.scroll.anchorOffset || 0)
+            scrollerEl.scrollTop = Math.max(0, scrollerEl.scrollTop + delta)
+            pinned = false
+            userDetached = true
+            pinning = false
+            anchorEl = anchorTarget
+            anchorOffset = Number(restoreNow.scroll.anchorOffset || 0)
+            scheduleChatRestoreSettle(restoreNow)
+          } else {
+            pinned = true
+            userDetached = false
+            pinning = false
+            scrollerEl.scrollTop = scrollerEl.scrollHeight
+            settleChatRestore(restoreNow, false)
+          }
+        }
+      } else if (previousAnchor) {
+        const preserved = findChatRestoreAnchor({ resolvedAnchor: previousAnchor.anchor })
+        if (preserved) {
+          const containerRect = scrollerEl.getBoundingClientRect()
+          const anchorRect = preserved.getBoundingClientRect()
+          const delta = (anchorRect.top - containerRect.top) - previousAnchor.offset
+          scrollerEl.scrollTop = Math.max(0, scrollerEl.scrollTop + delta)
+          pinned = false
+          userDetached = true
+          pinning = false
+          anchorEl = preserved
+          anchorOffset = previousAnchor.offset
+        } else {
+          scrollerEl.scrollTop = previousScrollTop
+        }
+      } else {
+        const preferBottom = sendPins || fitsOnScreen || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
+        if (preferBottom) {
+          pinned = true
+          userDetached = false
+          if (fitsOnScreen || sendPins) unseen = 0
+          scrollerEl.scrollTop = scrollerEl.scrollHeight
+        } else if (dividerEl) {
+          pinned = false
+          userDetached = true
+          if (!fitsOnScreen) dividerEl.scrollIntoView({ block: 'start' })
+        } else if (userDetached) {
+          scrollerEl.scrollTop = previousScrollTop
+        }
       }
       lastScrollTop = scrollerEl.scrollTop
       if (sendPins && !activeSendPin.scheduled) {
@@ -2777,6 +2983,124 @@
         if (!signal.aborted) void runRender()
       })
     }
+
+    const captureChatScrollState = () => {
+      if (isAtScrollBottom()) {
+        return {
+          type: 'chat',
+          atBottom: true,
+          anchorMessageId: null,
+          anchorLocalId: null,
+          anchorOffset: 0,
+          anchorTimestamp: null,
+          pageSize
+        }
+      }
+      const scrollerRect = scrollerEl.getBoundingClientRect()
+      for (const element of scrollerEl.querySelectorAll('.chat-msg-row, .chat-local-msg')) {
+        const rect = element.getBoundingClientRect()
+        if (rect.bottom <= scrollerRect.top + 0.5) continue
+        if (rect.top >= scrollerRect.bottom - 0.5) break
+        if (element.matches('.chat-local-msg')) {
+          const localId = element.dataset.localMessageId
+          if (!localId) continue
+          const timestamp = Number(element.dataset.localMessageTimestamp) || null
+          return {
+            type: 'chat',
+            atBottom: false,
+            anchorMessageId: null,
+            anchorLocalId: localId,
+            anchorOffset: Math.round(rect.top - scrollerRect.top),
+            anchorTimestamp: timestamp,
+            pageSize
+          }
+        }
+        const bubble = element.querySelector('[data-message-id]')
+        const messageId = bubble?.dataset.messageId
+        if (!messageId) continue
+        const timestamp = Number(bubble.dataset.messageTimestamp ?? element.dataset.messageTimestamp) || null
+        return {
+          type: 'chat',
+          atBottom: false,
+          anchorMessageId: messageId,
+          anchorLocalId: null,
+          anchorOffset: Math.round(rect.top - scrollerRect.top),
+          anchorTimestamp: timestamp,
+          pageSize
+        }
+      }
+      return { type: 'offset', top: Math.max(0, Math.round(scrollerEl.scrollTop)) }
+    }
+
+    const beginChatRestore = (rawScroll) => {
+      const scroll = normalizeScrollState(rawScroll)
+      if (!scroll || scroll.type !== 'chat') return null
+      const roomId = activeRoomId()
+      if (pendingChatRestore) settleChatRestore(pendingChatRestore, false)
+      let resolve
+      const promise = new Promise((done) => { resolve = done })
+      const targetPageSize = Math.max(50, Math.min(CHAT_RESTORE_MAX_PAGE_SIZE, scroll.pageSize || 50))
+      const pending = {
+        roomId,
+        scroll: { ...scroll, pageSize: targetPageSize },
+        targetPageSize,
+        resolvedAnchor: null,
+        resolve
+      }
+      pendingChatRestore = pending
+      if (scroll.atBottom) {
+        pinned = true
+        userDetached = false
+        pinning = false
+        unseen = 0
+      } else {
+        pinned = false
+        userDetached = true
+        pinning = false
+        pageSize = targetPageSize
+        scrollerEl.dataset.chatPageSize = String(pageSize)
+      }
+      scheduleRender()
+      return promise
+    }
+
+    globalThis.addEventListener('atoll:scroll-capture', (event) => {
+      const detail = event.detail
+      const route = detail?.route
+      if (detail?.pane !== 'detail' || route?.rail !== 'core.chat' || route?.detail !== 'chat') return
+      const routeRoomId = String(route?.id || 'default')
+      if (routeRoomId !== activeRoomId()) return
+      detail.offer?.(captureChatScrollState())
+    }, { signal })
+    globalThis.addEventListener('atoll:scroll-restore', (event) => {
+      const detail = event.detail
+      const route = detail?.route
+      if (detail?.pane !== 'detail' || route?.rail !== 'core.chat' || route?.detail !== 'chat') return
+      if (detail?.scroll?.type !== 'chat') return
+      const routeRoomId = String(route?.id || 'default')
+      if (routeRoomId !== activeRoomId()) return
+      const promise = beginChatRestore(detail.scroll)
+      if (promise) {
+        if (detail.signal) {
+          detail.signal.addEventListener('abort', () => {
+            if (pendingChatRestore && pendingChatRestore.roomId === routeRoomId) {
+              settleChatRestore(pendingChatRestore, false)
+            }
+          }, { once: true })
+        }
+        detail.accept?.(promise)
+      }
+    }, { signal })
+    const cancelRestoreOnInput = () => {
+      if (!pendingChatRestore) return
+      settleChatRestore(pendingChatRestore, false)
+    }
+    scrollerEl.addEventListener('pointerdown', cancelRestoreOnInput, { signal, passive: true })
+    scrollerEl.addEventListener('touchstart', cancelRestoreOnInput, { signal, passive: true })
+    scrollerEl.addEventListener('wheel', cancelRestoreOnInput, { signal, passive: true })
+    signal.addEventListener('abort', () => {
+      if (pendingChatRestore) settleChatRestore(pendingChatRestore, false)
+    }, { once: true })
 
     const refreshTyping = () => {
       const roomId = activeRoomId()
