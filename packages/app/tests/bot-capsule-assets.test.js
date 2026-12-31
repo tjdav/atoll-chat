@@ -160,6 +160,89 @@ test('bot plugin uploads slot assets with room publisher key wraps', async () =>
   }
 })
 
+test('bot plugin uploads session-scoped assets to the session room publisher key', async () => {
+  const fileBytes = new TextEncoder().encode('session image')
+  const rmk = new Uint8Array(32).fill(51)
+  const pair = derivePublisherKeyPair(rmk, 3)
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null
+    calls.push({ url: String(url), method: options.method ?? 'GET', body })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: `asset_${calls.length}`,
+        scope_kind: body?.scope_kind,
+        scope_key: body?.scope_key,
+        mime_type: body?.mime_type,
+        size_bytes: body?.size_bytes
+      })
+    }
+  }
+  try {
+    const factory = await botPlugin.client.context(testContext({}))
+    const loadedSessions = [{ id: 'sess_1', roomId: 'room_1' }]
+    const plugin = factory(testContext({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
+      crypto: { mls: () => ({ getEpoch: async () => 3 }) },
+      chat: { roomPublisherKey: async (roomId, epoch) => roomId === 'room_1' && epoch === 3 ? pair : null },
+      session: { list: async () => loadedSessions }
+    }))
+    const uploaded = await plugin.uploadCapsuleAssetForSlot({
+      capsuleId: 'cap_1',
+      scopeKind: 'session',
+      scopeKey: 'sess_1',
+      fileBytes,
+      mimeType: 'image/png'
+    })
+    assert.equal(uploaded.id, 'asset_1')
+    assert.equal(calls.length, 1)
+    const body = calls[0].body
+    assert.equal(body.scope_kind, 'session')
+    assert.equal(body.scope_key, 'sess_1')
+    assert.equal(body.key_wraps.length, 1)
+    assert.equal(body.key_wraps[0].recipient_kind, 'room-epoch')
+    assert.equal(body.key_wraps[0].recipient_id, 'room_1')
+    assert.equal(body.key_wraps[0].epoch, 3)
+    const decrypted = await decryptCapsuleAsset({
+      asset: { ciphertext: body.ciphertext, mime_type: body.mime_type, key_wraps: body.key_wraps },
+      roomId: 'room_1',
+      roomSecretForEpoch: async (epoch) => epoch === 3 ? pair.secretKey : null
+    })
+    assert.deepEqual(decrypted.bytes, fileBytes)
+
+    // Explicit scopeRoomId avoids needing the session lookup.
+    loadedSessions.length = 0
+    await plugin.uploadCapsuleAssetForSlot({
+      capsuleId: 'cap_1',
+      scopeKind: 'session',
+      scopeKey: 'sess_2',
+      scopeRoomId: 'room_1',
+      fileBytes,
+      mimeType: 'image/png'
+    })
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].body.scope_key, 'sess_2')
+    assert.equal(calls[1].body.key_wraps[0].recipient_id, 'room_1')
+
+    await assert.rejects(
+      () => plugin.uploadCapsuleAssetForSlot({
+        capsuleId: 'cap_1',
+        scopeKind: 'session',
+        scopeKey: 'sess_missing',
+        fileBytes,
+        mimeType: 'image/png'
+      }),
+      (err) => err.code === 'session_room_unavailable'
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('bot plugin rewraps room-scoped asset keys to the current epoch after decrypt', async () => {
   const plaintext = new TextEncoder().encode('rewrap me')
   const encrypted = await encryptCapsuleAssetBytes(plaintext)

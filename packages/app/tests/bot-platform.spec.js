@@ -562,8 +562,8 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
     handle: 'asset-bot',
     assetSlots
   }
-  let uploadedBody = null
-  let boundBody = null
+  const uploadedBodies = []
+  const boundBodies = []
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -615,19 +615,20 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
     contentType: 'application/json',
     body: JSON.stringify({ bindings: [] })
   }))
-  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets\/cover\.image$/, (route) => {
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/assets\/(cover\.image|session\.art)$/, (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
-    boundBody = route.request().postDataJSON()
+    boundBodies.push(route.request().postDataJSON())
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
   })
   await page.route(/\/api\/v1\/capsules\/cap-1\/assets$/, (route) => {
     if (route.request().method() !== 'POST') return route.continue()
-    uploadedBody = route.request().postDataJSON()
+    const uploadedBody = route.request().postDataJSON()
+    uploadedBodies.push(uploadedBody)
     return route.fulfill({
       status: 201,
       contentType: 'application/json',
       body: JSON.stringify({
-        id: 'asset-1',
+        id: `asset-${uploadedBodies.length}`,
         capsule_id: 'cap-1',
         scope_kind: uploadedBody.scope_kind,
         scope_key: uploadedBody.scope_key,
@@ -674,11 +675,13 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
   const sessionCard = detail.locator('.bots-detail__asset[data-slot-id="session.art"]')
   await expect(coverCard).toContainText('No asset bound')
   await expect(sessionCard).toContainText('No asset bound')
-  await expect(sessionCard).toContainText("Session images aren't available yet.")
-  await expect(sessionCard).toHaveAttribute('data-unavailable', 'true')
-  await expect(sessionCard.locator('input[type="file"]')).toHaveCount(0)
+  await expect(sessionCard).not.toHaveAttribute('data-unavailable', 'true')
   const roomSelect = coverCard.locator('select[aria-label="Room"]')
   await expect(roomSelect).toHaveValue('room-asset-1')
+  const sessionSelect = sessionCard.locator('select[aria-label="Session"]')
+  await expect(sessionSelect).toHaveValue('sess-1')
+  await expect(sessionSelect.locator('option')).toHaveText(['Asset Room · Session'])
+  await expect(sessionCard.locator('input[type="file"]')).toHaveCount(1)
   await audit(page, 'bot asset slots')
 
   await coverCard.locator('input[type="file"]').setInputFiles({
@@ -689,20 +692,43 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @
   await coverCard.locator('[data-action="upload-asset"]').click()
   await expect(detail.locator('.bots-detail__asset-status')).toContainText('Asset uploaded and bound.')
   await expect(coverCard).toContainText('Bound to asset-1 · image/png · 7 bytes')
-  expect(uploadedBody?.scope_kind).toBe('room')
-  expect(uploadedBody?.scope_key).toBe('room-asset-1')
-  expect(uploadedBody?.mime_type).toBe('image/png')
-  expect(typeof uploadedBody?.ciphertext).toBe('string')
-  expect(uploadedBody.key_wraps[0]).toMatchObject({
+  expect(uploadedBodies[0]?.scope_kind).toBe('room')
+  expect(uploadedBodies[0]?.scope_key).toBe('room-asset-1')
+  expect(uploadedBodies[0]?.mime_type).toBe('image/png')
+  expect(typeof uploadedBodies[0]?.ciphertext).toBe('string')
+  expect(uploadedBodies[0].key_wraps[0]).toMatchObject({
     recipient_kind: 'room-epoch',
     recipient_id: 'room-asset-1',
     epoch: 0
   })
-  expect(typeof uploadedBody.key_wraps[0].wrapped_key).toBe('string')
-  expect(boundBody).toEqual({
+  expect(typeof uploadedBodies[0].key_wraps[0].wrapped_key).toBe('string')
+  expect(boundBodies[0]).toEqual({
     scope_kind: 'room',
     scope_key: 'room-asset-1',
     asset_id: 'asset-1'
+  })
+
+  await sessionCard.locator('input[type="file"]').setInputFiles({
+    name: 'session.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 4, 5, 6])
+  })
+  await sessionCard.locator('[data-action="upload-asset"]').click()
+  await expect(sessionCard).toContainText('Bound to asset-2 · image/png · 7 bytes')
+  expect(uploadedBodies[1]?.scope_kind).toBe('session')
+  expect(uploadedBodies[1]?.scope_key).toBe('sess-1')
+  expect(uploadedBodies[1]?.mime_type).toBe('image/png')
+  expect(typeof uploadedBodies[1]?.ciphertext).toBe('string')
+  expect(uploadedBodies[1].key_wraps[0]).toMatchObject({
+    recipient_kind: 'room-epoch',
+    recipient_id: 'room-asset-1',
+    epoch: 0
+  })
+  expect(typeof uploadedBodies[1].key_wraps[0].wrapped_key).toBe('string')
+  expect(boundBodies[1]).toEqual({
+    scope_kind: 'session',
+    scope_key: 'sess-1',
+    asset_id: 'asset-2'
   })
 })
 

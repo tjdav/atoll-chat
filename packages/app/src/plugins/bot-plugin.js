@@ -217,6 +217,7 @@ export default definePlugin({
           capsuleId,
           scopeKind = 'room',
           scopeKey = '',
+          scopeRoomId = '',
           fileBytes,
           mimeType = 'application/octet-stream'
         } = {}) => {
@@ -227,9 +228,6 @@ export default definePlugin({
           }
           if (!['room', 'session', 'user'].includes(scopeKind)) {
             throw Object.assign(new Error('invalid_asset_scope'), { code: 'invalid_asset_scope' })
-          }
-          if (scopeKind === 'session') {
-            throw Object.assign(new Error('session_assets_unavailable'), { code: 'session_assets_unavailable' })
           }
           const encrypted = await assetCrypto.encryptCapsuleAssetBytes(fileBytes)
           const keyWraps = []
@@ -252,14 +250,25 @@ export default definePlugin({
             if (!resolvedScopeKey) {
               throw Object.assign(new Error('asset_scope_key_required'), { code: 'asset_scope_key_required' })
             }
-            const epoch = await currentRoomEpoch(resolvedScopeKey)
+            let roomId = scopeKind === 'session' ? String(scopeRoomId ?? '').trim() : resolvedScopeKey
+            if (scopeKind === 'session' && !roomId) {
+              const sessions = await instanceContext.session.list()
+              const match = (Array.isArray(sessions) ? sessions : []).find((entry) =>
+                String(entry?.id ?? entry?.sessionId ?? '') === resolvedScopeKey
+              )
+              roomId = String(match?.roomId ?? match?.room_id ?? '').trim()
+            }
+            if (!roomId) {
+              throw Object.assign(new Error('session_room_unavailable'), { code: 'session_room_unavailable' })
+            }
+            const epoch = await currentRoomEpoch(roomId)
             const pair = instanceContext.chat.roomPublisherKey
-              ? await instanceContext.chat.roomPublisherKey(resolvedScopeKey, epoch)
+              ? await instanceContext.chat.roomPublisherKey(roomId, epoch)
               : null
             if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
             keyWraps.push({
               recipient_kind: 'room-epoch',
-              recipient_id: resolvedScopeKey,
+              recipient_id: roomId,
               epoch,
               wrapped_key: await assetCrypto.wrapAssetContentKey(encrypted.contentKey, pair.publicKey)
             })

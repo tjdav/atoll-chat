@@ -3,7 +3,7 @@
  * belong in diagnostics disclosures, never in primary user-facing errors.
  */
 const ERROR_KEYS = Object.freeze({
-  session_assets_unavailable: 'bots.assetSessionUnavailable',
+  session_room_unavailable: 'bots.assetScopeRequired',
   asset_mime_not_allowed: 'bots.assetMimeNotAllowed',
   asset_exceeds_slot_max_bytes: 'bots.assetFileTooLarge',
   asset_slot_unbound: 'capsuleHost.assetUnavailable',
