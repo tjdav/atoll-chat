@@ -53,6 +53,10 @@ export default definePlugin({
           await safe(() => instanceContext.secureStorage.clear())
 
           blobCache.clear()
+          await safe(async () => {
+            const { clearVideoStreamCache } = await import('../lib/media/video-stream.js')
+            await clearVideoStreamCache({ all: true })
+          })
           try {
             globalThis.localStorage?.clear?.()
           } catch {}

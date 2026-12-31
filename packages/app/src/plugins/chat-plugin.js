@@ -4597,6 +4597,9 @@ export default definePlugin({
         clearCache() {
           const before = blobCache.stats()
           blobCache.clear()
+          void import('../lib/media/video-stream.js')
+            .then(({ clearVideoStreamCache }) => clearVideoStreamCache({ all: true }))
+            .catch(() => {})
           return { cleared: before.entries }
         },
 
@@ -4610,6 +4613,9 @@ export default definePlugin({
             if (blobCache.remove(row.attachment_id)) cleared += 1
             removeAttachmentThumbnail(row.attachment_id)
           }
+          void import('../lib/media/video-stream.js')
+            .then(({ clearVideoStreamCache }) => clearVideoStreamCache({ roomId }))
+            .catch(() => {})
           return { cleared }
         },
 

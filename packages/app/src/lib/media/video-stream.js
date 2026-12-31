@@ -126,6 +126,27 @@ const setupController = async () => {
   return null
 }
 
+/** Clears memory-only retained stream chunks (all, or for one room). */
+export async function clearVideoStreamCache(options = {}) {
+  if (!isVideoStreamSupported()) return
+  const container = globalThis.navigator?.serviceWorker
+  if (!container) return
+  const targets = new Set([container.controller])
+  try {
+    const registration = await container.getRegistration?.()
+    if (registration?.active) targets.add(registration.active)
+  } catch {}
+  const payload = {
+    type: 'ATOLL_MEDIA_STREAM_CLEAR',
+    all: Boolean(options.all),
+    roomId: typeof options.roomId === 'string' ? options.roomId : ''
+  }
+  for (const target of targets) {
+    if (!target) continue
+    try { target.postMessage(payload) } catch {}
+  }
+}
+
 /** Registers/verifies the streaming service worker ahead of the first tap. */
 export function prewarmVideoStream() {
   if (!isVideoStreamSupported()) return Promise.resolve(null)
@@ -296,6 +317,46 @@ export async function openVideoStream(meta, options = {}) {
               fromByte,
               aheadBytes,
               lookaheadBytes
+            }, [channel.port2])
+          } catch {
+            finish(null)
+          }
+        })
+      },
+      status({ fromByte = 0, aheadBytes = 0 } = {}) {
+        if (closed) return Promise.resolve(null)
+        const channel = new MessageChannel()
+        const requestId = randomStreamId()
+        return new Promise((resolve) => {
+          let settled = false
+          const finish = (value) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            try { channel.port1.onmessage = null } catch {}
+            try { channel.port1.close() } catch {}
+            resolve(value)
+          }
+          const timer = setTimeout(() => finish(null), 1500)
+          channel.port1.onmessage = (event) => {
+            const data = event.data
+            if (data?.type !== 'ATOLL_MEDIA_STREAM_STATUSED' || data.requestId !== requestId) return
+            if (!data.ok) {
+              finish(null)
+              return
+            }
+            finish({
+              cachedBytes: Number(data.cachedBytes) || 0,
+              targetBytes: Number(data.targetBytes) || 0
+            })
+          }
+          try {
+            currentController().postMessage({
+              type: 'ATOLL_MEDIA_STREAM_STATUS',
+              streamId,
+              requestId,
+              fromByte,
+              aheadBytes
             }, [channel.port2])
           } catch {
             finish(null)

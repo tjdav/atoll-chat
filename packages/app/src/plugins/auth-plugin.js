@@ -209,6 +209,10 @@ export default definePlugin({
 
       const clearLocalSession = async (instanceContext) => {
         clearSessionToken()
+        try {
+          const { clearVideoStreamCache } = await import('../lib/media/video-stream.js')
+          await clearVideoStreamCache({ all: true })
+        } catch {}
         clearRouteSnapshot(globalThis.localStorage)
         try {
           await instanceContext.secureStorage.delete('session_token')

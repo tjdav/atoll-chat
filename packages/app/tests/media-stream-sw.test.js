@@ -423,6 +423,73 @@ test('closing a stream rejects pending prebuffer waiters', async () => {
   await assert.rejects(() => wait, /Stream closed|closed|Abort/i)
 })
 
+test('bufferProgress reports cached bytes for active prebuffer targets', async () => {
+  const fixture = await makeFixture(500_000)
+  const manager = createMediaStreamManager({
+    fetchImpl: fixture.fetchImpl,
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_progress', fixture.meta, 'token', 'client-1')
+  const before = manager.bufferProgress('stream_progress', 0, 300_000, 'client-1')
+  assert.equal(before.cachedBytes, 0)
+  assert.equal(before.targetBytes, Math.ceil(300_000 / 16384) * 16384)
+  const result = await manager.setWindow('stream_progress', 0, 300_000, 'client-1', true)
+  assert.equal(result.ready, true)
+  const after = manager.bufferProgress('stream_progress', 0, 300_000, 'client-1')
+  assert.equal(after.cachedBytes, after.targetBytes)
+  manager.closeStream('stream_progress', 'client-1')
+})
+
+test('retained cache reuses chunks across close and reopen while old URLs stay 404', async () => {
+  const fixture = await makeFixture(200_000)
+  const manager = createMediaStreamManager({
+    fetchImpl: fixture.fetchImpl,
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_retain_1', fixture.meta, 'token', 'client-1')
+  const first = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_retain_1'), 'client-1')
+  assert.deepEqual([...(await readAll(first))], [...fixture.plaintext])
+  const fetchedBefore = fixture.calls.length
+  assert.equal(manager.closeStream('stream_retain_1', 'client-1'), true)
+  const oldResponse = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_retain_1', {
+    headers: { Range: 'bytes=0-9' }
+  }), 'client-1')
+  assert.equal(oldResponse.status, 404)
+  manager.openStream('stream_retain_2', fixture.meta, 'token', 'client-1')
+  const second = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_retain_2'), 'client-1')
+  assert.deepEqual([...(await readAll(second))], [...fixture.plaintext])
+  assert.equal(fixture.calls.length, fetchedBefore)
+  manager.closeStream('stream_retain_2', 'client-1')
+})
+
+test('retained cache expires by idle TTL and can be cleared by room', async () => {
+  const fixture = await makeFixture(40_000)
+  const manager = createMediaStreamManager({
+    retainedIdleMs: 25,
+    fetchImpl: fixture.fetchImpl,
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_ttl_1', fixture.meta, 'token', 'client-1')
+  const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_ttl_1', {
+    headers: { Range: 'bytes=0-1000' }
+  }), 'client-1')
+  await readAll(response)
+  const before = fixture.calls.length
+  manager.closeStream('stream_ttl_1', 'client-1')
+  assert.equal(manager.stats().retainedEntries, 1)
+  await new Promise((resolve) => setTimeout(resolve, 45))
+  assert.equal(manager.stats().retainedEntries, 0)
+  manager.openStream('stream_ttl_2', fixture.meta, 'token', 'client-1')
+  const refetched = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_ttl_2', {
+    headers: { Range: 'bytes=0-1000' }
+  }), 'client-1')
+  await readAll(refetched)
+  assert.ok(fixture.calls.length > before)
+  manager.closeStream('stream_ttl_2', 'client-1')
+  assert.equal(manager.clearRetained('room-1'), 1)
+  assert.equal(manager.stats().retainedEntries, 0)
+})
+
 test('a cross-origin attachment origin is used for native shell streaming', async () => {
   const fixture = await makeFixture(20_000)
   const urls = []
