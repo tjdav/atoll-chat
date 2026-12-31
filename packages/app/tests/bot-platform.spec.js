@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { openApp } from './helpers/open-app.js'
+import { generateUserKeyPair } from '../src/lib/bot/crypto.js'
 
 const audit = async (page, name) => {
   const results = await new AxeBuilder({ page }).analyze()
@@ -653,4 +654,126 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y',
     scope_key: 'room-asset-1',
     asset_id: 'asset-1'
   })
+})
+
+test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  const botKeys = generateUserKeyPair()
+  let commandBody = null
+  const source = '<template><div class="slot-widget"><ui-text token="label"></ui-text><ui-button action="ping">Ping</ui-button></div></template><script type="module">export const getters = { label: ({ state }) => state.label ?? "Docked Widget" }</script>'
+  const meta = {
+    ...BOT_META,
+    displayName: 'Slot Bot',
+    handle: 'slot-bot',
+    surfaces: [
+      { id: 'header-widget', kind: 'slot', scope: 'room', slot: 'chat.headerActions', label: 'Header Widget' },
+      { id: 'main', kind: 'modal', scope: 'room', label: 'Main Modal' }
+    ],
+    actions: [{ name: 'ping', description: 'Ping', argsSchema: { type: 'object', properties: {} } }],
+    keyBundle: { version: 1, botCommandPubkey: botKeys.publicKey }
+  }
+  const grant = {
+    ...GRANT,
+    room_id: 'room-slot-1',
+    capsule_name: 'Slot Bot',
+    capsule_handle: 'slot-bot'
+  }
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/encryption-key$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'encryption_key_not_registered' }) })
+  })
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'room-slot-1', name: 'Slot Room' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        rooms: [{ id: 'room-slot-1', name: 'Slot Room', current_user_role: 'owner', metadata_version: 1 }]
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-slot-1\/bots$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ grants: [grant] })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(meta)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-1\/versions\/1\.0\.0\/manifest$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      capsuleId: 'cap-1',
+      version: '1.0.0',
+      handle: 'slot-bot',
+      actions: meta.actions,
+      ui: { componentTag: 'x-slot-widget', source }
+    })
+  }))
+  await page.route(/\/api\/v1\/surfaces\/header-widget\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
+  await page.route(/\/api\/v1\/surfaces\/main\/state$/, (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'surface_not_found' })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-slot-1\/bot-commands$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    commandBody = route.request().postDataJSON()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ command_id: 'cmd-1', state: 'queued' })
+    })
+  })
+  await page.route(/\/api\/v1\/users\/me\/commands\/cmd-1$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'cmd-1', state: 'completed', result_ciphertext: null })
+  }))
+
+  await openApp(page, '/app/')
+  const roomId = await createEmptyRoom(page, 'Slot Room')
+  expect(roomId).toBe('room-slot-1')
+
+  const slotWidget = page.locator('chat-room-header slot-host[name="chat.headerActions"] capsule-surface-host .capsule-surface[data-kind="slot"]')
+  await expect(slotWidget).toBeVisible()
+  await expect(slotWidget.locator('.slot-widget')).toContainText('Docked Widget')
+  await audit(page, 'docked capsule slot surface')
+
+  await slotWidget.locator('ui-button').click()
+  await expect.poll(() => commandBody).toBeTruthy()
+  expect(commandBody.bot_id).toBe('bot-1')
+  expect(commandBody.action).toBe('ping')
+  expect(commandBody.origin.capsule_id).toBe('cap-1')
+
+  await openApp(page, `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=capsule-surfaces`)
+  const modal = page.locator('bots-capsule-surfaces-modal')
+  await expect(modal).toBeVisible()
+  await expect(modal.locator('button[data-surface-id="main"]')).toBeVisible()
+  await expect(modal.locator('button[data-surface-id="header-widget"]')).toHaveCount(0)
 })

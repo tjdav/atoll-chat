@@ -40,8 +40,9 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Native shell docking for embedded Capsule surface kinds (`rail`, `list`, `detail`, `slot`) and
-  full modal/floating/sheet/popover mobile/a11y behavior E2E coverage.
+- Native shell docking for embedded Capsule surface kinds `rail`, `list`, and `detail` (slot
+  surfaces dock into matching shell slots) and full modal/floating/sheet/popover mobile/a11y
+  behavior E2E coverage.
 - Live-server browser E2E traversal crossing builder, runtime and engine from the UI remains
   future work; builder, grants, generated surface mounting, inbox preferences, asset binding and
   operator console response/decrypt flows have mocked app-suite coverage in

@@ -158,6 +158,8 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:493` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; axe audit. |
 | Embedded surface shell docking and full mobile/a11y surface matrix | - | - | gap | Modal/host presentation exists; true shell docking for rail/list/detail/slot pending. |
 
+| Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:659` | covered | Docks into chat header slot, sends command, hides from modal catalog; axe audit. |
+
 ### security
 
 | Aspect | Layer | Tests | Status | Notes |
