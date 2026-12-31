@@ -66,7 +66,7 @@ async function createEmptyRoom (page, name) {
   return page.evaluate(() => new URLSearchParams(location.search).get('id'))
 }
 
-test('room bot grants edit capabilities and persist surface visibility @chat @a11y', async ({ page }) => {
+test('room bot grants edit capabilities and persist surface visibility @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
@@ -143,7 +143,7 @@ test('room bot grants edit capabilities and persist surface visibility @chat @a1
   expect(patchedMetadata.metadata.length).toBeGreaterThan(0)
 })
 
-test('capsule surface modal mounts generated UI and renders runtime state shell @chat @a11y', async ({ page }) => {
+test('capsule surface modal mounts generated UI and renders runtime state shell @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
@@ -224,7 +224,7 @@ test('capsule surface modal mounts generated UI and renders runtime state shell 
   await expect(modal.locator('button[data-surface-id="main"]')).toBeVisible()
 })
 
-test('bot inbox preferences enforce opt-in block behavior @settings @a11y', async ({ page }) => {
+test('bot inbox preferences enforce opt-in block behavior @settings @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
@@ -343,7 +343,7 @@ test('bot inbox preferences enforce opt-in block behavior @settings @a11y', asyn
   })
 })
 
-test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat @a11y', async ({ page }) => {
+test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   const matchBodies = []
   const composeBodies = []
@@ -540,7 +540,7 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
   expect(activatedVersion).toBe('1.0.0')
 })
 
-test('bot detail uploads, binds and shows room/session asset slots @chat @a11y', async ({ page }) => {
+test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   const assetSlots = [
     { id: 'cover', type: 'image', scope: 'room', required: false, label: 'Cover', mimeTypes: ['image/png'], maxBytes: 100000 },
@@ -705,7 +705,7 @@ test('bot detail uploads, binds and shows room/session asset slots @chat @a11y',
   })
 })
 
-test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y', async ({ page }) => {
+test('capsule slot surfaces dock into shell slots and emit actions @chat @a11y @responsive', async ({ page }) => {
   await seedSession(page)
   const botKeys = generateUserKeyPair()
   let commandBody = null

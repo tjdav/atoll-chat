@@ -43,10 +43,11 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Broader adversarial/fuzz, sustained load/stress and browser accessibility matrices beyond the
-  focused `bot_m5_security_limits` / `bot_m5_command_concurrency` checks and existing server/client
-  suites. Bot-specific backup/restore coverage lives in `bot_m5_backup_restore`; delete cascades
-  live in `bot_m5_lifecycle_cascades`.
+- Broader adversarial/fuzz and sustained load/stress matrices beyond the focused
+  `bot_m5_security_limits` / `bot_m5_command_concurrency` checks and existing server/client suites.
+  Bot-specific backup/restore coverage lives in `bot_m5_backup_restore`; delete cascades live in
+  `bot_m5_lifecycle_cascades`. Bot management screens and surface hosts have desktop/tablet/mobile
+  axe audits in the app suite; the live browser flow does not yet run a separate axe audit.
 
 Reserved/deferred features remain out of scope: public Capsule gallery/publishing, machine-owner
 API tokens, `device`/`thread` scopes, room-less Capsules, operator assignment/escalation/

@@ -150,15 +150,15 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 
 | Aspect | Layer | Tests | Status | Notes |
 |---|---|---|---|---|
-| Room bot grants, capability edits, surface visibility persistence | app | `bot-platform.spec.js:68` | covered | Mocked API; includes axe audit. |
-| Capsule surface catalog and generated UI mount | app | `bot-platform.spec.js:145` | covered | Mounts validated generated component with mocked manifest; axe audit. |
-| Bot inbox preferences opt-in/block behavior | app | `bot-platform.spec.js:226` | covered | Blocking clears and disables DM opt-in; axe audit. |
-| Operator console payload decrypt + encrypted response | app | `bot-operator-console.spec.js:19` | covered | Mocked queue APIs; verifies response envelope with bot key; axe audit. |
-| Capsule builder match/compose/preview/dry-run UI/deploy | app | `bot-platform.spec.js:345` | covered | Mocked builder APIs; validates preview mount and deploy payload; axe audit. |
-| Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:493` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; axe audit. |
-| Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:659` | covered | Docks into chat header slot, sends command, hides from modal catalog; axe audit. |
-| Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:781` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
-| Capsule overlay surface focus, Escape and floating drag behavior | app | `bot-platform.spec.js:956` | covered | Modal/sheet/popover/floating dialog semantics, focus trap, Escape/focus restore, floating drag persistence across mobile/tablet/desktop; axe audits. |
+| Room bot grants, capability edits, surface visibility persistence | app | `bot-platform.spec.js:69` | covered | Mocked API; desktop/tablet/mobile axe audits. |
+| Capsule surface catalog and generated UI mount | app | `bot-platform.spec.js:146` | covered | Mounts validated generated component with mocked manifest; desktop/tablet/mobile axe audits. |
+| Bot inbox preferences opt-in/block behavior | app | `bot-platform.spec.js:227` | covered | Blocking clears and disables DM opt-in; desktop/tablet/mobile axe audits. |
+| Operator console payload decrypt + encrypted response | app | `bot-operator-console.spec.js:18` | covered | Mocked queue APIs; verifies response envelope with bot key; desktop/tablet/mobile audit plus mobile list navigation. |
+| Capsule builder match/compose/preview/dry-run UI/deploy | app | `bot-platform.spec.js:346` | covered | Mocked builder APIs; validates preview mount and deploy payload; desktop/tablet/mobile axe audits. |
+| Bot asset slot upload/bind + room/session selectors | app | `bot-platform.spec.js:543` | covered | Mocked APIs; verifies upload ciphertext/key-wrap and bind payload; desktop/tablet/mobile axe audits. |
+| Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:708` | covered | Docks into chat header slot, sends command, hides from modal catalog; desktop/tablet/mobile axe audits. |
+| Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:830` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
+| Capsule overlay surface focus, Escape and floating drag behavior | app | `bot-platform.spec.js:1005` | covered | Modal/sheet/popover/floating dialog semantics, focus trap, Escape/focus restore, floating drag persistence across mobile/tablet/desktop; axe audits. |
 | Capsule build/deploy/provision/grant/surface action/result | live | `bot-platform-live.spec.js:13` | covered | Real Rust server + SQLite, bobtail-engine and bot runtime (`ATOLL_E2E_BOTS=1`); verifies activated version, room grant, generated UI action and decrypted durable result. |
 
 ### security
