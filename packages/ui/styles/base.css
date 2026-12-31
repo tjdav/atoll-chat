@@ -260,6 +260,12 @@ html[data-privacy="hidden"] body::after {
   backdrop-filter: blur(24px);
 }
 
+/* Coralite scopes component keyframes inside @scope, where WebView ignores
+   them; define the shared spinner rotation globally so it visibly animates. */
+@keyframes ui-spinner-rotate {
+  to { transform: rotate(360deg); }
+}
+
 @keyframes ui-icon-spin {
   to { transform: rotate(360deg); }
 }

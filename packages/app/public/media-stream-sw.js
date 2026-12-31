@@ -227,7 +227,6 @@ export function createMediaStreamManager(options = {}) {
           Range: `bytes=${start}-${end}`,
           authorization: `Bearer ${token}`
         },
-        cache: 'no-store',
         signal: stream.abortController.signal
       }
     )
@@ -245,19 +244,6 @@ export function createMediaStreamManager(options = {}) {
     const slice = body.subarray(normalized.offset, normalized.offset + normalized.length)
     if (slice.byteLength !== normalized.length) throw new Error('Attachment range response is truncated')
     return slice
-  }
-
-  const deriveCryptoFromHeader = (stream, header) => {
-    if (!stream.cryptPromise) {
-      stream.cryptPromise = deriveC2spKeys(header, stream.inputKey, {
-        purpose: stream.purpose,
-        roomId: stream.roomId
-      }).catch((error) => {
-        stream.cryptPromise = null
-        throw error
-      })
-    }
-    return stream.cryptPromise
   }
 
   const ensureCrypto = (stream) => {
@@ -292,11 +278,33 @@ export function createMediaStreamManager(options = {}) {
         let ciphertext
         if (first === 0 && !stream.cryptPromise) {
           // The common first range request can carry the C2SP header and the
-          // first chunk batch in one round trip.
-          const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last))
-          if (combined.byteLength < HEADER_SIZE) throw new Error('C2SP header is truncated')
-          crypt = await deriveCryptoFromHeader(stream, combined.subarray(0, HEADER_SIZE))
-          ciphertext = combined.subarray(HEADER_SIZE)
+          // first chunk batch in one round trip. Publish a shared promise
+          // immediately so concurrent prefetch batches wait for this header
+          // instead of issuing a second header request.
+          let resolveCrypto
+          let rejectCrypto
+          const cryptDeferred = new Promise((resolve, reject) => {
+            resolveCrypto = resolve
+            rejectCrypto = reject
+          })
+          cryptDeferred.catch(() => {})
+          stream.cryptPromise = cryptDeferred
+          try {
+            const combined = await fetchEncryptedRange(stream, 0, chunkCipherEnd(stream, last))
+            if (combined.byteLength < HEADER_SIZE) throw new Error('C2SP header is truncated')
+            const derived = await deriveC2spKeys(combined.subarray(0, HEADER_SIZE), stream.inputKey, {
+              purpose: stream.purpose,
+              roomId: stream.roomId
+            })
+            if (stream.cryptPromise === cryptDeferred) stream.cryptPromise = derived
+            resolveCrypto(derived)
+            crypt = derived
+            ciphertext = combined.subarray(HEADER_SIZE)
+          } catch (error) {
+            if (stream.cryptPromise === cryptDeferred) stream.cryptPromise = null
+            rejectCrypto(error)
+            throw error
+          }
         } else {
           const start = chunkCipherStart(stream, first)
           const end = chunkCipherEnd(stream, last)
@@ -378,7 +386,34 @@ export function createMediaStreamManager(options = {}) {
   const createBody = (stream, start, end) => {
     let offset = start
     let cancelled = false
-    const batchChunks = 16
+    const startupChunks = 32
+    const batchChunks = 128
+    const prefetchBatches = 3
+    const lastRangeChunk = Math.floor(end / CHUNK_SIZE)
+    let nextPrefetchChunk = Math.floor(start / CHUNK_SIZE)
+    let prefetchScheduled = false
+    let prefetchTimer = null
+    const schedulePrefetch = (lastChunk, delayMs = 0) => {
+      if (cancelled) return
+      if (nextPrefetchChunk <= lastChunk) nextPrefetchChunk = lastChunk + 1
+      const run = () => {
+        prefetchTimer = null
+        if (cancelled) return
+        const windowEnd = Math.min(lastRangeChunk, lastChunk + batchChunks * prefetchBatches)
+        while (nextPrefetchChunk <= windowEnd) {
+          const prefetchFirst = nextPrefetchChunk
+          const prefetchLast = Math.min(lastRangeChunk, prefetchFirst + batchChunks - 1)
+          nextPrefetchChunk = prefetchLast + 1
+          void getChunks(stream, prefetchFirst, prefetchLast).catch(() => {})
+        }
+      }
+      if (delayMs > 0) {
+        if (prefetchTimer) clearTimeout(prefetchTimer)
+        prefetchTimer = setTimeout(run, delayMs)
+      } else {
+        run()
+      }
+    }
     return new ReadableStream({
       async pull(controller) {
         if (cancelled) return
@@ -387,7 +422,8 @@ export function createMediaStreamManager(options = {}) {
           return
         }
         const firstChunk = Math.floor(offset / CHUNK_SIZE)
-        const lastChunk = Math.min(Math.floor(end / CHUNK_SIZE), firstChunk + batchChunks - 1)
+        const pullBatchChunks = offset === start ? startupChunks : batchChunks
+        const lastChunk = Math.min(lastRangeChunk, firstChunk + pullBatchChunks - 1)
         try {
           const chunks = await getChunks(stream, firstChunk, lastChunk)
           if (cancelled) return
@@ -406,6 +442,13 @@ export function createMediaStreamManager(options = {}) {
           }
           offset = endGlobal + 1
           controller.enqueue(output)
+          if (!prefetchScheduled) {
+            prefetchScheduled = true
+            // Let metadata/tail range requests take priority over bulk prefetch.
+            schedulePrefetch(lastChunk, 500)
+          } else {
+            schedulePrefetch(lastChunk)
+          }
           if (offset > end) controller.close()
         } catch (error) {
           if (!cancelled) controller.error(error)
@@ -413,6 +456,10 @@ export function createMediaStreamManager(options = {}) {
       },
       cancel() {
         cancelled = true
+        if (prefetchTimer) {
+          clearTimeout(prefetchTimer)
+          prefetchTimer = null
+        }
       }
     }, { highWaterMark: 2 })
   }

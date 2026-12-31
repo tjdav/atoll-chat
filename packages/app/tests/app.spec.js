@@ -4112,12 +4112,18 @@ test('media viewer opens immediately with a placeholder and reuses cached media 
     return {
       name: style.animationName,
       duration: style.animationDuration,
-      iterations: style.animationIterationCount
+      iterations: style.animationIterationCount,
+      animations: el.getAnimations().map((animation) => ({
+        name: animation.animationName,
+        playState: animation.playState
+      }))
     }
   })
   expect(spinnerAnimation.name).toBe('ui-spinner-rotate')
   expect(spinnerAnimation.iterations).toBe('infinite')
   expect(Number.parseFloat(spinnerAnimation.duration)).toBeGreaterThan(0.5)
+  expect(spinnerAnimation.animations.some((animation) =>
+    animation.name === 'ui-spinner-rotate' && animation.playState === 'running')).toBe(true)
   await expect(preview).toBeHidden()
 
   // Releasing the encrypted attachment lets the full image replace the blur.
