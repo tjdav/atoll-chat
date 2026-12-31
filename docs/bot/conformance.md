@@ -42,7 +42,7 @@ about gaps that remain open; rejected/reserved features stay in
 
 - Native shell docking for embedded Capsule surface kinds (`rail`, `list`, `detail`, `slot`) and
   full modal/floating/sheet/popover mobile/a11y behavior E2E coverage.
-- Browser-level Playwright E2E traversal for Capsule builder and asset binding flows; grants,
+- Browser-level Playwright E2E traversal for Capsule asset binding flows; builder, grants,
   generated surface mounting, inbox preferences and operator console response/decrypt flows now
   have mocked app-suite coverage in `packages/app/tests/bot-platform.spec.js` and
   `packages/app/tests/bot-operator-console.spec.js`.

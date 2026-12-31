@@ -341,3 +341,151 @@ test('bot inbox preferences enforce opt-in block behavior @settings @a11y', asyn
     muted: true
   })
 })
+
+test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  const matchBodies = []
+  const composeBodies = []
+  let deployBody = null
+  let previewBody = null
+  const previewSource = '<template><div class="magic-8-ball"><ui-text token="result"></ui-text><ui-button action="shake">Ask</ui-button></div></template><script type="module">export const getters = { result: ({ state }) => state.result ?? "Ask the Magic 8-Ball" }</script>'
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/encryption-key$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'encryption_key_not_registered' }) })
+  })
+  await page.route(/\/api\/v1\/capsules$/, (route) => {
+    if (route.request().method() === 'POST') {
+      deployBody = route.request().postDataJSON()
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'cap-new', name: deployBody.name, handle: deployBody.handle, status: 'provisioning' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ capsules: [] })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/match$/, (route) => {
+    matchBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'match',
+        recipeId: 'magic-8-ball',
+        confidence: 0.92,
+        recipe: {
+          id: 'magic-8-ball',
+          label: 'Magic 8-Ball',
+          description: 'Answers questions',
+          capabilities: ['read_commands']
+        }
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/compose$/, (route) => {
+    composeBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'composition',
+        draftId: 'draft-1',
+        recipeId: 'magic-8-ball',
+        recipeVersion: '1.0.0',
+        recipe: {
+          label: 'Magic 8-Ball',
+          description: 'Answers questions',
+          capabilities: ['read_commands']
+        },
+        capabilities: ['read_commands'],
+        slots: {},
+        provenance: { mode: 'recipe', engineVersion: '0.1.0' }
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/preview$/, (route) => {
+    previewBody = route.request().postDataJSON()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'preview',
+        synthetic: true,
+        sideEffects: false,
+        trigger: 'shake',
+        result: { type: 'text' },
+        effects: [{ type: 'reply-local' }],
+        stateDiffs: []
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kind: 'preview',
+      ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+      manifest: {
+        capsuleId: 'cap-new',
+        version: '0.1.0',
+        handle: 'magic-8-ball',
+        actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+      }
+    })
+  }))
+
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await expect(page.locator('bots-list-view')).toBeVisible()
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-builder-modal')
+  await expect(builder).toBeVisible()
+
+  await builder.locator('textarea').first().fill('magic 8 ball')
+  await builder.getByRole('button', { name: 'Match recipe' }).click()
+  await expect(builder.locator('.bots-builder__status').first()).toContainText('Match complete.')
+  await expect(builder.locator('.bots-builder__section').filter({ hasText: 'Recipe match' })).toContainText('Magic 8-Ball')
+  expect(matchBodies).toEqual([{ intent: 'magic 8 ball' }])
+
+  await builder.getByRole('button', { name: 'Compose', exact: true }).click()
+  await expect(builder.locator('.bots-builder__status').first()).toContainText('Composition prepared.')
+  expect(composeBodies[0].intent).toBe('magic 8 ball')
+  expect(composeBodies[0].recipeId).toBe('magic-8-ball')
+
+  await builder.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(builder.locator('.bots-builder__status').first()).toContainText('Preview ready.')
+  expect(previewBody).toEqual({ draftId: 'draft-1' })
+
+  await builder.locator('[data-action="preview-builder-ui"]').click()
+  await expect(builder.locator('.bots-builder__ui-preview .magic-8-ball')).toBeVisible()
+  await expect(builder.locator('.bots-builder__ui-preview')).toContainText('Ask the Magic 8-Ball')
+  await audit(page, 'capsule builder preview')
+
+  await builder.getByLabel('Capsule name').fill('Magic 8-Ball')
+  await builder.getByLabel('I approve this composition and its capability list').check()
+  await builder.getByRole('button', { name: 'Deploy Capsule' }).click()
+  await expect(builder).toHaveCount(0)
+  expect(deployBody?.name).toBe('Magic 8-Ball')
+  expect(deployBody?.draft_id).toBe('draft-1')
+  expect(deployBody?.approved_composition?.kind).toBe('composition')
+})
