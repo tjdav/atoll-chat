@@ -162,7 +162,7 @@
   }
 
   export async function client({ refs, state, call, chat, extensions, platform, router, i18n, crypto, auth, notificationRouter, signal }) {
-    const { acquireLocalMedia, acquireNextVideoTrack } = await import('../../../lib/realtime/webrtc-media.js')
+    const { acquireLocalMedia, acquireNextVideoTrack, canSwitchCamera } = await import('../../../lib/realtime/webrtc-media.js')
     const { buildMemberNameSnapshot, memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
     const { callTargetInitials, pickCallTargetId } = await import('../../../lib/calls/call-targets.js')
     const { fetchRoomMembers } = await import('../../../lib/chat/room-members.js')
@@ -181,7 +181,7 @@
       (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
     const phone = isPhoneDevice()
     state.presentation = platform.category() === 'mobile' ? 'fullscreen' : 'modal'
-    state.canFlip = (platform.category() ?? 'desktop') !== 'desktop'
+    state.canFlip = false
     state.hideSpeaker = !phone
     state.speakerOn = phone ? false : true
     state.previewStatus = i18n.t('calls.you')
@@ -229,6 +229,7 @@
         previewStream = res.stream
         previewVideo.srcObject = res.stream
         state.hasPreviewStream = true
+        state.canFlip = await canSwitchCamera({ localStream: res.stream })
         void previewVideo.play?.().catch(() => {})
       } else {
         state.hasPreviewStream = false

@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import {
   acquireLocalMedia,
   acquireNextVideoTrack,
+  canSwitchCamera,
   createPeerManager,
   signSignalEnvelope,
   verifySignalEnvelope
@@ -1090,4 +1091,82 @@ test('acquireNextVideoTrack cycles cameras and peerManager.switchCamera swaps th
   assert.equal(switched, true)
   assert.equal(manager.getLocalStream().getVideoTracks()[0], newTrack)
   assert.equal(oldTrack.stopped, true)
+})
+
+test('acquireNextVideoTrack rejects placeholder tracks and tries the next camera', async () => {
+  const oldTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-a', width: 480, height: 640 }) }
+  const badTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-b', width: 2, height: 2 }) }
+  const goodTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-c', width: 640, height: 480 }) }
+  const localStream = { getVideoTracks: () => [oldTrack], getTracks: () => [oldTrack] }
+  const tried = []
+  const mediaDevices = {
+    enumerateDevices: async () => [
+      { kind: 'videoinput', deviceId: 'cam-a' },
+      { kind: 'videoinput', deviceId: 'cam-b' },
+      { kind: 'videoinput', deviceId: 'cam-c' }
+    ],
+    getUserMedia: async (constraints) => {
+      tried.push(constraints.video.deviceId.exact)
+      const track = constraints.video.deviceId.exact === 'cam-b' ? badTrack : goodTrack
+      return { getTracks: () => [track], getVideoTracks: () => [track] }
+    }
+  }
+  const next = await acquireNextVideoTrack({ localStream, mediaDevices })
+  assert.equal(next, goodTrack)
+  assert.deepEqual(tried, ['cam-b', 'cam-c'])
+  assert.equal(badTrack.stopped, true)
+  assert.equal(oldTrack.stopped, false)
+})
+
+test('peerManager.switchCamera rolls back when a sender rejects the replacement track', async () => {
+  const oldTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-a', width: 480, height: 640 }) }
+  const newTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-b', width: 640, height: 480 }) }
+  const tracks = [oldTrack]
+  const localStream = {
+    getTracks: () => [...tracks],
+    getVideoTracks: () => [...tracks],
+    removeTrack: (track) => { const i = tracks.indexOf(track); if (i >= 0) tracks.splice(i, 1) },
+    addTrack: (track) => tracks.push(track)
+  }
+  const replaceCalls = []
+  class FakePeerConnection {
+    constructor () { this.signalingState = 'stable'; this.connectionState = 'connected' }
+    addTrack () {}
+    getSenders () {
+      return [{
+        track: oldTrack,
+        async replaceTrack (track) {
+          replaceCalls.push(track)
+          if (track === newTrack) throw new Error('replace failed')
+        }
+      }]
+    }
+    close () {}
+  }
+  const manager = createPeerManager({ localStream, PeerConnectionCtor: FakePeerConnection })
+  await manager.connectPeer('u2:client', { polite: true })
+  const mediaDevices = {
+    enumerateDevices: async () => [
+      { kind: 'videoinput', deviceId: 'cam-a' },
+      { kind: 'videoinput', deviceId: 'cam-b' }
+    ],
+    getUserMedia: async () => ({ getTracks: () => [newTrack], getVideoTracks: () => [newTrack] })
+  }
+  const switched = await manager.switchCamera({ mediaDevices })
+  assert.equal(switched, false)
+  assert.equal(manager.getLocalStream().getVideoTracks()[0], oldTrack)
+  assert.equal(newTrack.stopped, true)
+  assert.equal(oldTrack.stopped, false)
+  assert.deepEqual(replaceCalls, [newTrack])
+})
+
+test('canSwitchCamera reports multiple inputs or facingMode capability', async () => {
+  assert.equal(await canSwitchCamera({
+    mediaDevices: { enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'a' }] }
+  }), false)
+  assert.equal(await canSwitchCamera({
+    mediaDevices: { enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'a' }, { kind: 'videoinput', deviceId: 'b' }] }
+  }), true)
+  const track = { kind: 'video', getCapabilities: () => ({ facingMode: ['user', 'environment'] }) }
+  assert.equal(await canSwitchCamera({ localStream: { getVideoTracks: () => [track] } }), true)
 })

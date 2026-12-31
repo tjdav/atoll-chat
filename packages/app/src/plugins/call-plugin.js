@@ -20,7 +20,7 @@ export default definePlugin({
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { getClientId } = await import('../lib/auth/client-id.js')
-      const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
+      const { acquireLocalMedia, canSwitchCamera, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
       const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
@@ -484,6 +484,7 @@ export default definePlugin({
             const initialSpeaker = opts.speakerOn !== undefined ? Boolean(opts.speakerOn) : false
 
             const media = await acquireLocalMedia({ audio: true, video: initialVideo })
+            const canFlip = await canSwitchCamera({ localStream: media.stream })
             const activeCallId = serverData.call_id ?? callId
 
             const myUserId = getMyUserId()
@@ -646,6 +647,7 @@ export default definePlugin({
               mode,
               muted: initialMuted,
               videoEnabled: initialVideo,
+              canFlip,
               speakerOn: initialSpeaker,
               minimized: false,
               participants: [...participantIds],
@@ -830,6 +832,12 @@ export default definePlugin({
           async switchCamera() {
             if (!active) return false
             const switched = await peerManager?.switchCamera?.()
+            if (!switched && active.videoEnabled) {
+              instanceContext.storeActions.set('toast', {
+                message: instanceContext.i18n.t('calls.switchCameraUnavailable'),
+                kind: 'error'
+              })
+            }
             if (switched) notify()
             return Boolean(switched)
           },
@@ -869,7 +877,8 @@ export default definePlugin({
                 }
               }
               if (!active || active.callId !== callId) return false
-              active = { ...active, videoEnabled: true }
+              const canFlip = await canSwitchCamera({ localStream: peerManager?.getLocalStream?.() ?? null })
+              active = { ...active, videoEnabled: true, canFlip }
               peerManager?.setVideoEnabled(true)
               void broadcastVideoState?.(true)
             } else {

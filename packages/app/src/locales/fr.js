@@ -164,6 +164,7 @@ export default Object.freeze({
   'calls.mediaNoDevice': 'Pas de micro/caméra — écoute seule',
   'calls.callWithRoom': '{type} · {room}',
   'calls.waitingVideo': 'En attente de la vidéo distante…',
+  'calls.switchCameraUnavailable': 'Impossible de changer de caméra',
   'calls.you': 'Vous',
   'calls.cameraDenied': 'Accès à la caméra refusé',
   'calls.cameraUnavailable': 'Aucune caméra disponible',

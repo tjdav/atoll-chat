@@ -72,14 +72,88 @@ export async function verifySignalEnvelope(envelope, rawPublicKeyBytes) {
   }
 }
 
+/** A real camera track must produce frames, not a 0x0/2x2 placeholder. */
+const MIN_VIDEO_DIMENSION = 16
+
+const trackHasUsableDimensions = (track) => {
+  const settings = track?.getSettings?.() ?? {}
+  const width = Number(settings.width)
+  const height = Number(settings.height)
+  for (const value of [width, height]) {
+    if (Number.isFinite(value) && value > 0 && value < MIN_VIDEO_DIMENSION) return false
+  }
+  return true
+}
+
 /**
- * Pick the next local video track (deviceId cycle or facingMode flip) and
- * return it without touching the existing stream yet. Returns null when no
- * alternative camera exists.
+ * Confirms a candidate video track is live and able to render real frames.
+ * Uses a detachable probe element when a DOM exists, otherwise relies on the
+ * track settings (for pure unit tests).
+ */
+export async function probeVideoTrack (track, {
+  timeoutMs = 1500,
+  doc = globalThis.document,
+  MediaStreamCtor = globalThis.MediaStream
+} = {}) {
+  if (!track || track.readyState === 'ended') return false
+  if (!trackHasUsableDimensions(track)) return false
+  if (!doc || typeof doc.createElement !== 'function' || typeof MediaStreamCtor !== 'function') return true
+  const video = doc.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.srcObject = new MediaStreamCtor([track])
+  const loaded = new Promise((resolve) => {
+    const done = () => resolve()
+    video.addEventListener?.('loadeddata', done, { once: true })
+    video.addEventListener?.('playing', done, { once: true })
+    video.addEventListener?.('resize', done, { once: true })
+    setTimeout(done, timeoutMs)
+  })
+  try {
+    await video.play?.().catch?.(() => {})
+    await loaded
+    const width = Number(video.videoWidth) || 0
+    const height = Number(video.videoHeight) || 0
+    return width >= MIN_VIDEO_DIMENSION && height >= MIN_VIDEO_DIMENSION
+  } catch {
+    return false
+  } finally {
+    try { video.pause?.() } catch {}
+    try { video.srcObject = null } catch {}
+  }
+}
+
+/**
+ * Returns whether this device/browser currently exposes more than one usable
+ * camera (or a track whose facingMode capability can flip).
+ */
+export async function canSwitchCamera ({
+  localStream = null,
+  mediaDevices = globalThis.navigator?.mediaDevices
+} = {}) {
+  const current = localStream?.getVideoTracks?.()?.[0] ?? null
+  const facing = current?.getCapabilities?.()?.facingMode
+  if (Array.isArray(facing) && facing.length > 1) return true
+  if (!mediaDevices || typeof mediaDevices.enumerateDevices !== 'function') return false
+  try {
+    const devices = await mediaDevices.enumerateDevices()
+    return devices.filter((device) => device.kind === 'videoinput').length > 1
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Pick the next local video track by cycling video inputs or flipping
+ * facingMode. Candidates are validated before returning; placeholder tracks
+ * (for example 2x2 frames from a failed WebView camera switch) are rejected
+ * and the next candidate is tried. Returns null when no alternative works.
  */
 export async function acquireNextVideoTrack ({
   localStream,
-  mediaDevices = globalThis.navigator?.mediaDevices
+  mediaDevices = globalThis.navigator?.mediaDevices,
+  probeTrack = probeVideoTrack,
+  probeTimeoutMs = 1500
 } = {}) {
   const current = localStream?.getVideoTracks?.()?.[0] ?? null
   if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null
@@ -90,28 +164,92 @@ export async function acquireNextVideoTrack ({
       : []
   } catch {}
   const settings = current?.getSettings?.() ?? {}
-  const ids = cameras.map((d) => d.deviceId).filter(Boolean)
-  let videoConstraints = null
+  const ids = [...new Set(cameras.map((d) => d.deviceId).filter(Boolean))]
+  const candidates = []
   if (ids.length > 1) {
-    const index = ids.indexOf(settings.deviceId)
-    const nextId = ids[(index + 1) % ids.length]
-    if (nextId) videoConstraints = { deviceId: { exact: nextId } }
-  } else if (settings.facingMode) {
-    videoConstraints = { facingMode: { exact: settings.facingMode === 'user' ? 'environment' : 'user' } }
-  } else if (ids.length === 1 && settings.deviceId && settings.deviceId !== ids[0]) {
-    videoConstraints = { deviceId: { exact: ids[0] } }
-  }
-  if (!videoConstraints) return null
-  const media = await acquireLocalMedia({ audio: false, video: true, videoConstraints, mediaDevices })
-  const track = media.stream?.getVideoTracks?.()?.[0] ?? null
-  if (!track) return null
-  // Stop any non-video tracks on the temporary stream.
-  for (const extra of media.stream?.getTracks?.() ?? []) {
-    if (extra !== track && extra.kind !== 'video') {
-      try { extra.stop() } catch {}
+    const currentIndex = ids.indexOf(settings.deviceId)
+    const ordered = [...ids.slice(currentIndex + 1), ...ids.slice(0, Math.max(0, currentIndex + 1))]
+    for (const id of ordered) {
+      if (id !== settings.deviceId) candidates.push({ deviceId: { exact: id } })
     }
   }
-  return track
+  if (settings.facingMode) {
+    const alternate = settings.facingMode === 'user' ? 'environment' : 'user'
+    candidates.push({ facingMode: { ideal: alternate } }, { facingMode: { exact: alternate } })
+  }
+  if (ids.length === 1 && settings.deviceId && settings.deviceId !== ids[0]) {
+    candidates.push({ deviceId: { exact: ids[0] } })
+  }
+  for (const videoConstraints of candidates) {
+    let mediaStream = null
+    try {
+      mediaStream = await mediaDevices.getUserMedia({ audio: false, video: videoConstraints })
+      const track = mediaStream?.getVideoTracks?.()?.[0] ?? null
+      if (!track) continue
+      const nextSettings = track.getSettings?.() ?? {}
+      const sameDevice = settings.deviceId && nextSettings.deviceId && settings.deviceId === nextSettings.deviceId
+      const sameFacing = !settings.deviceId && settings.facingMode && nextSettings.facingMode && settings.facingMode === nextSettings.facingMode
+      if (sameDevice || sameFacing) {
+        for (const extra of mediaStream.getTracks?.() ?? []) {
+          try { extra.stop?.() } catch {}
+        }
+        continue
+      }
+      const valid = await probeTrack(track, { timeoutMs: probeTimeoutMs })
+      if (!valid) {
+        for (const extra of mediaStream.getTracks?.() ?? []) {
+          try { extra.stop?.() } catch {}
+        }
+        continue
+      }
+      for (const extra of mediaStream.getTracks?.() ?? []) {
+        if (extra !== track && extra.kind !== 'video') {
+          try { extra.stop?.() } catch {}
+        }
+      }
+      return track
+    } catch {
+      for (const extra of mediaStream?.getTracks?.() ?? []) {
+        try { extra.stop?.() } catch {}
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Atomically swaps a validated replacement video track onto localStream and
+ * the supplied senders/publications. Restores the previous track when any
+ * replacement fails; stops the old track only after success.
+ */
+export async function replaceVideoTrack ({
+  localStream,
+  next,
+  replaceOnTargets = async () => {}
+} = {}) {
+  if (!next) return false
+  const previous = localStream?.getVideoTracks?.()?.[0] ?? null
+  const rollback = []
+  try {
+    await replaceOnTargets(next, previous, rollback)
+  } catch {
+    for (const undo of rollback.reverse()) {
+      try { await undo(previous) } catch {}
+    }
+    try { next.stop?.() } catch {}
+    return false
+  }
+  if (localStream && typeof localStream.removeTrack === 'function' && previous) {
+    localStream.removeTrack(previous)
+  }
+  if (localStream && typeof localStream.addTrack === 'function') {
+    const existing = localStream.getTracks?.() ?? []
+    if (!existing.includes(next)) localStream.addTrack(next)
+  }
+  if (previous && previous !== next) {
+    try { previous.stop?.() } catch {}
+  }
+  return true
 }
 
 /**
@@ -288,31 +426,24 @@ export function createPeerManager({
       }
     },
 
-    async switchCamera({ mediaDevices = globalThis.navigator?.mediaDevices } = {}) {
-      const next = await acquireNextVideoTrack({ localStream, mediaDevices })
+    async switchCamera({ mediaDevices = globalThis.navigator?.mediaDevices, probeTrack } = {}) {
+      const next = await acquireNextVideoTrack({ localStream, mediaDevices, probeTrack })
       if (!next) return false
-      const previous = localStream?.getVideoTracks?.()?.[0] ?? null
-      let replaced = false
-      for (const entry of peers.values()) {
-        const senders = entry.pc?.getSenders?.() ?? []
-        for (const sender of senders) {
-          if (sender.track?.kind !== 'video') continue
-          if (typeof sender.replaceTrack === 'function') {
-            await sender.replaceTrack(next)
-            replaced = true
+      return replaceVideoTrack({
+        localStream,
+        next,
+        replaceOnTargets: async (replacement, previous, rollback) => {
+          for (const entry of peers.values()) {
+            const senders = entry.pc?.getSenders?.() ?? []
+            for (const sender of senders) {
+              if (sender.track?.kind !== 'video') continue
+              if (typeof sender.replaceTrack !== 'function') throw new Error('replaceTrack unavailable')
+              await sender.replaceTrack(replacement)
+              rollback.push((track) => sender.replaceTrack(track))
+            }
           }
         }
-      }
-      if (localStream && typeof localStream.removeTrack === 'function' && previous) {
-        localStream.removeTrack(previous)
-      }
-      if (localStream && typeof localStream.addTrack === 'function') {
-        localStream.addTrack(next)
-      }
-      if (previous) {
-        try { previous.stop?.() } catch {}
-      }
-      return replaced || true
+      })
     },
 
     closePeer(peerKey) {

@@ -165,6 +165,7 @@ export default Object.freeze({
   'calls.mediaNoDevice': 'No mic/camera — listen-only',
   'calls.callWithRoom': '{type} · {room}',
   'calls.waitingVideo': 'Waiting for remote video…',
+  'calls.switchCameraUnavailable': 'Could not switch camera',
   'calls.you': 'You',
   'calls.cameraDenied': 'Camera access denied',
   'calls.cameraUnavailable': 'No camera available',

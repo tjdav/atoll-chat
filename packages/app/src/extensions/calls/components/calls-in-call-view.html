@@ -242,7 +242,7 @@
       incall.dataset.callState = 'active'
       const isPhone = platform.category() === 'mobile' || (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
       incall.setAttribute('auto-hide', 'true')
-      incall.setAttribute('can-flip', String(Boolean(isVideoMode && (platform.category() ?? 'desktop') !== 'desktop'))) // phone/tablet multi-camera
+      incall.setAttribute('can-flip', String(Boolean(isVideoMode && active.canFlip === true)))
       incall.setAttribute('hide-speaker', String(!isPhone))
       incall.setAttribute('flip-label', i18n.t('calls.switchCamera'))
       incall.dataset.callMuted = String(active.muted)
