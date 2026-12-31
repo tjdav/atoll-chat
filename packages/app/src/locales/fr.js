@@ -159,7 +159,7 @@ export default Object.freeze({
   'calls.back': 'Retour',
   'calls.startCall': 'Démarrer un appel',
   'calls.startFailed': "Impossible de démarrer l’appel. Vérifiez votre connexion et réessayez.",
-  'calls.mediaLive': 'Média DTLS-SRTP actif',
+  'calls.mediaLive': 'Chiffré',
   'calls.mediaDenied': 'Permission refusée — écoute seule',
   'calls.mediaNoDevice': 'Pas de micro/caméra — écoute seule',
   'calls.callWithRoom': '{type} · {room}',
