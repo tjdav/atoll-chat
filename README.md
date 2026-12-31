@@ -101,6 +101,8 @@ Client extensions are Coralite plugins declared with `defineExtension` from `@at
 | [`docs/openapi.json`](docs/openapi.json) | Server API contract |
 | [`server/README.md`](server/README.md) | Server setup, roles, registration flow and endpoints |
 | [`packages/app/docs/extensions.md`](packages/app/docs/extensions.md) | Extension authoring guide |
+| [`docs/bot/README.md`](docs/bot/README.md) | Bot platform overview, architecture and guides |
+| [`docs/bot/operations.md`](docs/bot/operations.md) | Bot platform configuration, backup, retention and troubleshooting runbook |
 
 ## Contributing
 
