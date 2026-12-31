@@ -21,6 +21,11 @@ Release: vX.Y.Z        Manager: ______        Date: ______
 [ ] GitHub Release draft published
 [ ] App Store submission started
 [ ] Play Console internal -> closed -> production promoted
+[ ] Bot platform flags/tokens verified (if enabled): BOTS_ENABLED/CAPSULES_ENABLED,
+    BOT_RUNTIME_ENROLLMENT_TOKEN, BOT_SERVER_SIGNING_KEY_PATH, engine/reviewer profile;
+    runtime keystore backed up separately from server backups
+[ ] Bot upgrade/restart smoke passed: command round trip, publisher-key fetch, surface mount,
+    owner/operator access; docs/openapi.json matches server routes
 [ ] Announcement posted
 
 Post-release (T+1 day):
