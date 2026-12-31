@@ -3550,6 +3550,61 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
 })
 
+test('sending keeps composer focus and rings the whole pill @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Focus Ring Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Focus Ring Room')
+
+  const composer = page.locator('chat-composer-bar textarea')
+  const field = page.locator('chat-composer-bar .composer-bar__field')
+  const send = page.locator('chat-composer-bar button[type="submit"]')
+  const isComposerFocused = () => page.evaluate(() =>
+    document.activeElement === document.querySelector('chat-composer-bar textarea')
+  )
+
+  // The pill carries the focus ring; the textarea itself has no outline.
+  await composer.focus()
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid')
+  await expect(field).toHaveCSS('outline-width', '2px')
+  await expect.poll(() => composer.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+  // Focusing another control inside the pill leaves the pill ring off.
+  await page.locator('chat-composer-bar [data-action="emoji"]').focus()
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+
+  // Pointer/tap send preserves focus with no blur/refocus cycle.
+  await composer.focus()
+  await composer.fill('focused send')
+  await page.evaluate(() => {
+    const input = document.querySelector('chat-composer-bar textarea')
+    window.__composerFocusEvents = []
+    input.addEventListener('focus', () => window.__composerFocusEvents.push('focus'))
+    input.addEventListener('blur', () => window.__composerFocusEvents.push('blur'))
+  })
+  if (isMobile) await send.tap()
+  else await send.click()
+  await expect(page.locator('chat-thread-view .chat-msg', { hasText: 'focused send' })).toBeVisible()
+  await expect.poll(isComposerFocused).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__composerFocusEvents)).toEqual([])
+  await composer.type('still typing')
+  await expect(composer).toHaveValue('still typing')
+
+  // Sending from an already-blurred composer leaves focus alone.
+  await composer.fill('blurred send')
+  await composer.evaluate((el) => el.blur())
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+  await page.evaluate(() => { window.__composerFocusEvents = [] })
+  if (isMobile) await send.tap()
+  else await send.click()
+  await expect(page.locator('chat-thread-view .chat-msg', { hasText: 'blurred send' })).toBeVisible()
+  await expect.poll(isComposerFocused).toBe(false)
+  await expect.poll(() => page.evaluate(() => window.__composerFocusEvents)).toEqual([])
+})
+
 test('draft updates patch the room list without rebuilding the thread @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await createRoom(page, 'Draft Perf Room')

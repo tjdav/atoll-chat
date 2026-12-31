@@ -12,6 +12,8 @@
     send-icon="{{ sendIcon }}"
     send-button-label="{{ sendButtonLabel }}"
     send-disabled="{{ sendDisabled }}"
+    send-active="{{ canSendAttr }}"
+    data-input-focused="{{ inputFocusedAttr }}"
   >
     <slot-host slot="above" name="chat.composer.above"></slot-host>
     <div slot="strip-preview" class="composer-bar__reply-preview" ref="replyPreviewEl" hidden></div>
@@ -71,7 +73,8 @@
     resize: none;
     overflow-y: hidden;
   }
-  .composer-bar__input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .composer-bar__input:focus,
+  .composer-bar__input:focus-visible { outline: none !important; }
   .composer-bar__input::placeholder {
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -168,6 +171,7 @@
     sendLabel: ({ i18n }) => i18n.t('composer.send'),
     // Attachments also turn the mic into send, not just text.
     canSend: ({ state }) => state.hasText || state.attachmentCount > 0,
+    canSendAttr: ({ state }) => String(Boolean(state.hasText || state.attachmentCount > 0)),
     sendDisabled: ({ state }) => state.roomNotReady,
     sendIcon: ({ state }) => (state.hasText || state.attachmentCount > 0 ? 'plane-2' : 'microphone'),
     sendButtonLabel: ({ state, i18n }) => (state.hasText || state.attachmentCount > 0 ? i18n.t('composer.send') : i18n.t('composer.record')),
@@ -1477,7 +1481,6 @@
           ...(replyTo ? { replyTo } : {})
         })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
-        inputEl.focus()
         return
       }
 
@@ -1529,7 +1532,6 @@
         roomId,
         messageId: sent.id
       })
-      inputEl.focus()
     }
     composerEl.addEventListener('composer-submit', sendComposer, { signal })
 

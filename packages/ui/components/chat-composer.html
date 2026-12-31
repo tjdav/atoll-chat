@@ -45,7 +45,7 @@
         <slot name="actions"></slot>
         <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
-      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
+      <button type="submit" class="composer-bar__send" ref="sendBtn" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -71,8 +71,11 @@
   .composer-bar__form[data-multiline="true"] .composer-bar__field { border-radius: 12px; }
   .composer-bar__attach { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .composer-bar__field:has(.composer__input:focus),
+  :host([data-input-focused="true"]) .composer-bar__field { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .composer__input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--color-text-primary); }
-  .composer__input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .composer__input:focus,
+  .composer__input:focus-visible { outline: none !important; }
   .composer-bar__send { width: 44px; height: 44px; margin-block: var(--space-1); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-contrast); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
   .composer-bar__send:disabled { opacity: 0.45; cursor: not-allowed; }
   .composer-bar__emoji { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
@@ -129,6 +132,10 @@
     sendDisabled: {
       type: Boolean,
       default: false
+  },
+    sendActive: {
+      type: Boolean,
+      default: false
   }
   }
 
@@ -145,6 +152,7 @@
       sendIcon: 'send-square',
       sendButtonLabel: 'Send message',
       sendDisabled: false,
+      sendActive: false,
       variantKind: ''
     }
   }
@@ -174,6 +182,13 @@
     refs('formEl').addEventListener('submit', (event) => {
       event.preventDefault()
       emit('composer-submit')
+    }, { signal })
+    // Keep a focused message input focused when the send control is pressed
+    // with a pointer, so mobile keyboards stay open. Keyboard activation is
+    // untouched and the mic mode keeps its normal blur behavior.
+    refs('sendBtn').addEventListener('pointerdown', (event) => {
+      if (!state.sendActive) return
+      event.preventDefault()
     }, { signal })
 
     // The design gallery drives the composer states through the URL hash;
