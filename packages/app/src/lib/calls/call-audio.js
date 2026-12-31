@@ -73,7 +73,8 @@ export function setCallAudioOutput(deviceId) {
  * Routes a remote stream's audio through the unlocked AudioContext.
  * Idempotent per MediaStream until its audio track set changes.
  */
-export function attachCallAudioStream(stream, { AudioContextImpl = audioContextCtor() } = {}) {
+export function attachCallAudioStream(stream, { AudioContextImpl = audioContextCtor(), signal = null } = {}) {
+  if (signal?.aborted) return false
   const audioTracks = stream?.getAudioTracks?.() ?? []
   if (!stream || audioTracks.length === 0) return false
   const context = unlockCallAudio({ AudioContextImpl })
@@ -99,6 +100,14 @@ export function attachCallAudioStream(stream, { AudioContextImpl = audioContextC
 
 export function isCallAudioFallbackActive(stream) {
   return Boolean(stream && attached.has(stream))
+}
+
+export function detachCallAudioStream(stream) {
+  const current = stream ? attached.get(stream) : null
+  if (!current) return false
+  try { current.source?.disconnect?.() } catch {}
+  attached.delete(stream)
+  return true
 }
 
 /** Tears down the call audio graph when the call ends. */

@@ -43,6 +43,7 @@
     const { initialsForName } = await import('../../../lib/profile/avatar-display.js')
     const {
       attachCallAudioStream,
+      detachCallAudioStream,
       isCallAudioFallbackActive,
       resumeCallAudio
     } = await import('../../../lib/calls/call-audio.js')
@@ -92,7 +93,9 @@
     let avatarGeneration = 0
 
     const clearMedia = () => {
+      if (mediaStream) detachCallAudioStream(mediaStream)
       if (videoEl) {
+        try { if (videoEl.srcObject) detachCallAudioStream(videoEl.srcObject) } catch {}
         try { videoEl.pause?.() } catch {}
         try { videoEl.srcObject = null } catch {}
         try { videoEl.remove?.() } catch {}
@@ -136,8 +139,9 @@
       const started = el.play?.()
       if (!started || typeof started.catch !== 'function') return
       started.catch(() => {
+        if (signal.aborted || !call.active()?.minimized) return
         const isVideo = String(el.tagName || '').toLowerCase() === 'video'
-        const attached = attachCallAudioStream(stream)
+        const attached = attachCallAudioStream(stream, { signal })
         if (attached) {
           el.muted = true
           if (isVideo) void el.play?.().catch(() => {})
