@@ -67,6 +67,10 @@ audit records and settings) and the OPRF key file needed to decrypt backups. Bac
 do **not** include the runtime keystore or runtime master key; back those up separately with the
 same care as user key material.
 
+`bot_m5_backup_restore` verifies that encrypted bot identities, Capsule versions, grants, state,
+settings, surfaces, commands, assets, queues and timers survive an encrypted server backup and
+restore while a sibling runtime keystore file is excluded from the archive.
+
 Restore procedure for the server is the standard CLI flow in
 [`../../server/README.md`](../../server/README.md). After restoring:
 
@@ -106,7 +110,8 @@ Useful server test binaries include:
   `bot_m5_operator_e2e` (echo operator + pinned continuation),
   `bot_m5_upgrade_e2e` (migrations, failure pinning, reapproval), `bot_m5_ops_maintenance`,
   `bot_m5_lifecycle_cascades`, `bot_m5_runtime_failures`, `bot_m5_manage_sessions`,
-  `bot_m5_post_attachment`, `bot_m5_history_filters`, `bot_m5_public_bot_metadata`.
+  `bot_m5_post_attachment`, `bot_m5_history_filters`, `bot_m5_public_bot_metadata`,
+  `bot_m5_backup_restore`.
 - Ops/contract: `bot_config`, `bot_test_profile`, `migration_schema`, `backup`,
   `backup_restore`, `admin_backups`, `openapi_generation`.
 

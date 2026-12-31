@@ -54,6 +54,17 @@ pub async fn setup_test_app_with_custom_config<F>(
 where
     F: FnOnce(&mut Config),
 {
+    let (app, pool, altcha_config, _) = setup_test_app_with_custom_config_full(modify).await;
+    (app, pool, altcha_config)
+}
+
+#[allow(dead_code)]
+pub async fn setup_test_app_with_custom_config_full<F>(
+    modify: F,
+) -> (Router, SqlitePool, Arc<AltchaConfig>, Arc<Config>)
+where
+    F: FnOnce(&mut Config),
+{
     let temp_dir = std::env::temp_dir().join(format!("test_run_{}", ulid::Ulid::new()));
     let _ = std::fs::create_dir_all(&temp_dir);
     let db_path = temp_dir.join("app.db");
@@ -223,7 +234,7 @@ where
         passkey_store: PasskeyStore::new(),
         recovery_store,
         altcha_config: altcha_config.clone(),
-        config: config_arc,
+        config: config_arc.clone(),
         server_hard_max,
         publisher,
         storage,
@@ -245,7 +256,7 @@ where
 
     let app = server::build_app(state);
 
-    (app, pool, altcha_config)
+    (app, pool, altcha_config, config_arc)
 }
 
 #[allow(dead_code)]
@@ -420,7 +431,7 @@ pub async fn setup_test_app_with_config(
         passkey_store: PasskeyStore::new(),
         recovery_store,
         altcha_config: altcha_config.clone(),
-        config: config_arc,
+        config: config_arc.clone(),
         server_hard_max,
         publisher,
         storage,
