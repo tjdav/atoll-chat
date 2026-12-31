@@ -2,6 +2,7 @@
 export default Object.freeze({
   'common.close': 'Fermer',
   'common.back': 'Retour',
+  'common.cancel': 'Annuler',
   "common.discardChangesTitle": "Abandonner les modifications ?",
   "common.discardChangesBody": "Vos modifications non enregistr\u00e9es seront perdues.",
   "common.discardChanges": "Abandonner",

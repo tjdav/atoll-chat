@@ -3,6 +3,7 @@ export default Object.freeze({
   'app.name': 'Atoll Chat',
   'common.close': 'Close',
   'common.back': 'Back',
+  'common.cancel': 'Cancel',
   "common.discardChangesTitle": "Discard changes?",
   "common.discardChangesBody": "Your unsaved changes will be lost.",
   "common.discardChanges": "Discard",

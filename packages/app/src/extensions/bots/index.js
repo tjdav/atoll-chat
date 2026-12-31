@@ -29,9 +29,9 @@ export default defineExtension({
     back: 'auto'
   },
   overlays: [
-    { route: 'bots-builder', title: 'Capsule builder', component: 'bots-builder-modal' },
+    { route: 'bots-builder', title: 'Bot builder', component: 'bots-builder-modal' },
     { route: 'bots-room-grants', title: 'Room bots', component: 'bots-room-grants-modal' },
-    { route: 'bot-ui-preview', title: 'Capsule preview', component: 'bots-capsule-preview-modal' },
-    { route: 'capsule-surfaces', title: 'Capsule surfaces', component: 'bots-capsule-surfaces-modal' }
+    { route: 'bot-ui-preview', title: 'Bot preview', component: 'bots-capsule-preview-modal' },
+    { route: 'capsule-surfaces', title: 'Bot panels', component: 'bots-capsule-surfaces-modal' }
   ]
 })
