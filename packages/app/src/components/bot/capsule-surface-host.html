@@ -61,14 +61,15 @@
     closeLabel: ({ i18n }) => i18n.t('capsuleSurface.close')
   }
 
-  export async function client({ state, refs, preferences, signal }) {
+  export function client({ state, refs, capsule, preferences, signal }) {
     const {
-      DIALOG_SURFACE_KINDS,
-      SURFACE_FOCUSABLE_SELECTOR,
-      clampSurfacePosition,
-      normalizeSurfacePosition,
-      surfacePositionPreferenceKey
-    } = await import('../../lib/bot/surface-layout.js')
+      dialogKinds,
+      focusableSelector,
+      clampPosition,
+      normalizePosition,
+      nextFocusTarget,
+      positionPreferenceKey: buildPositionKey
+    } = capsule.surfaceLayout
     const rootEl = refs('rootEl')
     const headerEl = refs('headerEl')
     const bodyEl = refs('bodyEl')
@@ -89,8 +90,8 @@
 
     let drag = null
     const isDraggable = () => (state.kind || 'detail') === 'floating'
-    const isDialog = () => DIALOG_SURFACE_KINDS.includes(state.kind || 'detail')
-    const positionPreferenceKey = () => surfacePositionPreferenceKey({
+    const isDialog = () => dialogKinds.includes(state.kind || 'detail')
+    const positionPreferenceKey = () => buildPositionKey({
       roomId: state.roomId || '',
       botId: state.botId || '',
       surfaceId: state.surfaceId || ''
@@ -101,7 +102,7 @@
     })
     const applyPosition = (position) => {
       const rect = rootEl.getBoundingClientRect?.() ?? { width: 420, height: 320 }
-      const clamped = clampSurfacePosition(position, {
+      const clamped = clampPosition(position, {
         width: Number(rect.width) || 420,
         height: Number(rect.height) || 320,
         ...viewport()
@@ -112,7 +113,7 @@
       rootEl.style.margin = '0'
       return clamped
     }
-    const readSavedPosition = () => normalizeSurfacePosition(preferences?.get?.(positionPreferenceKey()))
+    const readSavedPosition = () => normalizePosition(preferences?.get?.(positionPreferenceKey()))
     if (isDraggable()) {
       const saved = readSavedPosition()
       if (saved) applyPosition(saved)
@@ -128,7 +129,7 @@
 
     const previousFocus = document.activeElement
     if (isDialog()) {
-      const focusable = () => [...(rootEl.querySelectorAll?.(SURFACE_FOCUSABLE_SELECTOR) ?? [])]
+      const focusable = () => [...(rootEl.querySelectorAll?.(focusableSelector) ?? [])]
         .filter((el) => !el.hidden && !el.disabled && !el.closest?.('[hidden]'))
       document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented) return
@@ -140,10 +141,10 @@
         if (event.key !== 'Tab') return
         const items = focusable()
         if (items.length === 0) return
-        const currentIndex = items.indexOf(document.activeElement)
-        let nextIndex = currentIndex
-        if (event.shiftKey) nextIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1
-        else nextIndex = currentIndex === -1 || currentIndex >= items.length - 1 ? 0 : currentIndex + 1
+        const nextIndex = nextFocusTarget(items, {
+          currentIndex: items.indexOf(document.activeElement),
+          backwards: event.shiftKey
+        })
         event.preventDefault()
         items[nextIndex]?.focus?.()
       }, { signal })
@@ -177,7 +178,7 @@
     const onPointerMove = (event) => {
       if (!drag || (drag.pointerId !== undefined && event.pointerId !== drag.pointerId)) return
       const rect = rootEl.getBoundingClientRect?.() ?? { width: 420, height: 320 }
-      const clamped = clampSurfacePosition({
+      const clamped = clampPosition({
         left: drag.left + (event.clientX - drag.startX), // rtl-ignore pointer-anchored drag coordinates
         top: drag.top + (event.clientY - drag.startY)
       }, {

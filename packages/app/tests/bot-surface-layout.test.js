@@ -47,14 +47,17 @@ test('focus trap navigation wraps in both directions', () => {
   assert.equal(nextFocusTarget(items, { currentIndex: 1, backwards: true }), 0)
 })
 
-test('capsule surface host wires keyboard focus trapping and persisted floating positions', () => {
+test('capsule surface host wires keyboard focus trapping and persisted floating positions through the plugin', () => {
   const source = readFileSync(new URL('../src/components/bot/capsule-surface-host.html', import.meta.url), 'utf8')
   assert.match(source, /tabindex="-1"/)
   assert.match(source, /botId: \{ type: String/)
-  assert.match(source, /SURFACE_FOCUSABLE_SELECTOR/)
+  assert.match(source, /capsule\.surfaceLayout/)
+  assert.match(source, /focusableSelector/)
+  assert.match(source, /nextFocusTarget/)
+  assert.doesNotMatch(source, /import\([^)]*surface-layout\.js/)
   assert.match(source, /event\.key === 'Escape'/)
   assert.match(source, /event\.key !== 'Tab'/)
-  assert.match(source, /surfacePositionPreferenceKey/)
+  assert.match(source, /positionPreferenceKey/)
   assert.match(source, /preferences\.set\(positionPreferenceKey\(\)/)
   const modal = readFileSync(new URL('../src/extensions/bots/components/bots-capsule-surfaces-modal.html', import.meta.url), 'utf8')
   assert.match(modal, /setAttribute\('bot-id', model\.botId/)

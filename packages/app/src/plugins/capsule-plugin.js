@@ -8,6 +8,7 @@ export default definePlugin({
     context: async () => {
       const host = await import('../lib/bot/capsule-host.js')
       const surfaceState = await import('../lib/bot/surface-state.js')
+      const surfaceLayout = await import('../lib/bot/surface-layout.js')
       const bridge = await import('../lib/bot/capsule-bridge.js')
       const { createBotApi } = await import('../lib/bot/api.js')
       const manifestCache = new Map()
@@ -26,6 +27,14 @@ export default definePlugin({
         return {
           enabled,
           surfaceState,
+          surfaceLayout: {
+            dialogKinds: surfaceLayout.DIALOG_SURFACE_KINDS,
+            focusableSelector: surfaceLayout.SURFACE_FOCUSABLE_SELECTOR,
+            clampPosition: surfaceLayout.clampSurfacePosition,
+            normalizePosition: surfaceLayout.normalizeSurfacePosition,
+            nextFocusTarget: surfaceLayout.nextFocusTarget,
+            positionPreferenceKey: surfaceLayout.surfacePositionPreferenceKey
+          },
           createSurfaceStateCache,
           mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
           validateSource: (source, tag, options = {}) => host.validateCapsuleSource(source, tag, options),
