@@ -1,3 +1,21 @@
+-- The legacy bot tables lived in 0001 on older databases. They are dropped
+-- before creating the bot-platform schema so existing and fresh databases
+-- converge on the same schema. All legacy data belonged to the removed bot
+-- implementation.
+DROP TABLE IF EXISTS room_bot_scopes;
+DROP TABLE IF EXISTS bot_settings;
+DROP TABLE IF EXISTS bot_commands;
+DROP TABLE IF EXISTS bot_operator_queue;
+DROP TABLE IF EXISTS bot_operators;
+DROP TABLE IF EXISTS bot_request_log;
+DROP TABLE IF EXISTS bot_event_log;
+DROP TABLE IF EXISTS bot_seq;
+DROP TABLE IF EXISTS room_bots;
+DROP TABLE IF EXISTS bot_declared_scopes;
+DROP TABLE IF EXISTS bot_tokens;
+DROP TABLE IF EXISTS bot_accounts;
+DROP TABLE IF EXISTS room_publisher_keys;
+
 -- Bot platform foundation schema (bot-spec-v1 §6, §5.5–§6.7).
 -- All private values stored here are opaque ciphertext/encrypted blobs produced
 -- by clients or the bot runtime. The server never decrypts them.

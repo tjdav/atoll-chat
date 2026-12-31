@@ -1,3 +1,4 @@
+use sha2::{Digest, Sha384};
 use tempfile::TempDir;
 use tokio::sync::Mutex;
 
@@ -42,6 +43,17 @@ async fn test_migration_files_are_the_known_set() {
     assert_eq!(
         filenames, KNOWN_MIGRATIONS,
         "Unexpected migration set in server/migrations/"
+    );
+}
+
+#[test]
+fn test_initial_migration_is_checksum_compatible_with_deployed_instances() {
+    let bytes = std::fs::read("migrations/0001_v2_schema.sql").unwrap();
+    let digest = hex::encode(Sha384::digest(&bytes));
+    assert_eq!(
+        digest,
+        "f194b2b772daa942d15c6e014ca02112d4a3ae3370f0e66fd3797740456acd0487a1de7dd93a51cb6f0da2735d471127",
+        "0001_v2_schema.sql is immutable: existing databases validate its checksum"
     );
 }
 
