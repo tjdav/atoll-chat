@@ -313,6 +313,16 @@ export async function openVideoStream(meta, options = {}) {
           })
         } catch {}
       },
+      setPaused(paused) {
+        if (closed) return
+        try {
+          currentController().postMessage({
+            type: 'ATOLL_MEDIA_STREAM_PAUSE',
+            streamId,
+            paused: Boolean(paused)
+          })
+        } catch {}
+      },
       close() {
         if (closed) return
         closed = true

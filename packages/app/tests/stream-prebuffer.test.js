@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  STREAM_INITIAL_PREFETCH_BYTES,
   STREAM_MAX_INITIAL_PREBUFFER_BYTES,
+  STREAM_MAX_LOOKAHEAD_BYTES,
   STREAM_MAX_PREBUFFER_BYTES,
   STREAM_PREFETCH_LOOKAHEAD_BYTES,
   STREAM_REFILL_MAX_BYTES,
@@ -10,6 +12,7 @@ import {
   initialStreamPrebuffer,
   raisedStreamPrebuffer,
   streamByteOffset,
+  streamInitialPrefetchBytes,
   streamLookaheadBytes,
   streamRefillBytes
 } from '../src/lib/media/stream-prebuffer.js'
@@ -68,12 +71,19 @@ test('raised prebuffer only grows when measured throughput is below bitrate', ()
     rateBps: 1
   })
   assert.equal(capped, STREAM_MAX_PREBUFFER_BYTES)
+  assert.equal(STREAM_MAX_PREBUFFER_BYTES, STREAM_MAX_LOOKAHEAD_BYTES)
 })
 
 test('lookahead, byte offset and refill sizing stay within stream bounds', () => {
   assert.equal(streamLookaheadBytes(100), 100)
   assert.equal(streamLookaheadBytes(100_000_000), STREAM_PREFETCH_LOOKAHEAD_BYTES)
+  assert.equal(streamLookaheadBytes(100_000_000, 2_500_000), STREAM_PREFETCH_LOOKAHEAD_BYTES)
+  assert.equal(streamLookaheadBytes(100_000_000, 4_000_000), 20_000_000)
+  assert.equal(streamLookaheadBytes(100_000_000, 10_000_000), STREAM_MAX_LOOKAHEAD_BYTES)
   assert.equal(streamLookaheadBytes(0), STREAM_PREFETCH_LOOKAHEAD_BYTES)
+  assert.equal(streamInitialPrefetchBytes(100), 100)
+  assert.equal(streamInitialPrefetchBytes(100_000_000), STREAM_INITIAL_PREFETCH_BYTES)
+  assert.equal(streamInitialPrefetchBytes(0), STREAM_INITIAL_PREFETCH_BYTES)
 
   assert.equal(streamByteOffset({ totalSize: 1000, duration: 10, seconds: 0 }), 0)
   assert.equal(streamByteOffset({ totalSize: 1000, duration: 10, seconds: 5 }), 500)

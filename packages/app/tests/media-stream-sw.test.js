@@ -204,6 +204,172 @@ test('lookahead prefetch keeps filling past the prebuffer target', async () => {
   assert.equal(fixture.calls.length, before)
 })
 
+test('prefetch starts with a small combined header batch before expanding', async () => {
+  const fixture = await makeFixture(1_500_000)
+  const manager = createMediaStreamManager({
+    fetchImpl: fixture.fetchImpl,
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_startup', fixture.meta, 'token', 'client-1')
+  manager.setWindow('stream_startup', 0, 1_500_000, 'client-1')
+  const deadline = Date.now() + 1000
+  while (fixture.calls.length < 2 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.equal(fixture.calls[0].range, `bytes=0-${56 + 32 * 16400 - 1}`)
+  manager.closeStream('stream_startup', 'client-1')
+})
+
+test('paused streams stop launching prefetch jobs until resumed', async () => {
+  const fixture = await makeFixture(800_000)
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 8,
+    prefetchConcurrency: 2,
+    fetchImpl: fixture.fetchImpl,
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_paused', fixture.meta, 'token', 'client-1')
+  assert.equal(manager.setPaused('stream_paused', true, 'client-1'), true)
+  manager.setWindow('stream_paused', 0, 500_000, 'client-1')
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(fixture.calls.length, 0)
+  assert.equal(manager.setPaused('stream_paused', false, 'client-1'), true)
+  const deadline = Date.now() + 1000
+  while (fixture.calls.length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.ok(fixture.calls.length > 0)
+  manager.closeStream('stream_paused', 'client-1')
+})
+
+test('streaming decrypt resolves prebuffer waiters before the full range body arrives', async () => {
+  const fixture = await makeFixture(300_000)
+  const batchChunks = 4
+  const windowChunks = 16
+  const rangeEnd = 56 + windowChunks * 16400 - 1
+  const firstPartEnd = 56 + batchChunks * 16400
+  let releaseRest
+  const restGate = new Promise((resolve) => { releaseRest = resolve })
+  let released = false
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 1,
+    decryptBatchChunks: batchChunks,
+    fetchImpl: async () => new Response(new ReadableStream({
+      async start(controller) {
+        controller.enqueue(fixture.ciphertext.slice(0, firstPartEnd))
+        await restGate
+        released = true
+        controller.enqueue(fixture.ciphertext.slice(firstPartEnd, rangeEnd + 1))
+        controller.close()
+      }
+    }), {
+      status: 206,
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-range': `bytes 0-${rangeEnd}/${fixture.ciphertext.byteLength}`
+      }
+    }),
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_progressive', fixture.meta, 'token', 'client-1')
+  const pending = manager.setWindow(
+    'stream_progressive',
+    0,
+    windowChunks * 16384,
+    'client-1',
+    true,
+    batchChunks * 16384
+  )
+  const result = await pending
+  assert.equal(result.ready, true)
+  assert.equal(released, false)
+  releaseRest()
+  const deadline = Date.now() + 1000
+  while (manager.stats().chunks < windowChunks && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.equal(manager.stats().chunks, windowChunks)
+  manager.closeStream('stream_progressive', 'client-1')
+})
+
+test('transient prefetch failures retry with backoff without failing waiters', async () => {
+  const fixture = await makeFixture(700_000)
+  let attempts = 0
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 1,
+    prefetchRetryBaseMs: 5,
+    prefetchRetryMaxMs: 20,
+    fetchImpl: async (url, init) => {
+      attempts += 1
+      if (attempts <= 2) throw new Error('temporary network failure')
+      return fixture.fetchImpl(url, init)
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_retry', fixture.meta, 'token', 'client-1')
+  const result = await manager.setWindow('stream_retry', 0, 128_000, 'client-1', true)
+  assert.equal(result.ready, true)
+  assert.ok(attempts >= 3)
+  assert.equal(manager.stats().chunks, 8)
+  manager.closeStream('stream_retry', 'client-1')
+})
+
+test('window updates do not cancel foreground demands outside the lookahead window', async () => {
+  const fixture = await makeFixture(2_000_000)
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 1,
+    urgentChunks: 1,
+    fetchImpl: async (url, init) => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      return fixture.fetchImpl(url, init)
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_demand_window', fixture.meta, 'token', 'client-1')
+  manager.setWindow('stream_demand_window', 0, 300_000, 'client-1')
+  const start = 1_000_000
+  const bodyPromise = manager.handleRequest(new Request('https://app.test/__atoll-media/stream_demand_window', {
+    headers: { Range: `bytes=${start}-${start + 999}` }
+  }), 'client-1').then((response) => readAll(response))
+  await new Promise((resolve) => setTimeout(resolve, 2))
+  manager.setWindow('stream_demand_window', 1_200_000, 300_000, 'client-1')
+  const body = await bodyPromise
+  assert.deepEqual([...body], [...fixture.plaintext.slice(start, start + 1000)])
+  manager.closeStream('stream_demand_window', 'client-1')
+})
+
+test('large foreground ranges use the shared prefetch scheduler', async () => {
+  const fixture = await makeFixture(1_200_000)
+  let active = 0
+  let maxActive = 0
+  const manager = createMediaStreamManager({
+    prefetchBatchChunks: 16,
+    prefetchConcurrency: 2,
+    urgentChunks: 4,
+    fetchImpl: async (url, init) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      await new Promise((resolve) => setTimeout(resolve, 8))
+      try { return await fixture.fetchImpl(url, init) } finally { active -= 1 }
+    },
+    readToken: async () => 'token'
+  })
+  manager.openStream('stream_foreground', fixture.meta, 'token', 'client-1')
+  const end = 500_000
+  const response = await manager.handleRequest(new Request('https://app.test/__atoll-media/stream_foreground', {
+    headers: { Range: `bytes=0-${end}` }
+  }), 'client-1')
+  const body = await readAll(response)
+  assert.equal(body.byteLength, end + 1)
+  assert.deepEqual([...body.subarray(0, 256)], [...fixture.plaintext.subarray(0, 256)])
+  assert.deepEqual([...body.subarray(end - 255)], [...fixture.plaintext.subarray(end - 255, end + 1)])
+  assert.ok(maxActive <= 2, `expected shared scheduler concurrency <= 2, got ${maxActive}`)
+  manager.closeStream('stream_foreground', 'client-1')
+})
+
 test('seeking cancels stale prefetch jobs and foreground ranges still load', async () => {
   const fixture = await makeFixture(2_000_000)
   const pending = []
