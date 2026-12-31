@@ -1,5 +1,5 @@
 <template id="calls-pip">
-  <div class="pip-window {{ pipClass }}" ref="windowEl" data-testid="pip">
+  <div class="pip-window {{ pipClass }}" ref="windowEl" data-testid="pip" data-speaking="{{ speakingValue }}">
     <span class="pip-window__resize" ref="resizeEl" aria-hidden="true"></span>
     <slot name="media"><span class="pip-window__media">REMOTE</span></slot>
     <span class="pip-window__label">{{ pipLabel }}</span>
@@ -58,6 +58,7 @@
       height: 96px;
     }
   }
+  .pip-window[data-speaking="true"] { box-shadow: 0 0 0 2px var(--color-call-focus-ring), var(--shadow-modal); }
   .pip-window__resize {
     position: absolute;
     top: 4px;
@@ -86,6 +87,7 @@
 <script type="module">
   export const attributes = {
     label: { type: String, default: 'Alice · 12:34' },
+    speaking: { type: Boolean, default: false },
     muted: { type: Boolean, default: false },
     muteLabel: { type: String, default: 'Mute' },
     expandLabel: { type: String, default: 'Expand call' },
@@ -96,6 +98,7 @@
     return {
       variant: 'desktop-window',
       label: 'Alice · 12:34',
+    speaking: false,
       muted: false,
       muteLabel: 'Mute',
       expandLabel: 'Expand call',
@@ -106,6 +109,7 @@
   export const getters = {
     pipClass: ({ state }) => state.variant === 'mobile-native' ? 'pip-window--mobile' : '',
     pipLabel: ({ state }) => state.label,
+    speakingValue: ({ state }) => String(Boolean(state.speaking)),
     muteIcon: ({ state }) => (state.muted ? 'muted' : 'microphone'),
     muteTone: ({ state }) => (state.muted ? 'danger' : '')
   }

@@ -4,6 +4,7 @@
     data-pip-active="{{ pipActive }}"
     hidden="{{ hidePip }}"
     label="{{ pipSummary }}"
+    speaking="{{ speakingValue }}"
     muted="{{ isMuted }}"
     mute-label="{{ mute }}"
     expand-label="{{ expandCall }}"
@@ -25,11 +26,12 @@
 
 <script type="module">
   export function server() {
-    return { summaryText: 'Active call · 00:00', isMuted: false, isActive: false }
+    return { summaryText: 'Active call · 00:00', isMuted: false, isActive: false, speaking: false }
   }
 
   export const getters = {
     pipSummary: ({ state }) => state.summaryText,
+    speakingValue: ({ state }) => String(Boolean(state.speaking)),
     pipActive: ({ state }) => String(state.isActive),
     hidePip: ({ state }) => !state.isActive,
     mute: ({ state, i18n }) => i18n.t(state.isMuted ? 'calls.unmuteMic' : 'calls.muteMic'),
@@ -39,13 +41,15 @@
 
   export async function client({ state, refs, call, chat, router, i18n, platform, signal }) {
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
+    const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { callPeerUserId } = await import('../../../lib/calls/call-targets.js')
     const { initialsForName } = await import('../../../lib/profile/avatar-display.js')
     const {
       attachCallAudioStream,
       detachCallAudioStream,
       isCallAudioFallbackActive,
-      resumeCallAudio
+      resumeCallAudio,
+      unlockCallAudio
     } = await import('../../../lib/calls/call-audio.js')
     const pipEl = refs('pipEl')
     const mediaEl = refs('mediaEl')
@@ -91,6 +95,27 @@
     let avatarImg = null
     let avatarUserId = null
     let avatarGeneration = 0
+    let speakingWatcher = null
+    let speakingStream = null
+
+    const stopSpeakingWatcher = () => {
+      speakingWatcher?.stop()
+      speakingWatcher = null
+      speakingStream = null
+      if (state.speaking) state.speaking = false
+    }
+
+    const syncSpeakingWatcher = (active, remotes) => {
+      const stream = active?.minimized ? (remotes?.[0]?.stream ?? null) : null
+      if (stream === speakingStream) return
+      stopSpeakingWatcher()
+      speakingStream = stream
+      if (!stream) return
+      speakingWatcher = watchSpeaking(stream, {
+        audioContext: unlockCallAudio(),
+        onSpeaking: (speaking) => { state.speaking = Boolean(speaking) }
+      })
+    }
 
     const clearMedia = () => {
       if (mediaStream) detachCallAudioStream(mediaStream)
@@ -164,10 +189,12 @@
     /** Rebuilds media only when the stream/mode changes; timer ticks are text-only. */
     const syncMedia = (active, label) => {
       if (!active || !active.minimized) {
+        stopSpeakingWatcher()
         if (mediaMode || mediaEl.childElementCount) clearMedia()
         return
       }
       const remotes = call.remoteStreams()
+      syncSpeakingWatcher(active, remotes)
       const remote = remotes[0]?.stream ?? null
       const stream = remote ?? (active.videoEnabled ? call.localStream() : null)
       const hasVideo = Boolean(stream && typeof stream.getVideoTracks === 'function' && stream.getVideoTracks().length > 0)
@@ -237,6 +264,7 @@
     const timer = setInterval(sync, 1000)
     signal.addEventListener('abort', () => {
       clearInterval(timer)
+      stopSpeakingWatcher()
       clearMedia()
     }, { once: true })
 
