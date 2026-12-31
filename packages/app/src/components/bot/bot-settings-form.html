@@ -37,7 +37,7 @@
       capsuleId: '',
       roomId: '',
       statusText: '',
-      statusError: false,
+      error: false,
       hasFields: false
     }
   }
@@ -52,7 +52,7 @@
           : 'bots.noUserSettings'
     ),
     saveLabel: ({ i18n }) => i18n.t('bots.saveSettings'),
-    statusError: ({ state }) => String(Boolean(state.statusError)),
+    statusError: ({ state }) => String(Boolean(state.error)),
     hideStatus: ({ state }) => !state.statusText,
     hideEmpty: ({ state }) => Boolean(state.hasFields) || Boolean(state.statusText),
     hideSave: ({ state }) => !state.hasFields
@@ -71,7 +71,7 @@
 
     const setStatus = (text, error = false) => {
       state.statusText = text
-      state.statusError = Boolean(error)
+      state.error = Boolean(error)
     }
 
     const scope = () => state.scope || 'user'

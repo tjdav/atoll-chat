@@ -35,7 +35,6 @@
     heading: ({ i18n }) => i18n.t('bots.capsuleSurfacesTitle'),
     backLabel: ({ i18n }) => i18n.t('common.back'),
     closeLabel: ({ i18n }) => i18n.t('common.close'),
-    statusText: ({ state }) => state.statusText,
     statusError: ({ state }) => String(Boolean(state.error)),
     hideStatus: ({ state }) => !state.statusText,
     hideSurface: ({ state }) => state.mode !== 'surface',

@@ -21,6 +21,7 @@
   .bots-grants__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
   .bots-grants__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
   .bots-grants__status[data-error="true"] { color: var(--color-danger-text); }
+  .bots-grants__danger { color: var(--color-danger-text); }
 </style>
 
 <script type="module">
@@ -31,7 +32,6 @@
   export const getters = {
     heading: ({ i18n }) => i18n.t('bots.roomGrantsHeading'),
     closeLabel: ({ i18n }) => i18n.t('common.close'),
-    statusText: ({ state }) => state.statusText,
     statusError: ({ state }) => String(Boolean(state.error)),
     hideStatus: ({ state }) => !state.statusText
   }
@@ -338,7 +338,7 @@
           }
           const removeBtn = document.createElement('button')
           removeBtn.type = 'button'
-          removeBtn.className = 'c-btn c-btn--danger c-btn--sm'
+          removeBtn.className = 'c-btn c-btn--secondary c-btn--sm bots-grants__danger'
           removeBtn.dataset.action = 'revoke-room-grant'
           removeBtn.textContent = i18n.t('bots.roomGrantsRemove')
           removeBtn.addEventListener('click', () => run(async () => {
