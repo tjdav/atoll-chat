@@ -2969,6 +2969,8 @@
     let renderInFlight = null
     let renderAgain = false
     let renderScheduled = false
+    let renderDeferredForViewer = false
+    const mediaViewerOverlayOpen = () => router.getRoute()?.overlay === 'media-viewer'
     const runRender = async () => {
       if (renderInFlight) {
         renderAgain = true
@@ -2989,10 +2991,19 @@
     }
     const scheduleRender = () => {
       if (signal.aborted || renderScheduled) return
+      if (mediaViewerOverlayOpen()) {
+        renderDeferredForViewer = true
+        return
+      }
       renderScheduled = true
       queueMicrotask(() => {
         renderScheduled = false
-        if (!signal.aborted) void runRender()
+        if (signal.aborted) return
+        if (mediaViewerOverlayOpen()) {
+          renderDeferredForViewer = true
+          return
+        }
+        void runRender()
       })
     }
 
@@ -3117,7 +3128,10 @@
     const refreshTyping = () => {
       const roomId = activeRoomId()
       const ids = chat.typingUsers(roomId) ?? []
-      state.typingUsers = ids.map((id) => senderLabelFor(id))
+      const next = ids.map((id) => senderLabelFor(id))
+      const current = Array.isArray(state.typingUsers) ? state.typingUsers : []
+      if (next.length === current.length && next.every((value, index) => value === current[index])) return
+      state.typingUsers = next
     }
     chat.onTyping(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
@@ -3388,12 +3402,26 @@
     const renderRouteKey = (route) => (
       `${route?.rail ?? ''}|${route?.id ?? ''}|${route?.params?.messageId ?? ''}`
     )
-    let lastRenderRouteKey = renderRouteKey(router.getRoute())
+    const currentRoute = router.getRoute()
+    let lastRenderRouteKey = renderRouteKey(currentRoute)
+    let lastRouteOverlay = currentRoute?.overlay ?? null
     router.subscribe((route) => {
       const nextKey = renderRouteKey(route)
-      if (nextKey === lastRenderRouteKey) return
+      const nextOverlay = route?.overlay ?? null
+      const keyChanged = nextKey !== lastRenderRouteKey
+      const viewerClosed = lastRouteOverlay === 'media-viewer' && nextOverlay !== 'media-viewer'
       lastRenderRouteKey = nextKey
-      scheduleRender()
+      lastRouteOverlay = nextOverlay
+      if (nextOverlay === 'media-viewer') {
+        if (keyChanged) renderDeferredForViewer = true
+        return
+      }
+      if (viewerClosed && renderDeferredForViewer) {
+        renderDeferredForViewer = false
+        scheduleRender()
+        return
+      }
+      if (keyChanged) scheduleRender()
     }, signal)
     refreshTyping()
     scheduleRender()
