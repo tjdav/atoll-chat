@@ -311,9 +311,12 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
 
     assert.equal(await api.toggleVideo(), true)
     assert.equal(api.active().videoEnabled, true)
+    assert.equal(api.active().mode, 'video')
     assert.equal(videoTrack.enabled, true)
     assert.equal(gumCalls.length, 2)
     await api.end()
+    const ended = api.history().find((entry) => entry.callId === 'call-1')
+    assert.equal(ended.mode, 'video')
   } finally {
     globalThis.fetch = originalFetch
     clearSessionToken()
@@ -460,7 +463,7 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
       order.push('signal')
       return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
     }
-    if (href.endsWith('/end')) {
+    if (href.includes('/end')) {
       order.push('end')
       return { ok: false, status: 403, json: async () => ({ error: 'forbidden' }) }
     }
@@ -485,7 +488,7 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
     await api.start('room-1', 'voice', { callId: 'call-1' })
     assert.equal(signals.length, 1)
     await api.end()
-    assert.deepEqual(leaveBody, { client_id: 'client_self_123456' })
+    assert.deepEqual(leaveBody, { client_id: 'client_self_123456', mode: 'voice' })
     assert.equal(api.active(), null)
     assert.equal(signals.length, 2)
     assert.equal(signals[1].target_user_id, 'u_z_peer')
@@ -669,7 +672,7 @@ test('call-plugin ends the session when the last remote peer sends leave', async
         })
       }
     }
-    if (href.endsWith('/end')) {
+    if (href.includes('/end')) {
       endCalls += 1
       return { ok: true, status: 200, json: async () => ({}) }
     }
@@ -733,7 +736,7 @@ test('call-plugin keeps a group call alive when one of several remote peers leav
       signals.push(JSON.parse(options.body))
       return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
     }
-    if (href.endsWith('/end')) {
+    if (href.includes('/end')) {
       endCalls += 1
       return { ok: true, status: 200, json: async () => ({}) }
     }

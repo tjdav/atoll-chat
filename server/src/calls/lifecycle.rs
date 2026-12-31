@@ -110,6 +110,9 @@ async fn mint_livekit_join(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct LeaveCallRequest {
     pub client_id: String,
+    /// Final effective call mode reported by the leaving client.
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -373,6 +376,26 @@ pub async fn join_call(
     ))
 }
 
+/// Promotes a call session to video when any participant reports video use.
+/// Never downgrades a call that already recorded video.
+pub async fn promote_call_mode(
+    pool: &SqlitePool,
+    room_id: &str,
+    call_id: &str,
+    mode: Option<&str>,
+) -> Result<(), CallError> {
+    if mode == Some("video") {
+        sqlx::query(
+            "UPDATE call_sessions SET mode = 'video' WHERE id = ? AND room_id = ? AND mode != 'video'",
+        )
+        .bind(call_id)
+        .bind(room_id)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
 pub async fn leave_call(
     pool: &SqlitePool,
     call_occupancy: &CallOccupancyStore,
@@ -402,6 +425,8 @@ pub async fn leave_call(
     {
         return Err(CallError::ClientNotOwned);
     }
+
+    promote_call_mode(pool, room_id, call_id, req.mode.as_deref()).await?;
 
     // 3. Remove client from occupancy
     call_occupancy

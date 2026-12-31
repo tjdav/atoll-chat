@@ -1,6 +1,6 @@
 use crate::auth::AuthUser;
 use crate::calls::{
-    end_call, expire_call, generate_turn_credentials, join_call, leave_call, list_room_calls,
+    end_call, expire_call, generate_turn_credentials, join_call, leave_call, list_room_calls, promote_call_mode,
     send_signal, EndCallResponse, JoinCallRequest, JoinCallResponse, LeaveCallRequest,
     RoomCallView, SignalRequest, SignalResponse, TurnCredentialsResponse,
 };
@@ -9,7 +9,7 @@ use crate::rate_limit::{check, RateLimitKey};
 use crate::rooms;
 use crate::AppState;
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     Json,
 };
@@ -17,6 +17,12 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
+
+#[derive(Debug, Deserialize)]
+pub struct EndCallQuery {
+    #[serde(default)]
+    pub mode: Option<String>,
+}
 
 #[utoipa::path(
     post,
@@ -296,7 +302,9 @@ pub async fn end_handler(
     State(state): State<AppState>,
     auth: AuthUser,
     Path((room_id, call_id)): Path<(String, String)>,
+    Query(query): Query<EndCallQuery>,
 ) -> Result<(HeaderMap, Json<EndCallResponse>), ApiError> {
+    promote_call_mode(&state.pool, &room_id, &call_id, query.mode.as_deref()).await?;
     let res = end_call(
         &state.pool,
         &state.publisher,

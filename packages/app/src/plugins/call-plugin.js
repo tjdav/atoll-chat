@@ -81,14 +81,18 @@ export default definePlugin({
         for (const cb of listeners) cb(active)
       }
 
-      const leaveFailedCall = async ({ roomId, callId, clientId, incoming = false }) => {
+      const promoteActiveToVideo = () => {
+        if (active && active.mode !== 'video') active = { ...active, mode: 'video' }
+      }
+
+      const leaveFailedCall = async ({ roomId, callId, clientId, incoming = false, mode = 'voice' }) => {
         const token = getSessionToken()
         if (!token || !roomId || !callId || typeof globalThis.fetch !== 'function') return
         const base = `/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}`
         const headers = { authorization: `Bearer ${token}` }
         if (!incoming) {
           try {
-            const ended = await fetch(`${base}/end`, { method: 'POST', headers })
+            const ended = await fetch(`${base}/end?mode=${encodeURIComponent(mode === 'video' ? 'video' : 'voice')}`, { method: 'POST', headers })
             if (ended.ok) return
           } catch {}
         }
@@ -96,7 +100,7 @@ export default definePlugin({
           await fetch(`${base}/leave`, {
             method: 'POST',
             headers: { ...headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ client_id: clientId })
+            body: JSON.stringify({ client_id: clientId, mode: mode === 'video' ? 'video' : 'voice' })
           })
         } catch {}
       }
@@ -522,7 +526,10 @@ export default definePlugin({
               peerManager = createLiveKitTransport({
                 room: new Room(),
                 localStream: media.stream,
-                onRemoteStream: () => notify(),
+                onRemoteStream: (_peerKey, stream) => {
+                  if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
+                  notify()
+                },
                 onPeerState: () => notify()
               })
               try {
@@ -539,7 +546,8 @@ export default definePlugin({
                     roomId,
                     callId: activeCallId,
                     clientId,
-                    incoming: opts.direction === 'incoming'
+                    incoming: opts.direction === 'incoming',
+                    mode
                   })
                 }
                 throw error
@@ -622,7 +630,10 @@ export default definePlugin({
                   }
                   void sendSignal(targetUserId, targetClientId, payload)
                 },
-                onRemoteStream: () => notify(),
+                onRemoteStream: (_peerKey, stream) => {
+                  if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
+                  notify()
+                },
                 onPeerState: (_peerKey, peerState) => {
                   // A failed connection may mean stale TURN credentials.
                   if (peerState === 'failed') void instanceContext.turn.credentials(true).catch(() => null)
@@ -751,6 +762,7 @@ export default definePlugin({
                   if (active) {
                     active = {
                       ...active,
+                      mode: signal.payload?.videoEnabled ? 'video' : active.mode,
                       peerVideoEnabled: {
                         ...(active.peerVideoEnabled ?? {}),
                         [peerKey]: Boolean(signal.payload?.videoEnabled)
@@ -878,7 +890,7 @@ export default definePlugin({
               }
               if (!active || active.callId !== callId) return false
               const canFlip = await canSwitchCamera({ localStream: peerManager?.getLocalStream?.() ?? null })
-              active = { ...active, videoEnabled: true, canFlip }
+              active = { ...active, videoEnabled: true, mode: 'video', canFlip }
               peerManager?.setVideoEnabled(true)
               void broadcastVideoState?.(true)
             } else {
@@ -922,7 +934,7 @@ export default definePlugin({
             const token = getSessionToken()
             if (typeof globalThis.fetch === 'function') {
               try {
-                const endRes = await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end`, {
+                const endRes = await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end?mode=${encodeURIComponent(ended.mode === 'video' ? 'video' : 'voice')}`, {
                   method: 'POST',
                   headers: token ? { authorization: `Bearer ${token}` } : {}
                 })
@@ -936,7 +948,7 @@ export default definePlugin({
                   await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/leave`, {
                     method: 'POST',
                     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                    body: JSON.stringify({ client_id: ended.clientId })
+                    body: JSON.stringify({ client_id: ended.clientId, mode: ended.mode === 'video' ? 'video' : 'voice' })
                   }).catch(() => null)
                 }
               } catch {}
@@ -945,7 +957,7 @@ export default definePlugin({
             const durationSec = Math.max(0, Math.round((endedAt - (ended.startedAt ?? endedAt)) / 1000))
             const idx = callHistory.findIndex((c) => c.callId === ended.callId)
             if (idx !== -1) {
-              callHistory[idx] = { ...callHistory[idx], status: 'ended', endedAt, durationSec }
+              callHistory[idx] = { ...callHistory[idx], mode: ended.mode, status: 'ended', endedAt, durationSec }
             }
             active = null
             notify()
@@ -991,6 +1003,10 @@ export default definePlugin({
             }
             const endedIncoming = incomingCall?.callId === event.call_id
             const endedActive = Boolean(active && (active.callId === event.call_id || active.call_id === event.call_id))
+            const endedMode = endedActive ? active.mode : null
+            if (idx !== -1 && endedMode) {
+              callHistory[idx] = { ...callHistory[idx], mode: endedMode }
+            }
             if (endedIncoming) incomingCall = null
             if (endedIncoming || endedActive) {
               stopRingtone()
