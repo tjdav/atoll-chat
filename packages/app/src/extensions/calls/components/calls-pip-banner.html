@@ -18,6 +18,9 @@
   .pip-window__media { width: 100%; height: 100%; display: grid; place-items: center; font-size: 22px; font-weight: var(--font-weight-bold); color: var(--color-call-focus-ring); background: var(--color-call-raised); }
   .pip-window__video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .pip-window__audio { display: none; }
+  .pip-window__avatar { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; background: var(--color-call-raised); color: var(--color-call-focus-ring); font-size: 22px; font-weight: var(--font-weight-bold); }
+  .pip-window__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pip-window__avatar img[hidden] { display: none !important; }
 </style>
 
 <script type="module">
@@ -34,8 +37,10 @@
     endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall')
   }
 
-  export async function client({ state, refs, call, router, i18n, platform, signal }) {
+  export async function client({ state, refs, call, chat, router, i18n, platform, signal }) {
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
+    const { callPeerUserId } = await import('../../../lib/calls/call-targets.js')
+    const { initialsForName } = await import('../../../lib/profile/avatar-display.js')
     const {
       attachCallAudioStream,
       isCallAudioFallbackActive,
@@ -82,6 +87,9 @@
     let videoEl = null
     let audioEl = null
     let initialsEl = null
+    let avatarImg = null
+    let avatarUserId = null
+    let avatarGeneration = 0
 
     const clearMedia = () => {
       if (videoEl) {
@@ -97,9 +105,31 @@
         audioEl = null
       }
       initialsEl = null
+      avatarImg = null
+      avatarUserId = null
+      avatarGeneration += 1
       mediaStream = null
       mediaMode = ''
       try { mediaEl.replaceChildren() } catch {}
+    }
+
+    const loadAvatar = async (userId) => {
+      const generation = ++avatarGeneration
+      if (!userId || !avatarImg) return
+      const src = await Promise.resolve(chat.userAvatar(userId)).catch(() => '') ?? ''
+      if (generation !== avatarGeneration || !avatarImg) return
+      if (!src) return
+      avatarImg.onload = () => {
+        if (generation !== avatarGeneration || !avatarImg) return
+        avatarImg.hidden = false
+        if (initialsEl) initialsEl.hidden = true
+      }
+      avatarImg.onerror = () => {
+        if (!avatarImg) return
+        avatarImg.hidden = true
+        if (initialsEl) initialsEl.hidden = false
+      }
+      avatarImg.src = src
     }
 
     const playRemote = (el, stream) => {
@@ -140,7 +170,7 @@
       const hasRemoteAudio = Boolean(remote?.getAudioTracks?.().length)
       const nextMode = hasVideo ? (remote ? 'remote-video' : 'local-video') : (hasRemoteAudio ? 'remote-audio' : 'initials')
       if (nextMode === mediaMode && stream === mediaStream) {
-        if (initialsEl) initialsEl.textContent = String(label).slice(0, 2).toUpperCase()
+        if (initialsEl) initialsEl.textContent = initialsForName(label)
         return
       }
       clearMedia()
@@ -159,9 +189,17 @@
         routeMedia(active)
         return
       }
+      const avatar = document.createElement('span')
+      avatar.className = 'pip-window__avatar'
       initialsEl = document.createElement('span')
-      initialsEl.textContent = String(label).slice(0, 2).toUpperCase()
-      mediaEl.appendChild(initialsEl)
+      initialsEl.textContent = initialsForName(label)
+      avatarImg = document.createElement('img')
+      avatarImg.alt = ''
+      avatarImg.hidden = true
+      avatar.append(initialsEl, avatarImg)
+      mediaEl.appendChild(avatar)
+      avatarUserId = callPeerUserId(active, remotes)
+      void loadAvatar(avatarUserId)
       if (hasRemoteAudio) {
         audioEl = document.createElement('audio')
         audioEl.className = 'pip-window__audio'
@@ -199,6 +237,9 @@
     }, { once: true })
 
     call.onChange(sync, signal)
+    chat.onUserAvatarChange((userId) => {
+      if (!avatarUserId || !userId || userId === avatarUserId) void loadAvatar(avatarUserId)
+    }, signal)
     sync()
   }
 </script>
