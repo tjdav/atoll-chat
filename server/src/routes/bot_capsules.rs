@@ -41,7 +41,9 @@ pub async fn get_public_bot(
     params(
         ("capabilities" = Option<String>, Query, description = "Comma-separated capability filter"),
         ("kind" = Option<String>, Query, description = "Primitive kind filter"),
-        ("locale" = Option<String>, Query, description = "Locale for recipe metadata")
+        ("locale" = Option<String>, Query, description = "Locale for recipe metadata"),
+        ("category" = Option<String>, Query, description = "Recipe category filter"),
+        ("tag" = Option<String>, Query, description = "Recipe tag filter")
     ),
     responses(
         (status = 200, description = "Read-only builder catalog (primitives and recipe metadata)"),

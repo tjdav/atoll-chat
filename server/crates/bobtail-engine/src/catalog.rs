@@ -113,6 +113,8 @@ pub fn catalog_json(
     locale: Option<&str>,
     capabilities_filter: Option<&[String]>,
     kind_filter: Option<&str>,
+    category_filter: Option<&str>,
+    tag_filter: Option<&str>,
 ) -> Value {
     let primitives: Vec<Value> = primitive_entries()
         .into_iter()
@@ -138,6 +140,21 @@ pub fn catalog_json(
                         .as_array()
                         .map(|arr| arr.iter().all(|c| caps.iter().any(|x| x == c.as_str().unwrap_or(""))))
                         .unwrap_or(true)
+                })
+                .unwrap_or(true)
+        })
+        .filter(|r| {
+            category_filter
+                .map(|category| r["category"].as_str() == Some(category))
+                .unwrap_or(true)
+        })
+        .filter(|r| {
+            tag_filter
+                .map(|tag| {
+                    r["tags"]
+                        .as_array()
+                        .map(|tags| tags.iter().any(|value| value.as_str() == Some(tag)))
+                        .unwrap_or(false)
                 })
                 .unwrap_or(true)
         })

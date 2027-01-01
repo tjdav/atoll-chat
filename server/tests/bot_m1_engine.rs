@@ -240,7 +240,7 @@ async fn builder_catalog_proxies_engine_filters_and_locale_without_tenant_data()
     let (status, body) = request_json(
         &app,
         Method::GET,
-        "/api/v1/capsules/build/catalog?capabilities=read_commands&kind=control&locale=fr-FR",
+        "/api/v1/capsules/build/catalog?capabilities=read_commands&kind=control&locale=fr-FR&category=fun&tag=dice",
         Some(&owner_token),
         None,
     )
@@ -256,6 +256,8 @@ async fn builder_catalog_proxies_engine_filters_and_locale_without_tenant_data()
     assert!(query.contains(&("capabilities".to_string(), "read_commands".to_string())));
     assert!(query.contains(&("kind".to_string(), "control".to_string())));
     assert!(query.contains(&("locale".to_string(), "fr-FR".to_string())));
+    assert!(query.contains(&("category".to_string(), "fun".to_string())));
+    assert!(query.contains(&("tag".to_string(), "dice".to_string())));
     assert_eq!(
         request.headers.get("x-bot-engine-token").unwrap().to_str().unwrap(),
         "engine-secret"
@@ -273,4 +275,26 @@ async fn builder_catalog_proxies_engine_filters_and_locale_without_tenant_data()
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "invalid_catalog_locale");
+
+    let (status, body) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/capsules/build/catalog?category=bad%20category",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_catalog_category");
+
+    let (status, body) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/capsules/build/catalog?tag=bad%20tag",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_catalog_tag");
 }
