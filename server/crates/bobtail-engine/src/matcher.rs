@@ -1,6 +1,7 @@
 use crate::catalog::recipe_library;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 fn fold_char(c: char) -> char {
     match c {
@@ -45,27 +46,6 @@ fn trigrams(text: &str) -> HashSet<String> {
         .windows(3)
         .map(|window| window.iter().collect())
         .collect()
-}
-
-fn trigram_similarity(a: &str, b: &str) -> f64 {
-    if a.is_empty() || b.is_empty() {
-        return 0.0;
-    }
-    if a == b {
-        return 1.0;
-    }
-    let left = trigrams(a);
-    let right = trigrams(b);
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-    let intersection = left.intersection(&right).count() as f64;
-    let union = left.union(&right).count() as f64;
-    if union == 0.0 {
-        0.0
-    } else {
-        intersection / union
-    }
 }
 
 fn is_stopword(token: &str) -> bool {
@@ -131,83 +111,174 @@ fn recipe_keywords(id: &str, recipe: &Value) -> Vec<String> {
     words
 }
 
+struct IndexedPhrase {
+    normalized: String,
+    trigrams: HashSet<String>,
+}
+
+struct IndexedRecipe {
+    id: String,
+    id_phrase: String,
+    recipe: Value,
+    normalized_label: String,
+    label_trigrams: HashSet<String>,
+    keywords: Vec<String>,
+    phrases: Vec<IndexedPhrase>,
+    locale_phrases: HashMap<String, HashSet<String>>,
+}
+
+impl IndexedRecipe {
+    fn from_recipe(recipe: Value) -> Self {
+        let id = recipe["id"].as_str().unwrap_or("").to_string();
+        let label_raw = recipe["label"].as_str().unwrap_or("");
+        let normalized_label = normalize(label_raw);
+        let label_trigrams = if normalized_label.is_empty() {
+            HashSet::new()
+        } else {
+            trigrams(&normalized_label)
+        };
+        let keywords = recipe_keywords(&id, &recipe);
+        let mut seen_phrases: HashSet<String> = HashSet::new();
+        let mut phrases = Vec::new();
+        let mut locale_phrases: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut add_phrase = |raw: &str, language: Option<&str>| {
+            let normalized = normalize(raw);
+            if normalized.is_empty() {
+                return;
+            }
+            if let Some(language) = language {
+                let language = language
+                    .split(['-', '_'])
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if !language.is_empty() {
+                    locale_phrases
+                        .entry(language)
+                        .or_default()
+                        .insert(normalized.clone());
+                }
+            }
+            if seen_phrases.insert(normalized.clone()) {
+                phrases.push(IndexedPhrase {
+                    trigrams: trigrams(&normalized),
+                    normalized,
+                });
+            }
+        };
+        if let Some(intents) = recipe.get("intents").and_then(Value::as_array) {
+            for phrase in intents.iter().filter_map(Value::as_str) {
+                add_phrase(phrase, None);
+            }
+        }
+        if let Some(translations) = recipe.get("translations").and_then(Value::as_object) {
+            for (language, translation) in translations {
+                if let Some(intents) = translation.get("intents").and_then(Value::as_array) {
+                    for phrase in intents.iter().filter_map(Value::as_str) {
+                        add_phrase(phrase, Some(language.as_str()));
+                    }
+                }
+            }
+        }
+        Self {
+            id_phrase: id.replace('-', " "),
+            id,
+            recipe,
+            normalized_label,
+            label_trigrams,
+            keywords,
+            phrases,
+            locale_phrases,
+        }
+    }
+}
+
+fn matcher_index() -> &'static [IndexedRecipe] {
+    static INDEX: OnceLock<Vec<IndexedRecipe>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        recipe_library()
+            .into_iter()
+            .map(IndexedRecipe::from_recipe)
+            .collect()
+    })
+}
+
+fn trigram_set_similarity(left: &HashSet<String>, right: &HashSet<String>) -> f64 {
+    if left.is_empty() || right.is_empty() {
+        return 0.0;
+    }
+    let intersection = left.intersection(right).count() as f64;
+    let union = left.union(right).count() as f64;
+    if union == 0.0 {
+        0.0
+    } else {
+        intersection / union
+    }
+}
+
 pub fn match_intent(intent: &str) -> Value {
     match_intent_with_locale(intent, None)
 }
 
 pub fn match_intent_with_locale(intent: &str, locale: Option<&str>) -> Value {
     let normalized = normalize(intent);
+    let query_trigrams = if normalized.is_empty() {
+        HashSet::new()
+    } else {
+        trigrams(&normalized)
+    };
     let tokens: Vec<&str> = normalized.split_whitespace().collect();
     let requested_language = locale
         .map(|value| value.trim().split(['-', '_']).next().unwrap_or("").to_ascii_lowercase())
         .filter(|value| !value.is_empty());
-    let recipes = recipe_library();
     let mut scored: Vec<(f64, Value)> = Vec::new();
-    for recipe in recipes {
-        let id = recipe["id"].as_str().unwrap_or("");
-        let label = normalize(recipe["label"].as_str().unwrap_or(""));
-        let keywords = recipe_keywords(id, &recipe);
+    for indexed in matcher_index() {
+        let recipe = &indexed.recipe;
         let mut score: f64 = 0.0;
         for token in &tokens {
-            if keywords.iter().any(|kw| kw == token || (*token == "8" && kw == "8")) {
+            if indexed
+                .keywords
+                .iter()
+                .any(|kw| kw == token || (*token == "8" && kw == "8"))
+            {
                 score += 1.0;
             }
         }
-        if !normalized.is_empty() && !label.is_empty() && normalized.contains(&label) {
+        if !normalized.is_empty()
+            && !indexed.normalized_label.is_empty()
+            && normalized.contains(&indexed.normalized_label)
+        {
             score += 2.0;
         }
-        let mut phrases: Vec<String> = recipe
-            .get("intents")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect();
-        let mut locale_phrases: HashSet<String> = HashSet::new();
-        if let Some(translations) = recipe.get("translations").and_then(Value::as_object) {
-            for (language, translation) in translations {
-                let matching_locale = requested_language
-                    .as_deref()
-                    .map(|requested| {
-                        language
-                            .split(['-', '_'])
-                            .next()
-                            .unwrap_or("")
-                            .eq_ignore_ascii_case(requested)
-                    })
+        let locale_phrases = requested_language
+            .as_deref()
+            .and_then(|language| indexed.locale_phrases.get(language));
+        for phrase in &indexed.phrases {
+            if normalized.contains(&phrase.normalized)
+                || phrase.normalized.contains(&normalized) && normalized.len() >= 4
+            {
+                let is_locale = locale_phrases
+                    .map(|set| set.contains(&phrase.normalized))
                     .unwrap_or(false);
-                if let Some(intents) = translation.get("intents").and_then(Value::as_array) {
-                    for phrase in intents.iter().filter_map(Value::as_str) {
-                        let normalized_phrase = normalize(phrase);
-                        if matching_locale && !normalized_phrase.is_empty() {
-                            locale_phrases.insert(normalized_phrase.clone());
-                        }
-                        phrases.push(phrase.to_string());
-                    }
-                }
+                score += if is_locale { 2.75 } else { 2.5 };
             }
         }
-        let mut seen_phrases = HashSet::new();
-        let mut normalized_phrases = Vec::new();
-        for phrase in phrases {
-            let ni = normalize(&phrase);
-            if ni.is_empty() {
-                continue;
-            }
-            if seen_phrases.insert(ni.clone()) {
-                normalized_phrases.push(ni.clone());
-                if normalized.contains(&ni) || ni.contains(&normalized) && normalized.len() >= 4 {
-                    score += if locale_phrases.contains(&ni) { 2.75 } else { 2.5 };
-                }
-            }
-        }
-        if !normalized.is_empty() && normalized.contains(id.replace('-', " ").as_str()) {
+        if !normalized.is_empty() && normalized.contains(&indexed.id_phrase) {
             score += 2.0;
         }
-        let mut max_similarity = trigram_similarity(&normalized, &label);
-        for phrase in &normalized_phrases {
-            let similarity = trigram_similarity(&normalized, phrase);
+        let mut max_similarity = if normalized.is_empty() {
+            0.0
+        } else if normalized == indexed.normalized_label {
+            1.0
+        } else {
+            trigram_set_similarity(&query_trigrams, &indexed.label_trigrams)
+        };
+        for phrase in &indexed.phrases {
+            let similarity = if normalized == phrase.normalized {
+                1.0
+            } else {
+                trigram_set_similarity(&query_trigrams, &phrase.trigrams)
+            };
             if similarity > max_similarity {
                 max_similarity = similarity;
             }
@@ -220,7 +291,7 @@ pub fn match_intent_with_locale(intent: &str, locale: Option<&str>) -> Value {
             scored.push((
                 score,
                 json!({
-                    "recipeId": id,
+                    "recipeId": indexed.id,
                     "label": recipe["label"],
                     "version": recipe["version"],
                     "description": recipe["description"],
@@ -274,7 +345,7 @@ mod tests {
         let fixture: Value = serde_json::from_str(include_str!("../fixtures/matching-golden.json"))
             .expect("matching fixture parses");
         let cases = fixture["cases"].as_array().expect("cases array");
-        assert!(cases.len() >= 76);
+        assert!(cases.len() >= 400);
         let mut matches = 0usize;
         for case in cases {
             let intent = case["intent"].as_str().expect("intent");
@@ -307,6 +378,50 @@ mod tests {
                 other => panic!("unknown expected kind {other}"),
             }
         }
-        assert!(matches >= 76);
+        assert!(matches >= 380);
+    }
+
+    #[test]
+    fn matcher_benchmark_gate_meets_accuracy_and_latency_budget() {
+        let fixture: Value = serde_json::from_str(include_str!("../fixtures/matching-golden.json"))
+            .expect("matching fixture parses");
+        let cases = fixture["cases"].as_array().expect("cases array");
+        // Warm the static index once so the benchmark measures steady-state matching.
+        let _ = match_intent_with_locale("warm up matcher", Some("en-US"));
+        let iterations = 3usize;
+        let started = std::time::Instant::now();
+        let mut total = 0usize;
+        let mut correct = 0usize;
+        for _ in 0..iterations {
+            for case in cases {
+                let intent = case["intent"].as_str().expect("intent");
+                let locale = case["locale"].as_str();
+                let result = match_intent_with_locale(intent, locale);
+                total += 1;
+                let expected_kind = case["kind"].as_str().expect("kind");
+                let kind_ok = result["kind"] == expected_kind;
+                let recipe_ok = expected_kind != "match"
+                    || result["recipeId"] == case["recipeId"];
+                if kind_ok && recipe_ok {
+                    correct += 1;
+                }
+            }
+        }
+        let elapsed = started.elapsed();
+        let avg_ms = elapsed.as_secs_f64() * 1000.0 / total as f64;
+        let accuracy = correct as f64 / total as f64;
+        eprintln!(
+            "matcher benchmark: {} cases x {} = {} matches, accuracy {:.4}, avg {:.3} ms",
+            cases.len(),
+            iterations,
+            total,
+            accuracy,
+            avg_ms
+        );
+        assert_eq!(correct, total, "benchmark accuracy regression");
+        assert!(
+            avg_ms < 15.0,
+            "matcher average latency {avg_ms:.3} ms exceeds 15 ms budget"
+        );
     }
 }

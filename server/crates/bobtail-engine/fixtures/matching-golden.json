@@ -7,6 +7,2286 @@
       "recipeId": "announcement"
     },
     {
+      "intent": "make an announcement",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "admin announce",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "broadcast to the room",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "announce something",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "publier une annonce",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "faire une annonce",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "annonce administrateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "diffuser dans le salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "annoncer quelque chose",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
+      "intent": "write an audit entry",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "add to the audit log",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "log an event",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "audit log entry",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "record an audit note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "écrire une entrée d'audit",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "ajouter au journal d'audit",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "enregistrer un événement",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "entrée du journal d'audit",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "noter un audit",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "audit-log"
+    },
+    {
+      "intent": "flip a coin",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "coin flip",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "heads or tails",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "toss a coin",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "call it heads or tails",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "pile ou face",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "lancer une pièce",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "tirer à pile ou face",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "jouer à pile ou face",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "choisir pile ou face",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "coin-flip"
+    },
+    {
+      "intent": "give me a compliment",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "compliment me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "say something nice",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "cheer me up",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "random compliment",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "fais-moi un compliment",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "un compliment",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "dis-moi quelque chose de gentil",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "remonte-moi le moral",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "compliment aléatoire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "compliment"
+    },
+    {
+      "intent": "daily fact",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "fact of the day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "tell me a fact every day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "daily trivia fact",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "send a daily fact",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "anecdote du jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "fait du jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "une anecdote chaque jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "anecdote quotidienne",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "envoyer une anecdote",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-fact"
+    },
+    {
+      "intent": "daily headline",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "fetch a headline every day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "post a daily headline",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "headline reminder",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "news headline daily",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "titre du jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "récupérer un titre chaque jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "publier un titre quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "rappel de titre",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "titre d'actualité quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-headline"
+    },
+    {
+      "intent": "daily joke",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "tell a joke every day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "joke of the day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "send a daily joke",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "funny reminder",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "blague du jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "une blague chaque jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "raconter une blague",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "blague quotidienne",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "message drôle quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-joke"
+    },
+    {
+      "intent": "daily reminder",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "remind me every day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "set a daily reminder",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "scheduled reminder message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "remind the room every morning",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "rappel quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "me rappeler chaque jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "programmer un rappel",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "message de rappel planifié",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "rappeler au salon chaque matin",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "daily-reminder"
+    },
+    {
+      "intent": "echo a message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "repeat after me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "say this back to me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "copy my text",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "faire un écho",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "répéter un message",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "répète ce que j'écris",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "copier mon texte",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-command"
+    },
+    {
+      "intent": "talk to a human operator",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "ask support for help",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "escalate to a person",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "human help please",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "parler à une personne",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "demander de l'aide à une personne",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "contacter un opérateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "aide humaine",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "echo-operator"
+    },
+    {
+      "intent": "rsvp to the event",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "sign me up",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "show the guest list",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "leave the event list",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "event signup",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "s'inscrire à l'événement",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "inscris-moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "afficher la liste des participants",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "quitter la liste",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "inscription événement",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "event-signup"
+    },
+    {
+      "intent": "faq",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "frequently asked questions",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "how do I get help",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "faq help",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "community questions",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "faq",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "questions fréquentes",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "comment obtenir de l'aide",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "foire aux questions",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "questions de la communauté",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "faq"
+    },
+    {
+      "intent": "send feedback",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "feedback to a human",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "tell the team something",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "contact support",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "leave feedback",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "envoyer un commentaire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "commentaire à un humain",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "contacter le support",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "laisser un avis",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "retour à l'équipe",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "feedback-operator"
+    },
+    {
+      "intent": "guess the number",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "number guessing game",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "play a guessing game",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "guess my number",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "number game",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "devine le nombre",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "jeu de devinette",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "jouer à deviner",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "trouve mon nombre",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "jeu de nombre",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "guess-the-number"
+    },
+    {
+      "intent": "high five",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "give me a high five",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "highfive bot",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "celebrate with me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "up top",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "tape m'en cinq",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "fais-moi un high five",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "célébrons",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "envoie un high five",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "top là",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-five"
+    },
+    {
+      "intent": "high score",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "save my score",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "set a high score",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "show the high score",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "leaderboard score",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "meilleur score",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "enregistrer mon score",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "définir un record",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "afficher le meilleur score",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "score record",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "high-score"
+    },
+    {
+      "intent": "tell me a joke",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "joke please",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "make me laugh",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "say a joke",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "random joke",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "raconte-moi une blague",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "une blague",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "fais-moi rire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "dis une blague",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "blague aléatoire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "joke"
+    },
+    {
+      "intent": "magic 8 ball",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "should i do this",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "will it rain tomorrow",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "ask the fortune teller",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "yes or no answer",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "boule magique",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "boule magique 8",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "poser une question par oui ou non",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "demander à la boule magique",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "dire la bonne aventure",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "magic-8-ball"
+    },
+    {
+      "intent": "motivate me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "motivational boost",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "encourage me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "pep talk",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "motivation quote",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "motive-moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "boost de motivation",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "encourage-moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "discours d'encouragement",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "citation motivante",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "motivation"
+    },
+    {
+      "intent": "save a note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "take a note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "remember this",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "write down a note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "recall a note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "read a saved note",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "room notes",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "enregistrer une note",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "prendre une note",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "noter ceci",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "écrire une note",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "retrouver une note",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "lire une note enregistrée",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "bloc-notes du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "notes"
+    },
+    {
+      "intent": "yes no poll",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "start a poll",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "vote in the poll",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "poll results",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "show poll results",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "sondage oui non",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "lancer un sondage",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "voter au sondage",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "résultats du sondage",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "afficher le sondage",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "poll"
+    },
+    {
+      "intent": "quote",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "give me a quote",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "random quote",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "inspire me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "fetch a quote",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "citation",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "donne-moi une citation",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "citation aléatoire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "inspire-moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "obtenir une citation",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "quote"
+    },
+    {
+      "intent": "pick an option",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "random picker",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "choose for me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "pick one of these",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "decide for me",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "choisir une option",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "choix aléatoire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "choisis pour moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "tire au sort",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "décide pour moi",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "random-picker"
+    },
+    {
+      "intent": "react to a message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "add a reaction",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "put an emoji on a message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "react with emoji",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "message reaction",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "réagir à un message",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "ajouter une réaction",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "mettre un emoji sur un message",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "réagir avec un emoji",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "réaction de message",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "react-command"
+    },
+    {
+      "intent": "play rock paper scissors",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "rock paper scissors",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "rps",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "choose rock paper or scissors",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "best of three",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "jouer à pierre papier ciseaux",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "pierre papier ciseaux",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "rps",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "choisir pierre papier ciseaux",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "duel de mains",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rock-paper-scissors"
+    },
+    {
+      "intent": "roll a die",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "roll dice",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "roll d20",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "roll for initiative",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "random roll",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "lancer un dé",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "jeter un dé",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "lancer des dés",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "lancer un d20",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "lancer l'initiative",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "roll"
+    },
+    {
+      "intent": "room topic",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "set the room topic",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "show the room topic",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "what is the room topic",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "topic for this room",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "sujet du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "définir le sujet du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "afficher le sujet du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "quel est le sujet du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "sujet de ce salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "room-topic"
+    },
+    {
+      "intent": "community rules",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "what are the rules",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "list the rules",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "show rules",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "server guidelines",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "règles de la communauté",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "quelles sont les règles",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "liste des règles",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "règles du serveur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "consignes du serveur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "rules"
+    },
+    {
+      "intent": "session welcome",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "welcome session participants",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "greet a new session",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "session greeting",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "welcome the call",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "accueil de session",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "accueillir les participants",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "saluer une nouvelle session",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "message de bienvenue de session",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "accueillir l'appel",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "session-welcome"
+    },
+    {
+      "intent": "sticky message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "post the sticky message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "configured room message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "post a configured message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "persistent message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "message épinglé",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "publier le message épinglé",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "message configuré du salon",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "afficher un message persistant",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "envoyer le message configuré",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "sticky"
+    },
+    {
+      "intent": "thank you",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "thanks",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "say thanks",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "thank the bot",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "appreciate it",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "merci",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "dire merci",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "remercier le bot",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "merci beaucoup",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "reconnaissance",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "thank-you"
+    },
+    {
+      "intent": "todo list",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "add a todo",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "show my todos",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "remove a todo",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "task list",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "liste de tâches",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "ajouter une tâche",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "afficher mes tâches",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "supprimer une tâche",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "mes tâches",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "todo-list"
+    },
+    {
+      "intent": "translate this",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "translate to french",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "translate a message",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "language translation",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "translator bot",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "traduire ceci",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "traduire en français",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "traduire un message",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "traduction de texte",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "bot traducteur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "translate-command"
+    },
+    {
+      "intent": "truth or dare",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "play truth or dare",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "give me a truth",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "give me a dare",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "party game",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "action ou vérité",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "jouer à action ou vérité",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "donne-moi une vérité",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "donne-moi un gage",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "jeu de soirée",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "truth-or-dare"
+    },
+    {
+      "intent": "webhook notification",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "notify me from a webhook",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "forward webhook to owner",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "webhook to owner",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "webhook message notification",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "notification webhook",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "me notifier par webhook",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "transférer un webhook au propriétaire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "webhook vers le propriétaire",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "notification de message webhook",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "webhook-notify"
+    },
+    {
+      "intent": "look up a user",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "who is this user",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "show user metadata",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "find user info",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "whois user",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "chercher un utilisateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "qui est cet utilisateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "afficher les métadonnées",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "trouver un utilisateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "fiche utilisateur",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "whois"
+    },
+    {
+      "intent": "word of the day",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "learn a new word daily",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "vocabulary word daily",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "daily word",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "word reminder",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "mot du jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "apprendre un mot par jour",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "vocabulaire quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "mot quotidien",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "rappel de mot",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "word-of-the-day"
+    },
+    {
+      "intent": "would you rather",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "would you rather question",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "give me a dilemma",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "pick a dilemma",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "fun question",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "tu préfères",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "question tu préfères",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "donne-moi un dilemme",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "choisis un dilemme",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "question amusante",
+      "locale": "fr-FR",
+      "kind": "match",
+      "recipeId": "would-you-rather"
+    },
+    {
+      "intent": "post an announcement",
+      "locale": "en-US",
+      "kind": "match",
+      "recipeId": "announcement"
+    },
+    {
       "intent": "publier une annonce",
       "locale": "fr-FR",
       "kind": "match",
