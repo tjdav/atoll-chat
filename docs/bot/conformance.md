@@ -43,13 +43,14 @@ about gaps that remain open; rejected/reserved features stay in
 
 ## Open gaps (not yet complete)
 
-- Sustained load/stress matrices beyond the focused `bot_m5_security_limits` /
-  `bot_m5_command_concurrency` checks and existing server/client suites. The engine has a
-  deterministic malformed-input/adversarial fuzz suite (`fuzz_robustness`), including UI markup
-  attribute/tag hardening. Bot-specific backup/restore coverage lives in `bot_m5_backup_restore`;
-  delete cascades live in `bot_m5_lifecycle_cascades`. Bot management screens and surface hosts
-  have desktop/tablet/mobile axe audits in the app suite; the live browser flow does not yet run a
-  separate axe audit.
+- Long-running soak/multi-node stress benchmarks beyond the deterministic engine burst
+  (`load_stress`), command ingestion burst/idempotency (`bot_m5_load_stress`), malformed-input
+  fuzz suite (`fuzz_robustness`), and focused `bot_m5_security_limits` /
+  `bot_m5_command_concurrency` checks remain outside the default CI budget. The engine fuzz suite
+  also covers adversarial UI markup attribute/tag hardening. Bot-specific backup/restore coverage
+  lives in `bot_m5_backup_restore`; delete cascades live in `bot_m5_lifecycle_cascades`. Bot
+  management screens and surface hosts have desktop/tablet/mobile axe audits in the app suite; the
+  live browser flow does not yet run a separate axe audit.
 
 Reserved/deferred features remain out of scope: public Capsule gallery/publishing, machine-owner
 API tokens, `device`/`thread` scopes, room-less Capsules, operator assignment/escalation/
