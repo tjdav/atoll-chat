@@ -58,6 +58,8 @@ pub struct BuildCatalogQuery {
     pub capabilities: Option<String>,
     pub kind: Option<String>,
     pub locale: Option<String>,
+    pub category: Option<String>,
+    pub tag: Option<String>,
 }
 
 fn sanitize_catalog_value(
@@ -89,6 +91,12 @@ pub async fn build_catalog(
     let locale = query.locale.as_deref().map(|value| {
         sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '-' || c == '_', "locale")
     }).transpose()?;
+    let category = query.category.as_deref().map(|value| {
+        sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '-' || c == '_', "category")
+    }).transpose()?;
+    let tag = query.tag.as_deref().map(|value| {
+        sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '-' || c == '_', "tag")
+    }).transpose()?;
     let mut params: Vec<String> = Vec::new();
     if let Some(value) = capabilities.filter(|v| !v.is_empty()) {
         params.push(format!("capabilities={value}"));
@@ -98,6 +106,12 @@ pub async fn build_catalog(
     }
     if let Some(value) = locale.filter(|v| !v.is_empty()) {
         params.push(format!("locale={value}"));
+    }
+    if let Some(value) = category.filter(|v| !v.is_empty()) {
+        params.push(format!("category={value}"));
+    }
+    if let Some(value) = tag.filter(|v| !v.is_empty()) {
+        params.push(format!("tag={value}"));
     }
     let suffix = if params.is_empty() {
         "/v1/catalog".to_string()

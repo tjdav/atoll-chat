@@ -108,6 +108,8 @@ pub struct CatalogQuery {
     pub capabilities: Option<String>,
     pub kind: Option<String>,
     pub locale: Option<String>,
+    pub category: Option<String>,
+    pub tag: Option<String>,
 }
 
 async fn get_catalog(
@@ -128,6 +130,8 @@ async fn get_catalog(
         query.locale.as_deref(),
         caps.as_deref(),
         query.kind.as_deref(),
+        query.category.as_deref(),
+        query.tag.as_deref(),
     )))
 }
 

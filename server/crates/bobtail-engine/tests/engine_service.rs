@@ -152,6 +152,46 @@ async fn service_auth_catalog_match_and_compose() {
     assert!(recipe_ids.contains(&"echo-command"));
     assert!(!recipe_ids.contains(&"echo-operator"));
 
+    let (status, games) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?category=games",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{games}");
+    let game_ids: Vec<&str> = games["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert!(game_ids.contains(&"high-score"));
+    assert!(!game_ids.contains(&"magic-8-ball"));
+    assert!(games["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["category"] == "games"));
+
+    let (status, tagged) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?category=fun&tag=dice",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tagged}");
+    let tagged_ids: Vec<&str> = tagged["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(tagged_ids, vec!["roll"]);
+
     // Matcher golden outcomes.
     for (intent, kind, recipe) in [
         ("magic 8 ball please tell me", "match", Some("magic-8-ball")),
