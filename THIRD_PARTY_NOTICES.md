@@ -62,6 +62,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## GigaEdge Enhance Android SDK 1.0.0 — MIT License
+
+- **Work:** GigaEdge Enhance Android SDK (SDK and quality48 model AARs)
+- **Source:** <https://github.com/salute-developers/giga-edge-enhance>
+- **Release:** `v1.0.0` (`gigaedge-enhance-android-v1.0.0.zip`, SHA-256 `4a47d62193731b300549772b701145abe1978cc73a5d0ae6a3138b73fe7ecf35`; SDK AAR SHA-256 `4a16b94e361a90d095476208afd026791aec747bfcc9324461d98168160e8a72`; quality48 model AAR SHA-256 `338198190c7c3c7ae92557b3f78e2e7099063d16a83b22cb1c8fa2b83dd9231c`)
+- **License:** [MIT License](https://github.com/salute-developers/giga-edge-enhance/blob/master/LICENSE)
+- **Distribution for Atoll Chat:** staged by `packages/app/scripts/sync-gigaedge-native.mjs` into a local Maven repository under `packages/capacitor-call-audio/android/libs/m2/` during `cap sync`. The AARs bundle TensorFlow Lite, RNNoise/SpeexDSP and other native components; their upstream notices ship in the release archive.
+
+```text
+MIT License
+
+Copyright (c) 2026 Giga
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Emoji data — emoji-picker-element-data and emojibase-data
 
 `packages/app/public/assets/emoji-data.json` is a copy of emoji data from **emoji-picker-element-data** 1.9.0 by Nolan Lawson, licensed under the Apache License 2.0 (<https://github.com/nolanlawson/emoji-picker-element-data>), which is built from **emojibase-data** 18.0.0 by Miles Johnson, licensed under the MIT License (<https://github.com/milesj/emojibase>).

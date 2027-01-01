@@ -56,6 +56,20 @@ platforms:
             <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
             <uses-permission android:name="android.permission.VIBRATE" />
           </manifest>
+    gradle:
+      - file: build.gradle
+        target:
+          allprojects:
+            repositories:
+        insert: |
+          maven { url "https://jitpack.io" }
+          maven { url rootProject.file("../../capacitor-call-audio/android/libs/m2") }
+      - file: variables.gradle
+        target:
+          ext:
+        insertType: variable
+        replace:
+          minSdkVersion: 26
     xml:
       - resFile: values/strings.xml
         target: resources/string[@name="custom_url_scheme"]

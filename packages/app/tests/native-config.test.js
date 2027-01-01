@@ -97,10 +97,21 @@ test('iOS app entitlements enable APNs and sync supports environment selection',
 test('native sound resources are generated from the canonical WAV sound set', () => {
   const pkg = read('../package.json')
   assert.equal(pkg.scripts['sounds:sync'], 'node scripts/sync-sound-assets.mjs')
-  assert.equal(pkg.scripts['capacitor:sync:before'], 'node scripts/sync-sound-assets.mjs')
+  assert.equal(pkg.scripts['capacitor:sync:before'], 'node scripts/sync-sound-assets.mjs && node scripts/sync-gigaedge-native.mjs')
   assert.match(pkg.scripts['capacitor:sync:after'], /configure-android-google-services\.mjs/)
   const podspec = text('../../capacitor-call-ui/AtollCapacitorCallUI.podspec')
   assert.match(podspec, /Resources\/\*\.wav/)
+})
+
+test('Trapeze config wires the native call-media repositories and Android min SDK', () => {
+  const trapeze = text('../trapeze.yml')
+  assert.match(trapeze, /jitpack\.io/)
+  assert.match(trapeze, /capacitor-call-audio\/android\/libs\/m2/)
+  assert.match(trapeze, /minSdkVersion: 26/)
+  const sync = text('../scripts/sync-gigaedge-native.mjs')
+  assert.match(sync, /gigaedge-enhance-android-v/)
+  assert.match(sync, /gigaedge-enhance-sdk/)
+  assert.match(sync, /gigaedge-enhance-model-quality48/)
 })
 
 test('Android google-services config is injected from GOOGLE_SERVICES_JSON', () => {
