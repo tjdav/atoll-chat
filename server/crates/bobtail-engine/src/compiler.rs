@@ -100,16 +100,9 @@ fn primitive_instance_to_ast(instance: &Value, path: &str, counter: &mut usize) 
 }
 
 fn is_trigger_root(kind: &str) -> bool {
-    matches!(
-        kind,
-        "expose-command"
-            | "watch-pattern"
-            | "schedule-task"
-            | "webhook-receive"
-            | "on-timer"
-            | "session-event"
-            | "room-event"
-    )
+    bot_proto::primitives::spec_for(kind)
+        .map(|spec| spec.kind == "trigger")
+        .unwrap_or(false)
 }
 
 pub fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
