@@ -733,16 +733,10 @@ impl Host for RuntimeHost {
     }
 
     async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> {
-        let value = self
-            .api
-            .user_encryption_key(&self.bot_token, id)
+        self.api
+            .bot_lookup_user(&self.bot_token, id)
             .await
-            .map_err(map_api_err)?;
-        Ok(json!({
-            "userId": id,
-            "identityPubkey": value.get("identity_pubkey"),
-            "isBot": false
-        }))
+            .map_err(map_api_err)
     }
 
     async fn ledger_append(&self, stream_id: &str, entry: Value) -> Result<Value, ExecError> {

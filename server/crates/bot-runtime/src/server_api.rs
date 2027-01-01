@@ -659,6 +659,16 @@ impl ServerApi {
         .await
     }
 
+    pub async fn bot_lookup_user(&self, bot_token: &str, user_id: &str) -> Result<Value, ApiError> {
+        self.request(
+            Method::GET,
+            &format!("/api/v1/bots/me/users/{}", urlencode(user_id)),
+            Some(bot_token),
+            None,
+        )
+        .await
+    }
+
     pub async fn delete_timer(&self, bot_token: &str, timer_id: &str) -> Result<Value, ApiError> {
         self.request(
             Method::DELETE,

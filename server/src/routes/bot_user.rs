@@ -570,6 +570,78 @@ pub async fn bot_get_user_key(
 
 #[utoipa::path(
     get,
+    path = "/api/v1/bots/me/users/{user_id}",
+    tag = "Bot API",
+    params(("user_id" = String, Path, description = "Target user or bot ID")),
+    responses(
+        (status = 200, description = "Public lookup metadata for a user or bot"),
+        (status = 403, description = "Missing read_metadata capability", body = ErrorResponse),
+        (status = 404, description = "User or bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn bot_lookup_user(
+    State(state): State<AppState>,
+    auth: crate::bot::auth::BotAuth,
+    Path(user_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    crate::bot::grants::require_any_room_capability(&state.pool, &auth.bot_id, "read_metadata")
+        .await?;
+    let bot_row: Option<(String, String)> = sqlx::query_as(
+        "SELECT display_name, handle FROM bot_identities WHERE id = ? AND status != 'deleted'",
+    )
+    .bind(&user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if let Some((display_name, handle)) = bot_row {
+        let identity_pubkey: Option<String> = sqlx::query_scalar(
+            "SELECT bot_identity_pubkey FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
+        )
+        .bind(&user_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        return Ok(Json(json!({
+            "userId": user_id,
+            "displayName": display_name,
+            "handle": handle,
+            "roles": [],
+            "isBot": true,
+            "identityPubkey": identity_pubkey
+        })));
+    }
+    let user_row: Option<String> = sqlx::query_scalar(
+        "SELECT identity_pubkey FROM users WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(&user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let identity_pubkey = user_row.ok_or_else(|| ApiError::NotFound("user_not_found".to_string()))?;
+    let roles: Vec<String> = sqlx::query_scalar(
+        "SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.name",
+    )
+    .bind(&user_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let enc: Option<(i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT version, pubkey, kt_leaf_index FROM user_encryption_keys WHERE user_id = ?",
+    )
+    .bind(&user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(Json(json!({
+        "userId": user_id,
+        "displayName": Value::Null,
+        "roles": roles,
+        "isBot": false,
+        "identityPubkey": identity_pubkey,
+        "encryptionPubkey": enc.as_ref().map(|entry| entry.1.clone()),
+        "encryptionKeyVersion": enc.as_ref().map(|entry| entry.0),
+        "ktLeafIndex": enc.as_ref().and_then(|entry| entry.2)
+    })))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/kt/bot/{bot_id}",
     tag = "Key Transparency",
     params(("bot_id" = String, Path, description = "Bot ID")),

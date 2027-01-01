@@ -278,6 +278,7 @@ impl Modify for StickerOpenApi {
         crate::routes::bot_user::publish_publisher_key,
         crate::routes::bot_user::get_publisher_keys_bot,
         crate::routes::bot_user::bot_list_operators,
+        crate::routes::bot_user::bot_lookup_user,
         crate::routes::bot_user::bot_get_user_key,
         crate::routes::bot_user::get_bot_kt,
         crate::routes::bot_botapi::bot_list_settings,
