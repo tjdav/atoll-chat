@@ -19,6 +19,7 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -39,6 +40,7 @@ public final class CallNotificationManager {
     public static final String ACTION_DISMISS = "chat.atoll.callui.DISMISS";
     public static final String EXTRA_ACTION = "atoll_call_action";
     public static final String EXTRA_OPEN_ROOM = "atoll_open_room_id";
+    private static final String TAG = "AtollNotifications";
     private static final String CHANNEL_MESSAGES = "messages_v2";
     private static final String CHANNEL_MESSAGES_SOUND = "messages_sound_v2";
     private static final String CHANNEL_MESSAGES_VIBRATE = "messages_vibrate_v2";
@@ -446,9 +448,19 @@ public final class CallNotificationManager {
         String mode = data.optString("mode", "voice");
         String subscriptionId = data.optString("subscription_id", "");
         String encrypted = data.optString("encrypted_payload", "");
-        if (!prefs(context).getBoolean("pref_previews", true)) encrypted = "";
-        JSONObject preview = NotificationPreviewCrypto.decrypt(
-                context, encrypted, "call", subscriptionId, callId, roomId, mode);
+        boolean previewsEnabled = prefs(context).getBoolean("pref_previews", true);
+        JSONObject preview = null;
+        if (previewsEnabled) {
+            if (encrypted.isEmpty() || subscriptionId.isEmpty() || callId.isEmpty()) {
+                Log.w(TAG, "call preview unavailable: missing payload fields");
+            } else {
+                preview = NotificationPreviewCrypto.decrypt(
+                        context, encrypted, "call", subscriptionId, callId, roomId, mode);
+                if (preview == null) {
+                    Log.w(TAG, "call preview unavailable: undecryptable payload");
+                }
+            }
+        }
         JSONObject call = new JSONObject();
         try {
             call.put("call_id", callId);
@@ -579,13 +591,18 @@ public final class CallNotificationManager {
         String previewId = data.optString("preview_id", "");
         String encrypted = data.optString("encrypted_payload", "");
         JSONObject preview = null;
-        if (prefs(context).getBoolean("pref_previews", true)
-                && !encrypted.isEmpty()
-                && !subscriptionId.isEmpty()
-                && !previewId.isEmpty()) {
-            preview = NotificationPreviewCrypto.decrypt(
-                    context, encrypted, "message", subscriptionId, previewId, roomId, "");
-            if (!previewIsFresh(preview)) preview = null;
+        boolean previewsEnabled = prefs(context).getBoolean("pref_previews", true);
+        if (previewsEnabled) {
+            if (encrypted.isEmpty() || subscriptionId.isEmpty() || previewId.isEmpty()) {
+                Log.w(TAG, "message preview unavailable: missing payload fields");
+            } else {
+                preview = NotificationPreviewCrypto.decrypt(
+                        context, encrypted, "message", subscriptionId, previewId, roomId, "");
+                if (preview != null && !previewIsFresh(preview)) {
+                    Log.w(TAG, "message preview unavailable: stale preview");
+                    preview = null;
+                }
+            }
         }
 
         String genericTitle = translate(context, "app_name");

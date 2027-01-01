@@ -130,3 +130,46 @@ test('service worker decrypts only when the local privacy guard is enabled', () 
   assert.match(source, /decryptNotificationPreview/)
   assert.match(source, /previewIsFresh/)
 })
+
+test('preview decryption reports only non-sensitive failure categories', async () => {
+  const record = await createPreviewKeyRecord()
+  const context = {
+    kind: 'message',
+    subscriptionId: 'sub-web-1',
+    targetId: 'preview-1',
+    roomId: 'room-1',
+    mode: ''
+  }
+  const reasons = []
+  const options = { onDiagnostic: (reason) => reasons.push(reason) }
+
+  assert.equal(await decryptNotificationPreview(null, '{}', context, options), null)
+  assert.deepEqual(reasons, ['missing-key'])
+  reasons.length = 0
+
+  assert.equal(await decryptNotificationPreview(record.privateJwk, '{', context, options), null)
+  assert.deepEqual(reasons, ['malformed-envelope'])
+  reasons.length = 0
+
+  const envelope = await encryptNotificationPreview(record.publicKey, {
+    v: 2,
+    kind: 'message',
+    previewId: 'preview-1',
+    senderName: 'Alice',
+    roomName: 'Design',
+    direct: false,
+    previewKind: 'text',
+    text: 'private message'
+  }, context)
+  const other = await createPreviewKeyRecord()
+  assert.equal(await decryptNotificationPreview(other.privateJwk, envelope, context, options), null)
+  assert.deepEqual(reasons, ['decrypt-failed'])
+
+  const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
+  const decoderSource = readFileSync(new URL('../public/notification-preview-sw.js', import.meta.url), 'utf8')
+  assert.match(source, /previewDiagnostic/)
+  assert.match(source, /'missing-key'/)
+  assert.match(source, /'missing-meta'/)
+  assert.match(decoderSource, /'decrypt-failed'/)
+  assert.doesNotMatch(source, /console\.warn\([^\n]*payload\./)
+})

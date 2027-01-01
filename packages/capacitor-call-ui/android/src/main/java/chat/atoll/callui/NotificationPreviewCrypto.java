@@ -6,6 +6,7 @@ import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.util.Log;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -29,6 +30,7 @@ import org.json.JSONObject;
 
 /** Device-bound P-256 key and notification-preview-v1 decryption. */
 public final class NotificationPreviewCrypto {
+    private static final String TAG = "AtollPreview";
     private static final String PREFS = "atoll_call_ui";
     private static final String PREF_PRIVATE = "call_preview_private";
     private static final String PREF_PUBLIC = "call_preview_public";
@@ -87,7 +89,17 @@ public final class NotificationPreviewCrypto {
     public static synchronized String getOrCreatePublicKey(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String storedPublic = prefs.getString(PREF_PUBLIC, null);
-        if (storedPublic != null && prefs.contains(PREF_PRIVATE)) return storedPublic;
+        String storedPrivate = prefs.getString(PREF_PRIVATE, null);
+        if (storedPublic != null && !storedPublic.isEmpty()
+                && storedPrivate != null && !storedPrivate.isEmpty()) {
+            try {
+                byte[] pkcs8 = decryptSecret(b64Decode(storedPrivate));
+                KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
+                return storedPublic;
+            } catch (Exception error) {
+                Log.w(TAG, "stored preview key unusable; regenerating");
+            }
+        }
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
@@ -100,6 +112,7 @@ public final class NotificationPreviewCrypto {
                     .apply();
             return publicKey;
         } catch (Exception error) {
+            Log.w(TAG, "preview key generation failed");
             return null;
         }
     }
@@ -144,13 +157,25 @@ public final class NotificationPreviewCrypto {
             String targetId,
             String roomId,
             String mode) {
-        if (envelopeJson == null || envelopeJson.isEmpty()) return null;
+        if (envelopeJson == null || envelopeJson.isEmpty()) {
+            Log.w(TAG, "preview decrypt failed: missing envelope");
+            return null;
+        }
         try {
             JSONObject envelope = new JSONObject(envelopeJson);
-            if (envelope.optInt("v", 0) != 2) return null;
-            if (!kind.equals(envelope.optString("kind", kind))) return null;
+            if (envelope.optInt("v", 0) != 2) {
+                Log.w(TAG, "preview decrypt failed: unsupported envelope");
+                return null;
+            }
+            if (!kind.equals(envelope.optString("kind", kind))) {
+                Log.w(TAG, "preview decrypt failed: kind mismatch");
+                return null;
+            }
             PrivateKey privateKey = loadPrivateKey(context);
-            if (privateKey == null) return null;
+            if (privateKey == null) {
+                Log.w(TAG, "preview decrypt failed: missing private key");
+                return null;
+            }
             PublicKey ephemeral = KeyFactory.getInstance("EC").generatePublic(
                     new X509EncodedKeySpec(b64Decode(envelope.getString("epk"))));
             KeyAgreement agreement = KeyAgreement.getInstance("ECDH");
@@ -165,6 +190,7 @@ public final class NotificationPreviewCrypto {
             byte[] plaintext = cipher.doFinal(b64Decode(envelope.getString("ct")));
             return new JSONObject(new String(plaintext, StandardCharsets.UTF_8).trim());
         } catch (Exception error) {
+            Log.w(TAG, "preview decrypt failed: " + error.getClass().getSimpleName());
             return null;
         }
     }

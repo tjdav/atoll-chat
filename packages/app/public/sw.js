@@ -42,6 +42,10 @@ self.addEventListener('fetch', (event) => {
 const PREVIEW_KEY_PREFIX = 'notification_preview_key:'
 const PREVIEW_META_PREFIX = 'notification_preview_meta:'
 
+function previewDiagnostic(kind, reason) {
+  console.warn('[notification-preview]', reason, { kind })
+}
+
 async function notificationPreviewCopy(payload) {
   const kind = payload?.type === 'message'
     ? 'message'
@@ -53,41 +57,74 @@ async function notificationPreviewCopy(payload) {
   const subscriptionId = typeof payload.subscription_id === 'string' ? payload.subscription_id : ''
   const roomId = typeof payload.room_id === 'string' ? payload.room_id : ''
   let meta = null
-  if (subscriptionId) {
+  if (!subscriptionId) {
+    previewDiagnostic(kind, 'missing-subscription')
+  } else {
     const rawMeta = await readSecret(`${PREVIEW_META_PREFIX}${subscriptionId}`)
-    if (rawMeta) {
-      try { meta = JSON.parse(rawMeta) } catch { meta = null }
+    if (!rawMeta) {
+      previewDiagnostic(kind, 'missing-meta')
+    } else {
+      try { meta = JSON.parse(rawMeta) } catch {
+        meta = null
+        previewDiagnostic(kind, 'malformed-meta')
+      }
     }
   }
   const locale = meta?.locale ?? globalThis.navigator?.language ?? 'en'
   const fallback = fallbackNotificationCopy(kind, { mode, locale })
   const generic = { title: fallback.title, body: fallback.body }
-  if (meta?.enabled !== true || !subscriptionId || !roomId) return generic
+  if (meta?.enabled !== true || !subscriptionId || !roomId) {
+    if (meta?.enabled === true && !roomId) previewDiagnostic(kind, 'missing-room')
+    return generic
+  }
   const encrypted = typeof payload.encrypted_payload === 'string' ? payload.encrypted_payload : ''
-  if (!encrypted) return generic
+  if (!encrypted) {
+    previewDiagnostic(kind, 'missing-ciphertext')
+    return generic
+  }
   const targetId = kind === 'message'
     ? (typeof payload.preview_id === 'string' ? payload.preview_id : '')
     : (typeof payload.call_id === 'string' ? payload.call_id : '')
-  if (!targetId) return generic
+  if (!targetId) {
+    previewDiagnostic(kind, 'missing-target')
+    return generic
+  }
   try {
     const rawKey = await readSecret(`${PREVIEW_KEY_PREFIX}${subscriptionId}`)
-    if (!rawKey) return generic
-    const record = JSON.parse(rawKey)
-    if (!record?.privateJwk) return generic
+    if (!rawKey) {
+      previewDiagnostic(kind, 'missing-key')
+      return generic
+    }
+    let record = null
+    try { record = JSON.parse(rawKey) } catch { record = null }
+    if (!record?.privateJwk) {
+      previewDiagnostic(kind, 'invalid-key-record')
+      return generic
+    }
     const preview = await decryptNotificationPreview(record.privateJwk, encrypted, {
       kind,
       subscriptionId,
       targetId,
       roomId,
       mode: kind === 'call' ? mode : ''
+    }, {
+      onDiagnostic: (reason) => previewDiagnostic(kind, reason)
     })
-    if (!preview || !previewIsFresh(preview)) return generic
+    if (!preview) return generic
+    if (!previewIsFresh(preview)) {
+      previewDiagnostic(kind, 'stale-preview')
+      return generic
+    }
     const formatted = kind === 'message'
       ? formatMessagePreview(preview, locale)
       : formatCallPreview(preview, { mode, locale })
-    if (!formatted.applied) return generic
+    if (!formatted.applied) {
+      previewDiagnostic(kind, 'incomplete-preview')
+      return generic
+    }
     return { title: formatted.title, body: formatted.body }
   } catch {
+    previewDiagnostic(kind, 'preview-failed')
     return generic
   }
 }

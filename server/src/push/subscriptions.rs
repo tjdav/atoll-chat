@@ -89,12 +89,11 @@ pub async fn register_subscription(
         _ => {}
     }
 
-    let account_preview_override: Option<i64> = sqlx::query_scalar(
-        "SELECT notification_previews_enabled FROM users WHERE id = ?",
-    )
-    .bind(&req.user_id)
-    .fetch_one(pool)
-    .await?;
+    let account_preview_override: Option<i64> =
+        sqlx::query_scalar("SELECT notification_previews_enabled FROM users WHERE id = ?")
+            .bind(&req.user_id)
+            .fetch_one(pool)
+            .await?;
     let preview_enabled = account_preview_override
         .map(|value| value != 0)
         .or(req.notification_previews_enabled);
@@ -141,49 +140,113 @@ pub async fn register_subscription(
     }
 
     if platform == "web" || platform == "desktop" {
-        if let Some(ref browser_id) = req.browser_id {
-            let existing: Option<PushSubscriptionView> = sqlx::query_as(
+        let requested_endpoint = req.endpoint.as_deref().unwrap_or("");
+        let requested_browser = req.browser_id.as_deref().unwrap_or("");
+        let incoming_key = req
+            .notification_preview_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+
+        let mut tx = pool.begin().await?;
+        let matches: Vec<(
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            DateTime<Utc>,
+        )> = sqlx::query_as(
+            r#"
+            SELECT id, endpoint, browser_id, notification_preview_key, created_at
+            FROM push_subscriptions
+            WHERE user_id = ?
+              AND revoked_at IS NULL
+              AND platform IN ('web', 'desktop')
+              AND (endpoint = ? OR browser_id = ?)
+            "#,
+        )
+        .bind(&req.user_id)
+        .bind(requested_endpoint)
+        .bind(requested_browser)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        if !matches.is_empty() {
+            let mut ranked = matches;
+            ranked.sort_by(|a, b| {
+                let rank = |row: &(
+                    String,
+                    Option<String>,
+                    Option<String>,
+                    Option<String>,
+                    DateTime<Utc>,
+                )| {
+                    let browser_match = row.2.as_deref() == Some(requested_browser);
+                    let row_key = row
+                        .3
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty());
+                    let key_match = incoming_key.is_some() && row_key == incoming_key;
+                    let endpoint_match = row.1.as_deref() == Some(requested_endpoint);
+                    let has_key = row_key.is_some();
+                    (
+                        browser_match,
+                        key_match,
+                        endpoint_match,
+                        has_key,
+                        row.4.timestamp_millis(),
+                    )
+                };
+                rank(b).cmp(&rank(a))
+            });
+
+            let canonical_id = ranked.remove(0).0;
+            let updated: PushSubscriptionView = sqlx::query_as(
                 r#"
-                SELECT id, platform, browser_id, device_id, created_at, last_used_at
-                FROM push_subscriptions
-                WHERE user_id = ? AND browser_id = ? AND revoked_at IS NULL
+                UPDATE push_subscriptions
+                SET platform = ?,
+                    endpoint = ?,
+                    p256dh = ?,
+                    auth = ?,
+                    browser_id = ?,
+                    user_agent = ?,
+                    device_id = COALESCE(?, device_id),
+                    notification_preview_key = COALESCE(?, notification_preview_key),
+                    notification_previews_enabled = COALESCE(?, notification_previews_enabled),
+                    last_used_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                RETURNING id, platform, browser_id, device_id, created_at, last_used_at
                 "#,
             )
-            .bind(&req.user_id)
-            .bind(browser_id)
-            .fetch_optional(pool)
+            .bind(&platform)
+            .bind(&req.endpoint)
+            .bind(&req.p256dh)
+            .bind(&req.auth)
+            .bind(&req.browser_id)
+            .bind(&req.user_agent)
+            .bind(&req.device_id)
+            .bind(&req.notification_preview_key)
+            .bind(preview_enabled)
+            .bind(&canonical_id)
+            .fetch_one(&mut *tx)
             .await?;
 
-            if let Some(existing_sub) = existing {
-                let updated: PushSubscriptionView = sqlx::query_as(
-                    r#"
-                    UPDATE push_subscriptions
-                    SET endpoint = ?,
-                        p256dh = ?,
-                        auth = ?,
-                        user_agent = ?,
-                        device_id = COALESCE(?, device_id),
-                        notification_preview_key = COALESCE(?, notification_preview_key),
-                        notification_previews_enabled = COALESCE(?, notification_previews_enabled),
-                        last_used_at = CURRENT_TIMESTAMP
-                    WHERE id = ?
-                    RETURNING id, platform, browser_id, device_id, created_at, last_used_at
-                    "#,
+            // A browser subscription endpoint identifies one active web push
+            // channel per user. Keep the canonical row and soft-revoke stale
+            // duplicates so only one payload (with its preview key) is sent.
+            for duplicate in ranked {
+                sqlx::query(
+                    "UPDATE push_subscriptions SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL",
                 )
-                .bind(&req.endpoint)
-                .bind(&req.p256dh)
-                .bind(&req.auth)
-                .bind(&req.user_agent)
-                .bind(&req.device_id)
-                .bind(&req.notification_preview_key)
-                .bind(preview_enabled)
-                .bind(&existing_sub.id)
-                .fetch_one(pool)
+                .bind(&duplicate.0)
+                .execute(&mut *tx)
                 .await?;
-
-                return Ok(updated);
             }
+            tx.commit().await?;
+            return Ok(updated);
         }
+        tx.commit().await?;
     }
 
     let mut id_bytes = [0u8; 16];
