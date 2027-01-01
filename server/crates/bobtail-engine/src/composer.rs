@@ -1,6 +1,6 @@
 use crate::catalog::{recipe_library, recipe_metadata_for};
 use crate::error::EngineError;
-use crate::matcher::match_intent;
+use crate::matcher::match_intent_with_locale;
 use crate::validator::{closure, validate_recipe};
 use bot_proto::schema::{validate, SchemaKind};
 use serde_json::{json, Map, Value};
@@ -19,7 +19,7 @@ pub fn compose(
             .ok_or_else(|| EngineError::NotFound(format!("recipe {id} not found")))?
     } else {
         let intent = intent.unwrap_or("");
-        let match_result = match_intent(intent);
+        let match_result = match_intent_with_locale(intent, locale);
         match match_result["kind"].as_str().unwrap_or("") {
             "match" => {
                 let id = match_result["recipeId"].as_str().unwrap_or("");

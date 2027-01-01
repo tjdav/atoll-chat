@@ -208,7 +208,10 @@ async fn match_endpoint(
             "tenant identifiers must not be sent to the engine".into(),
         ));
     }
-    Ok(Json(matcher::match_intent(intent)))
+    Ok(Json(matcher::match_intent_with_locale(
+        intent,
+        body.get("locale").and_then(Value::as_str),
+    )))
 }
 
 fn validate_telemetry_body(body: &Value) -> Result<(), EngineError> {
