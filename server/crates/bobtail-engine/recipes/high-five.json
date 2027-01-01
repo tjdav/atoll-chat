@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "high-five",
+  "version": "1.0.0",
+  "label": "High Five",
+  "description": "Celebrates with a random high-five reply.",
+  "category": "fun",
+  "tags": [
+    "highfive",
+    "celebrate",
+    "fun",
+    "random"
+  ],
+  "intents": [
+    "high five",
+    "give me a high five",
+    "highfive bot",
+    "celebrate with me",
+    "up top"
+  ],
+  "translations": {
+    "en": {
+      "label": "High Five",
+      "description": "Celebrates with a random high-five reply.",
+      "intents": [
+        "high five",
+        "give me a high five",
+        "highfive bot",
+        "celebrate with me",
+        "up top"
+      ]
+    },
+    "fr": {
+      "label": "Tape m'en cinq",
+      "description": "Célèbre avec une réponse tape m'en cinq aléatoire.",
+      "intents": [
+        "tape m'en cinq",
+        "fais-moi un high five",
+        "célébrons",
+        "envoie un high five",
+        "top là"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "highfive": {
+      "type": "expose-command",
+      "config": {
+        "name": "highfive",
+        "description": "Give a high five",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-highfive",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "High five! 🙌",
+              "✋ Right there!",
+              "Up top! 🙌",
+              "Smack! ✋"
+            ],
+            "as": "highfive"
+          }
+        },
+        {
+          "id": "reply-highfive",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.highfive}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Replies come from a fixed local list.",
+    "The reply is private to the invoker."
+  ]
+}

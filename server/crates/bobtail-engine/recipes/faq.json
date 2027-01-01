@@ -15,7 +15,7 @@
     "faq",
     "frequently asked questions",
     "how do I get help",
-    "what are the rules",
+    "faq help",
     "community questions"
   ],
   "translations": {
@@ -26,7 +26,7 @@
         "faq",
         "frequently asked questions",
         "how do I get help",
-        "what are the rules",
+        "faq help",
         "community questions"
       ]
     },
@@ -37,7 +37,7 @@
         "faq",
         "questions fréquentes",
         "comment obtenir de l'aide",
-        "quelles sont les règles",
+        "foire aux questions",
         "questions de la communauté"
       ]
     }

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "1.0",
+  "id": "daily-joke",
+  "version": "1.0.0",
+  "label": "Daily Joke",
+  "description": "Posts a random joke to the room on a cron schedule.",
+  "category": "fun",
+  "tags": [
+    "joke",
+    "schedule",
+    "cron",
+    "fun"
+  ],
+  "intents": [
+    "daily joke",
+    "tell a joke every day",
+    "joke of the day",
+    "send a daily joke",
+    "funny reminder"
+  ],
+  "translations": {
+    "en": {
+      "label": "Daily Joke",
+      "description": "Posts a random joke to the room on a cron schedule.",
+      "intents": [
+        "daily joke",
+        "tell a joke every day",
+        "joke of the day",
+        "send a daily joke",
+        "funny reminder"
+      ]
+    },
+    "fr": {
+      "label": "Blague du jour",
+      "description": "Publie une blague aléatoire dans le salon selon une planification cron.",
+      "intents": [
+        "blague du jour",
+        "une blague chaque jour",
+        "raconter une blague",
+        "blague quotidienne",
+        "message drôle quotidien"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_schedules",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "cron",
+      "type": "string",
+      "question": "When should it fire?",
+      "required": false,
+      "default": "0 9 * * *",
+      "hint": "Five-field cron expression."
+    },
+    {
+      "name": "timezone",
+      "type": "string",
+      "question": "Which timezone should the schedule use?",
+      "required": false,
+      "default": "UTC",
+      "hint": "IANA timezone name."
+    }
+  ],
+  "handlers": {
+    "joke": {
+      "type": "schedule-task",
+      "config": {
+        "name": "daily-joke",
+        "schedule": {
+          "kind": "recurring",
+          "when": "{cron}",
+          "timezone": "{timezone}",
+          "catchup": "skip"
+        },
+        "scope": "room"
+      },
+      "children": [
+        {
+          "id": "pick-joke",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Why did the scarecrow win an award? Because he was outstanding in his field.",
+              "Why don't scientists trust atoms? Because they make up everything.",
+              "What do you call fake spaghetti? An impasta.",
+              "Why did the bicycle fall over? It was two-tired."
+            ],
+            "as": "joke"
+          }
+        },
+        {
+          "id": "post-joke",
+          "type": "post-response",
+          "config": {
+            "text": "😂 {{ctx.vars.joke}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Jokes come from a fixed local list.",
+    "Missed fires are skipped by default.",
+    "The joke posts publicly to each granted room."
+  ]
+}

@@ -1141,7 +1141,8 @@ async fn simple_wave1_recipes_localize_match_and_preview() {
     for (intent, recipe_id) in [
         ("flip a coin", "coin-flip"),
         ("give me a compliment", "compliment"),
-        ("what are the rules", "faq"),
+        ("frequently asked questions", "faq"),
+        ("what are the rules", "rules"),
         ("choose for me", "random-picker"),
     ] {
         let (status, matched) = call(
@@ -1202,6 +1203,127 @@ async fn simple_wave1_recipes_localize_match_and_preview() {
                 || body.contains(expected_prefix_or_substring),
             "{recipe_id} body={body}"
         );
+    }
+}
+
+#[tokio::test]
+async fn remaining_wave1_recipes_localize_match_and_preview() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    for (id, label) in [
+        ("daily-joke", "Blague du jour"),
+        ("word-of-the-day", "Mot du jour"),
+        ("guess-the-number", "Devine le nombre"),
+        ("high-five", "Tape m'en cinq"),
+        ("thank-you", "Merci"),
+        ("motivation", "Motivation"),
+        ("rules", "Règles"),
+    ] {
+        let meta = catalog["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(meta["label"], label);
+    }
+    for (intent, recipe_id) in [
+        ("tell a joke every day", "daily-joke"),
+        ("learn a new word daily", "word-of-the-day"),
+        ("number guessing game", "guess-the-number"),
+        ("give me a high five", "high-five"),
+        ("say thanks", "thank-you"),
+        ("pep talk", "motivation"),
+        ("show rules", "rules"),
+    ] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], recipe_id);
+    }
+
+    let command_cases = [
+        ("high-five", "highfive", json!({}), ""),
+        ("thank-you", "thanks", json!({}), ""),
+        ("motivation", "motivate", json!({}), ""),
+        ("rules", "rules", json!({}), "1. Be respectful"),
+        ("guess-the-number", "guess", json!({"start": true}), "I picked a number"),
+    ];
+    for (recipe_id, command, args, expected) in command_cases {
+        let (status, composed) = call(
+            &app,
+            Method::POST,
+            "/v1/compose",
+            Some("engine-secret"),
+            Some(json!({"recipeId": recipe_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {composed}");
+        let (status, preview) = call(
+            &app,
+            Method::POST,
+            "/v1/preview",
+            Some("engine-secret"),
+            Some(json!({"composition": composed, "command": command, "args": args})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {preview}");
+        let body = preview["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|effect| {
+                (effect["type"] == "command_result")
+                    .then(|| effect["payload"]["body"].as_str())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{recipe_id} missing command result"));
+        assert!(
+            expected.is_empty() || body.contains(expected),
+            "{recipe_id} body={body}"
+        );
+    }
+
+    for recipe_id in ["daily-joke", "word-of-the-day"] {
+        let (status, composed) = call(
+            &app,
+            Method::POST,
+            "/v1/compose",
+            Some("engine-secret"),
+            Some(json!({"recipeId": recipe_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {composed}");
+        let (status, preview) = call(
+            &app,
+            Method::POST,
+            "/v1/preview",
+            Some("engine-secret"),
+            Some(json!({"composition": composed})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {preview}");
+        assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+            effect["type"] == "room_message"
+        }));
     }
 }
 
