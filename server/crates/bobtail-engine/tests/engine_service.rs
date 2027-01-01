@@ -370,6 +370,120 @@ async fn notes_recipe_matches_localizes_compiles_and_previews() {
 }
 
 #[tokio::test]
+async fn daily_reminder_matches_localizes_resolves_slots_and_previews() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "daily-reminder")
+        .expect("daily-reminder recipe in catalog");
+    assert_eq!(meta["label"], "Rappel quotidien");
+
+    for intent in ["remind me every day", "me rappeler chaque jour"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "daily-reminder");
+    }
+
+    let slots = json!({
+        "cron": "30 8 * * 1-5",
+        "timezone": "Europe/Paris",
+        "message": "Standup at 8:30"
+    });
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "daily-reminder",
+            "slots": slots
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    let handler = &composed["recipe"]["handlers"]["reminder"];
+    assert_eq!(handler["type"], "schedule-task");
+    assert_eq!(handler["config"]["name"], "daily-reminder");
+    assert_eq!(
+        handler["config"]["schedule"],
+        json!({
+            "kind": "recurring",
+            "when": "30 8 * * 1-5",
+            "timezone": "Europe/Paris",
+            "catchup": "skip"
+        })
+    );
+    assert_eq!(handler["children"][0]["config"]["text"], "Standup at 8:30");
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "daily-reminder",
+            "slots": slots,
+            "capsuleId": "cap_daily_reminder_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "daily-reminder",
+            "name": "Daily Reminder"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(compiled["manifest"]["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(bundle["ast"]["nodes"][0]["type"], "schedule-task");
+    assert_eq!(
+        bundle["ast"]["nodes"][0]["config"]["schedule"]["when"],
+        "30 8 * * 1-5"
+    );
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["trigger"], "daily-reminder");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "room_message" && effect["text"] == "Standup at 8:30"
+    }));
+}
+
+#[tokio::test]
 async fn slot_substitution_flows_through_compose_compile_and_preview() {
     let recipe = json!({
         "schemaVersion": "1.0",

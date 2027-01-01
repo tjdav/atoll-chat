@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "1.0",
+  "id": "daily-reminder",
+  "version": "1.0.0",
+  "label": "Daily Reminder",
+  "description": "Posts a configurable message to the room on a cron schedule.",
+  "category": "utility",
+  "tags": [
+    "reminder",
+    "schedule",
+    "cron",
+    "productivity"
+  ],
+  "intents": [
+    "daily reminder",
+    "remind me every day",
+    "set a daily reminder",
+    "scheduled reminder message",
+    "remind the room every morning"
+  ],
+  "translations": {
+    "en": {
+      "label": "Daily Reminder",
+      "description": "Posts a configurable message to the room on a cron schedule.",
+      "intents": [
+        "daily reminder",
+        "remind me every day",
+        "set a daily reminder",
+        "scheduled reminder message",
+        "remind the room every morning"
+      ]
+    },
+    "fr": {
+      "label": "Rappel quotidien",
+      "description": "Publie un message configurable dans le salon selon une planification cron.",
+      "intents": [
+        "rappel quotidien",
+        "me rappeler chaque jour",
+        "programmer un rappel",
+        "message de rappel planifié",
+        "rappeler au salon chaque matin"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_schedules",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "cron",
+      "type": "string",
+      "question": "When should the reminder fire?",
+      "required": false,
+      "default": "0 9 * * *",
+      "hint": "Five-field cron expression, evaluated in the selected timezone."
+    },
+    {
+      "name": "timezone",
+      "type": "string",
+      "question": "Which timezone should the schedule use?",
+      "required": false,
+      "default": "UTC",
+      "hint": "IANA timezone name, for example Europe/Paris."
+    },
+    {
+      "name": "message",
+      "type": "string",
+      "question": "What message should the reminder post?",
+      "required": false,
+      "default": "Daily check-in",
+      "hint": "The message posted to the room when the schedule fires."
+    }
+  ],
+  "handlers": {
+    "reminder": {
+      "type": "schedule-task",
+      "config": {
+        "name": "daily-reminder",
+        "schedule": {
+          "kind": "recurring",
+          "when": "{cron}",
+          "timezone": "{timezone}",
+          "catchup": "skip"
+        },
+        "scope": "room"
+      },
+      "children": [
+        {
+          "id": "post-reminder",
+          "type": "post-response",
+          "config": {
+            "text": "{message}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The schedule uses a five-field cron expression evaluated in the configured IANA timezone.",
+    "Missed fires are skipped by default.",
+    "The message and schedule are fixed at build time.",
+    "The reminder posts publicly to each room where the bot is granted."
+  ]
+}

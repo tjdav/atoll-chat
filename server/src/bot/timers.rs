@@ -290,6 +290,7 @@ pub async fn fire_due_timers_with(
     for row in rows {
         let timer_id: String = row.try_get("id")?;
         let bot_id: String = row.try_get("bot_id")?;
+        let name: Option<String> = row.try_get("name").ok();
         let kind: String = row.try_get("kind")?;
         let when: String = row.try_get("schedule_when")?;
         let tz: Option<String> = row.try_get("timezone").ok();
@@ -320,6 +321,7 @@ pub async fn fire_due_timers_with(
         );
         let payload_json = json!({
             "timerId": timer_id,
+            "name": name,
             "occurrenceId": occurrence_id,
             "scheduledAt": scheduled_at.to_rfc3339(),
             "catchUp": catch_up,
