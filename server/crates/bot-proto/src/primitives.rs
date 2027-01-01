@@ -535,9 +535,73 @@ pub fn config_schema_for(id: &str) -> Option<Value> {
             "correlationKey": {"type": "string", "minLength": 1, "maxLength": 256},
             "timeoutMs": int_or_template(1, None)
         }), &["correlationKey"]),
-        "threshold" | "loop" | "phase" | "state-query" | "generate" | "compute"
-        | "oauth-token" | "calendar-check" | "multi-source-reconcile" | "stream-subscribe"
-        | "device-command" | "device-telemetry" => json!({"type": "object"}),
+        "threshold" => object_schema(json!({
+            "value": number_or_template(),
+            "threshold": number_or_template(),
+            "hysteresis": number_or_template(),
+            "resetBelow": number_or_template(),
+            "key": {"type": "string", "minLength": 1, "maxLength": 256},
+            "scope": {"type": "string", "enum": ["bot", "room", "user", "session", "user-room"]},
+            "namespace": {"type": "string", "minLength": 1, "maxLength": 128}
+        }), &["value", "threshold"]),
+        "loop" => object_schema(json!({
+            "maxIterations": int_or_template(1, Some(100))
+        }), &["maxIterations"]),
+        "phase" => object_schema(json!({
+            "key": {"type": "string", "minLength": 1, "maxLength": 256},
+            "scope": {"type": "string", "enum": ["bot", "room", "user", "session", "user-room"]},
+            "value": {"type": "string", "minLength": 1, "maxLength": 128},
+            "event": {"type": "string", "minLength": 1, "maxLength": 128},
+            "initial": {"type": "string", "minLength": 1, "maxLength": 128},
+            "transitions": {"type": "object"}
+        }), &[]),
+        "state-query" => object_schema(json!({
+            "scope": {"type": "string", "enum": ["bot", "room", "user", "session", "user-room"]},
+            "namespace": {"type": "string", "minLength": 1, "maxLength": 128},
+            "prefix": {"type": "string", "maxLength": 512},
+            "filter": {"type": "object"},
+            "limit": int_or_template(1, None)
+        }), &["scope", "namespace"]),
+        "generate" => object_schema(json!({
+            "op": {"type": "string", "enum": ["integer", "pick"]},
+            "seed": {"oneOf": [{"type": "string"}, {"type": "number"}]},
+            "min": number_or_template(),
+            "max": number_or_template(),
+            "items": {
+                "oneOf": [
+                    {"type": "array", "minItems": 1},
+                    {"type": "string", "minLength": 1, "maxLength": 2048}
+                ]
+            }
+        }), &["op", "seed"]),
+        "compute" => object_schema(json!({
+            "op": {"type": "string", "enum": ["sum", "min", "max", "average"]},
+            "args": array_or_template()
+        }), &["op", "args"]),
+        "oauth-token" => object_schema(json!({
+            "provider": {"type": "string", "maxLength": 128},
+            "settingKey": {"type": "string", "minLength": 1, "maxLength": 128},
+            "scope": {"type": "string", "enum": ["bot", "room", "user"]},
+            "scopeId": {"type": "string", "maxLength": 128}
+        }), &["settingKey"]),
+        "calendar-check" => object_schema(json!({
+            "date": {"type": "string", "minLength": 1, "maxLength": 64},
+            "timezone": {"type": "string", "maxLength": 64},
+            "weekendDays": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 6}},
+            "holidays": {"type": "array", "items": {"type": "string", "maxLength": 32}}
+        }), &["date"]),
+        "multi-source-reconcile" => object_schema(json!({
+            "urls": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "maxLength": 2048}},
+            "method": {"type": "string", "enum": ["GET", "POST"]}
+        }), &["urls"]),
+        "stream-subscribe" => object_schema(json!({
+            "streamId": {"type": "string", "minLength": 1, "maxLength": 128},
+            "filter": {"type": "object"}
+        }), &["streamId"]),
+        "room-event" => object_schema(json!({
+            "events": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 64}}
+        }), &[]),
+        "device-command" | "device-telemetry" => json!({"type": "object"}),
         _ => return None,
     };
     // Webhook handlers must identify their endpoint by hook id or route name.
@@ -640,6 +704,7 @@ pub const PRIMITIVES: &[PrimitiveSpec] = &[
     PrimitiveSpec { id: "webhook-receive", kind: "trigger", label: "Webhook receive", description: "Handles server-hosted webhook events.", capabilities: &["receive_webhooks"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: TRIGGER_POLICY },
     PrimitiveSpec { id: "on-timer", kind: "trigger", label: "On timer", description: "Handles named timer events.", capabilities: &["manage_schedules"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: TRIGGER_POLICY },
     PrimitiveSpec { id: "session-event", kind: "trigger", label: "Session event", description: "Handles session lifecycle events.", capabilities: &["manage_sessions"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: TRIGGER_POLICY },
+    PrimitiveSpec { id: "room-event", kind: "trigger", label: "Room event", description: "Handles room lifecycle events.", capabilities: &["read_metadata"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: TRIGGER_POLICY },
     PrimitiveSpec { id: "branch", kind: "control", label: "Branch", description: "Declarative condition branching.", capabilities: &[], status: "normative", rationale: None, allowed_ports: None, children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "interlock", kind: "control", label: "Interlock", description: "Safety gate condition.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&["then", "else"]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "retry", kind: "control", label: "Retry", description: "Bounded retry wrapper.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&["on_failure"]), children_policy: BODY_POLICY },
@@ -672,16 +737,16 @@ pub const PRIMITIVES: &[PrimitiveSpec] = &[
     PrimitiveSpec { id: "http-fetch", kind: "integration", label: "HTTP fetch", description: "Outbound HTTP through server proxy.", capabilities: &["network_http"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "llm-complete", kind: "integration", label: "LLM complete", description: "Calls platform LLM proxy.", capabilities: &["use_llm"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "await-ack", kind: "integration", label: "Await ack", description: "Registers pending ack and suspends.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&["on_timeout", "on_received"]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "threshold", kind: "control", label: "Threshold", description: "Reserved threshold watcher.", capabilities: &["manage_state", "manage_schedules"], status: "reserved", rationale: Some("Composable from schedule-task + keyed-store + branch."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "loop", kind: "control", label: "Loop", description: "Reserved bounded iteration.", capabilities: &[], status: "reserved", rationale: Some("Await bounds/ergonomics evidence."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "phase", kind: "control", label: "Phase", description: "Reserved named state machine.", capabilities: &["manage_state"], status: "reserved", rationale: Some("Composable from keyed-store + branch."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "state-query", kind: "state", label: "State query", description: "Reserved filtered state query.", capabilities: &["manage_state"], status: "reserved", rationale: Some("Prefix/list covers core; query grammar needs design."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "generate", kind: "state", label: "Generate", description: "Reserved deterministic generator.", capabilities: &[], status: "reserved", rationale: Some("Needs registered generator catalog."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "compute", kind: "integration", label: "Compute", description: "Reserved solver/compute service.", capabilities: &[], status: "reserved", rationale: Some("Needs hosted sandbox compute service."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "oauth-token", kind: "integration", label: "OAuth token", description: "Reserved OAuth provider flow/token refresh helper.", capabilities: &[], status: "reserved", rationale: Some("Requires provider policy and token handling design."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "calendar-check", kind: "state", label: "Calendar check", description: "Reserved market/business calendar lookup.", capabilities: &[], status: "reserved", rationale: Some("Requires server calendar registry."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "multi-source-reconcile", kind: "integration", label: "Multi-source reconcile", description: "Reserved multi-source fetch/compare policy.", capabilities: &["network_http"], status: "reserved", rationale: Some("Composable via http-fetch/branch; needs policy/backpressure design."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
-    PrimitiveSpec { id: "stream-subscribe", kind: "integration", label: "Stream subscribe", description: "Reserved streaming telemetry/event subscription.", capabilities: &[], status: "reserved", rationale: Some("Requires stream transport and backpressure design."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "threshold", kind: "control", label: "Threshold", description: "Stateful threshold watcher with hysteresis and reset.", capabilities: &["manage_state", "manage_schedules"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "loop", kind: "control", label: "Loop", description: "Bounded iteration over child nodes.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: BODY_POLICY },
+    PrimitiveSpec { id: "phase", kind: "control", label: "Phase", description: "Named state machine with transition table.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "state-query", kind: "state", label: "State query", description: "Filtered state query over scoped namespaces.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "generate", kind: "state", label: "Generate", description: "Seeded deterministic value generator.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "compute", kind: "integration", label: "Compute", description: "Deterministic aggregate compute operations.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "oauth-token", kind: "integration", label: "OAuth token", description: "Reads a stored provider token from settings.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "calendar-check", kind: "state", label: "Calendar check", description: "Checks business days and configured holidays.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "multi-source-reconcile", kind: "integration", label: "Multi-source reconcile", description: "Fetches several HTTP sources and reports agreement.", capabilities: &["network_http"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "stream-subscribe", kind: "integration", label: "Stream subscribe", description: "Registers a named event stream subscription.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "device-command", kind: "integration", label: "Device command", description: "Deferred IoT device command primitive.", capabilities: &[], status: "deferred", rationale: Some("Device actor/ownership/scope model is reserved; outside v1 domain."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "device-telemetry", kind: "integration", label: "Device telemetry", description: "Deferred IoT device telemetry primitive.", capabilities: &[], status: "deferred", rationale: Some("Device actor/ownership/scope model is reserved; outside v1 domain."), allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
 ];
@@ -714,8 +779,8 @@ mod tests {
                 assert_eq!(spec.allowed_ports, Some(&[][..]));
             }
         }
-        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "normative").count(), 38);
-        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "reserved").count(), 10);
+        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "normative").count(), 49);
+        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "reserved").count(), 0);
         assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "deferred").count(), 2);
     }
 
@@ -736,7 +801,7 @@ mod tests {
             .map(|p| p.id)
             .collect();
         assert_eq!(fixture_ids, normative_ids, "fixture must cover all normative primitives");
-        assert_eq!(cases.len(), 38);
+        assert_eq!(cases.len(), 49);
 
         for spec in PRIMITIVES {
             let schema = config_schema_for(spec.id)

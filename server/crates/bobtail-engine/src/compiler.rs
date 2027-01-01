@@ -10,12 +10,18 @@ use std::collections::BTreeSet;
 
 fn collect_network_allowlist(nodes: &[Value], hosts: &mut BTreeSet<String>) {
     for node in nodes {
-        if node.get("type").and_then(Value::as_str) == Some("http-fetch") {
-            if let Some(url) = node
-                .get("config")
-                .and_then(|config| config.get("url"))
-                .and_then(Value::as_str)
-            {
+        if let Some(node_type) = node.get("type").and_then(Value::as_str) {
+            let mut urls: Vec<&str> = Vec::new();
+            if node_type == "http-fetch" {
+                if let Some(url) = node.get("config").and_then(|c| c.get("url")).and_then(Value::as_str) {
+                    urls.push(url);
+                }
+            } else if node_type == "multi-source-reconcile" {
+                if let Some(list) = node.get("config").and_then(|c| c.get("urls")).and_then(Value::as_array) {
+                    urls.extend(list.iter().filter_map(Value::as_str));
+                }
+            }
+            for url in urls {
                 if let Ok(parsed) = reqwest::Url::parse(url) {
                     if matches!(parsed.scheme(), "http" | "https") {
                         if let Some(host) = parsed.host_str() {

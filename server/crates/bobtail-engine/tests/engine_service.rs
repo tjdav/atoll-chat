@@ -120,16 +120,15 @@ async fn service_auth_catalog_match_and_compose() {
         .unwrap();
     assert_eq!(command["childrenPolicy"]["allowed"], true);
     assert_eq!(command["configSchema"]["required"], json!(["name"]));
-    let reserved = catalog["primitives"]
+    let loop_primitive = catalog["primitives"]
         .as_array()
         .unwrap()
         .iter()
         .find(|p| p["id"] == "loop")
         .unwrap();
-    assert_eq!(reserved["status"], "reserved");
-    assert!(!reserved["rationale"].as_str().unwrap().is_empty());
-    for reserved_id in ["oauth-token", "calendar-check", "multi-source-reconcile", "stream-subscribe"] {
-        assert!(catalog["primitives"].as_array().unwrap().iter().any(|p| p["id"] == reserved_id), "missing {reserved_id}");
+    assert_eq!(loop_primitive["status"], "normative");
+    for promoted_id in ["oauth-token", "calendar-check", "multi-source-reconcile", "stream-subscribe", "room-event"] {
+        assert!(catalog["primitives"].as_array().unwrap().iter().any(|p| p["id"] == promoted_id), "missing {promoted_id}");
     }
     let device_cmd = catalog["primitives"].as_array().unwrap().iter().find(|p| p["id"] == "device-command").unwrap();
     assert_eq!(device_cmd["status"], "deferred");

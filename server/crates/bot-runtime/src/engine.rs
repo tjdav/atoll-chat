@@ -1190,6 +1190,24 @@ impl RuntimeEngine {
                     }
                 }
             }
+            _ if event_type.starts_with("room.") => {
+                let event_name = event_type.strip_prefix("room.").unwrap_or(event_type);
+                for node in &ast.nodes {
+                    if node.kind != "room-event" {
+                        continue;
+                    }
+                    let applies = match node.config.get("events").and_then(Value::as_array) {
+                        Some(list) if !list.is_empty() => list.iter().any(|value| {
+                            value.as_str() == Some(event_name)
+                                || value.as_str() == Some(event_type)
+                        }),
+                        _ => true,
+                    };
+                    if applies {
+                        roots.push(node.clone());
+                    }
+                }
+            }
             _ => {}
         }
 
@@ -1204,6 +1222,7 @@ impl RuntimeEngine {
                     | "webhook-receive"
                     | "watch-pattern"
                     | "session-event"
+                        | "room-event"
             ) {
                 if root.kind == "schedule-task" && root.children.is_empty() {
                     continue;

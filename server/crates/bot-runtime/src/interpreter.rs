@@ -380,6 +380,264 @@ impl Interpreter {
                 Ok(RunOutcome::completed(result))
             }
             "random" => Ok(RunOutcome::completed(eval_random(&rendered_config)?)),
+            "threshold" => {
+                let value = numeric_f64(rendered_config.get("value"), 0.0)?;
+                let threshold = numeric_f64(rendered_config.get("threshold"), 0.0)?;
+                let hysteresis = numeric_f64(rendered_config.get("hysteresis"), 0.0)?;
+                let reset_below = match rendered_config.get("resetBelow") {
+                    Some(Value::Null) | None => None,
+                    Some(v) => Some(numeric_f64(Some(v), 0.0)?),
+                };
+                let scope_kind = rendered_config.get("scope").and_then(Value::as_str).unwrap_or("bot");
+                let scope = scope_string(scope_kind, &rendered_config, ctx);
+                let namespace = rendered_config.get("namespace").and_then(Value::as_str).unwrap_or("thresholds");
+                let key = rendered_config.get("key").and_then(Value::as_str).unwrap_or("threshold");
+                let previous = host.state_get(&scope, namespace, key).await?.as_bool().unwrap_or(false);
+                let triggered = if reset_below.map(|r| value <= r).unwrap_or(false) {
+                    false
+                } else if previous {
+                    value >= threshold - hysteresis
+                } else {
+                    value >= threshold
+                };
+                host.state_put(&scope, namespace, key, json!(triggered), None, None).await?;
+                Ok(RunOutcome::completed(json!({
+                    "triggered": triggered,
+                    "previous": previous,
+                    "value": value,
+                    "threshold": threshold
+                })))
+            }
+            "loop" => {
+                let count = numeric_i64(rendered_config.get("maxIterations"), 1)?;
+                if !(1..=100).contains(&count) {
+                    return Err(ExecError::Validation("loop maxIterations must be 1..=100".into()));
+                }
+                let mut last = Value::Null;
+                for index in 0..count {
+                    ctx.vars.insert("index".into(), json!(index));
+                    let outcome = self.run_nodes_boxed(&node.children, ctx, host, child_caps).await?;
+                    last = outcome.result;
+                    if outcome.suspended.is_some() {
+                        return Ok(RunOutcome { result: last, suspended: outcome.suspended });
+                    }
+                }
+                Ok(RunOutcome::completed(json!({"iterations": count, "result": last})))
+            }
+            "phase" => {
+                let scope_kind = rendered_config.get("scope").and_then(Value::as_str).unwrap_or("bot");
+                let scope = scope_string(scope_kind, &rendered_config, ctx);
+                let namespace = rendered_config.get("namespace").and_then(Value::as_str).unwrap_or("phases");
+                let key = rendered_config.get("key").and_then(Value::as_str).unwrap_or("phase");
+                let initial = rendered_config.get("initial").and_then(Value::as_str).unwrap_or("start");
+                let current = host
+                    .state_get(&scope, namespace, key)
+                    .await?
+                    .as_str()
+                    .unwrap_or(initial)
+                    .to_string();
+                let next = if let Some(target) = rendered_config.get("value").and_then(Value::as_str) {
+                    target.to_string()
+                } else if let Some(event) = rendered_config.get("event").and_then(Value::as_str) {
+                    rendered_config
+                        .get("transitions")
+                        .and_then(|t| t.get(&current))
+                        .and_then(|t| t.get(event))
+                        .and_then(Value::as_str)
+                        .unwrap_or(&current)
+                        .to_string()
+                } else {
+                    current.clone()
+                };
+                let changed = next != current;
+                if changed {
+                    host.state_put(&scope, namespace, key, json!(next), None, None).await?;
+                }
+                Ok(RunOutcome::completed(json!({
+                    "phase": next,
+                    "previous": current,
+                    "changed": changed
+                })))
+            }
+            "state-query" => {
+                let scope_kind = rendered_config.get("scope").and_then(Value::as_str).unwrap_or("bot");
+                let scope = scope_string(scope_kind, &rendered_config, ctx);
+                let namespace = rendered_config
+                    .get("namespace")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ExecError::Validation("state-query missing namespace".into()))?;
+                let prefix = rendered_config.get("prefix").and_then(Value::as_str);
+                let limit = numeric_i64(rendered_config.get("limit"), 100)?.clamp(1, 500);
+                let listed = host.state_list(&scope, namespace, prefix, limit).await?;
+                let filter = rendered_config.get("filter").and_then(Value::as_object);
+                let mut out = Vec::new();
+                if let Some(items) = listed.as_array() {
+                    for item in items {
+                        if let Some(filter) = filter {
+                            let value = item.get("value");
+                            let matches = filter.iter().all(|(key, expected)| {
+                                value
+                                    .and_then(|v| v.get(key))
+                                    .map(|actual| actual == expected)
+                                    .unwrap_or(false)
+                            });
+                            if !matches {
+                                continue;
+                            }
+                        }
+                        out.push(item.clone());
+                        if out.len() >= limit as usize {
+                            break;
+                        }
+                    }
+                }
+                Ok(RunOutcome::completed(Value::Array(out)))
+            }
+            "generate" => {
+                let op = rendered_config.get("op").and_then(Value::as_str).unwrap_or("integer");
+                let seed = rendered_config
+                    .get("seed")
+                    .map(|v| match v {
+                        Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    })
+                    .unwrap_or_default();
+                let hash = deterministic_hash(&seed);
+                match op {
+                    "integer" => {
+                        let min = numeric_i64(rendered_config.get("min"), 0)?;
+                        let max = numeric_i64(rendered_config.get("max"), 1)?;
+                        if min > max {
+                            return Err(ExecError::Primitive {
+                                code: "generate_invalid_range".into(),
+                                message: "generate integer min must be <= max".into(),
+                            });
+                        }
+                        let span = (max as i128 - min as i128 + 1) as u128;
+                        let value = min as i128 + (hash as u128 % span) as i128;
+                        Ok(RunOutcome::completed(json!(value as i64)))
+                    }
+                    "pick" => {
+                        let items = rendered_config
+                            .get("items")
+                            .and_then(Value::as_array)
+                            .filter(|items| !items.is_empty())
+                            .ok_or_else(|| ExecError::Primitive {
+                                code: "generate_invalid_items".into(),
+                                message: "generate pick requires a non-empty items array".into(),
+                            })?;
+                        Ok(RunOutcome::completed(items[(hash as usize) % items.len()].clone()))
+                    }
+                    other => Err(ExecError::Validation(format!("unsupported generate op: {other}"))),
+                }
+            }
+            "compute" => {
+                let op = rendered_config.get("op").and_then(Value::as_str).unwrap_or("sum");
+                let args = rendered_config
+                    .get("args")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut numbers = Vec::new();
+                for arg in &args {
+                    numbers.push(numeric_f64(Some(arg), 0.0)?);
+                }
+                let result = match op {
+                    "sum" => numbers.iter().sum::<f64>(),
+                    "min" => numbers.iter().copied().fold(f64::INFINITY, f64::min),
+                    "max" => numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                    "average" => {
+                        if numbers.is_empty() { 0.0 } else { numbers.iter().sum::<f64>() / numbers.len() as f64 }
+                    }
+                    other => return Err(ExecError::Validation(format!("unsupported compute op: {other}"))),
+                };
+                Ok(RunOutcome::completed(json!(result)))
+            }
+            "oauth-token" => {
+                let key = rendered_config
+                    .get("settingKey")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ExecError::Validation("oauth-token missing settingKey".into()))?;
+                let scope_kind = rendered_config.get("scope").and_then(Value::as_str).unwrap_or("bot");
+                let scope_id = rendered_config.get("scopeId").and_then(Value::as_str).unwrap_or("");
+                let token = host.get_setting(key, scope_kind, scope_id).await?;
+                if token.is_null() {
+                    return Err(ExecError::Primitive {
+                        code: "oauth_token_unavailable".into(),
+                        message: "oauth token setting is not configured".into(),
+                    });
+                }
+                Ok(RunOutcome::completed(json!({
+                    "provider": rendered_config.get("provider"),
+                    "accessToken": token
+                })))
+            }
+            "calendar-check" => {
+                use chrono::Datelike;
+                let date_text = rendered_config
+                    .get("date")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ExecError::Validation("calendar-check missing date".into()))?;
+                let date = chrono::NaiveDate::parse_from_str(date_text, "%Y-%m-%d")
+                    .or_else(|_| chrono::DateTime::parse_from_rfc3339(date_text).map(|dt| dt.date_naive()))
+                    .map_err(|_| ExecError::Validation("calendar-check date must be YYYY-MM-DD or RFC3339".into()))?;
+                let weekend_days: Vec<u32> = rendered_config
+                    .get("weekendDays")
+                    .and_then(Value::as_array)
+                    .map(|days| days.iter().filter_map(Value::as_u64).map(|d| d as u32).collect())
+                    .unwrap_or_else(|| vec![5, 6]);
+                let holidays: Vec<String> = rendered_config
+                    .get("holidays")
+                    .and_then(Value::as_array)
+                    .map(|days| days.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default();
+                let weekday = date.weekday().num_days_from_monday();
+                let iso = date.format("%Y-%m-%d").to_string();
+                let is_business = !weekend_days.contains(&weekday) && !holidays.iter().any(|h| h == &iso);
+                Ok(RunOutcome::completed(json!({
+                    "date": iso,
+                    "weekday": weekday,
+                    "isBusinessDay": is_business
+                })))
+            }
+            "multi-source-reconcile" => {
+                let urls = rendered_config
+                    .get("urls")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                if urls.is_empty() {
+                    return Err(ExecError::Validation("multi-source-reconcile requires urls".into()));
+                }
+                let method = rendered_config.get("method").and_then(Value::as_str).unwrap_or("GET");
+                let mut bodies = Vec::new();
+                let mut results = Vec::new();
+                for url in urls {
+                    let response = host
+                        .http_fetch(json!({"url": url, "method": method, "responseType": "json"}))
+                        .await?;
+                    bodies.push(response.get("body").cloned().unwrap_or(Value::Null));
+                    results.push(response);
+                }
+                let first = bodies.first().cloned().unwrap_or(Value::Null);
+                let agree = bodies.iter().all(|body| body == &first);
+                Ok(RunOutcome::completed(json!({
+                    "agree": agree,
+                    "count": results.len(),
+                    "results": results
+                })))
+            }
+            "stream-subscribe" => {
+                let stream_id = rendered_config
+                    .get("streamId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ExecError::Validation("stream-subscribe missing streamId".into()))?;
+                Ok(RunOutcome::completed(json!({
+                    "streamId": stream_id,
+                    "subscribed": true,
+                    "filter": rendered_config.get("filter").cloned().unwrap_or(Value::Null)
+                })))
+            }
             "sleep" => {
                 let ms = rendered_config
                     .get("durationMs")
@@ -743,7 +1001,8 @@ impl Interpreter {
             | "schedule-task"
             | "webhook-receive"
             | "on-timer"
-            | "session-event" => {
+            | "session-event"
+            | "room-event" => {
                 if node.kind == "schedule-task" {
                     let _ = host.create_timer(rendered_config.clone()).await?;
                 }
@@ -1518,6 +1777,15 @@ fn numeric_f64(value: Option<&Value>, default: f64) -> Result<f64, ExecError> {
             .ok_or_else(|| math_error("math_invalid_number", "expected a finite number")),
         _ => Err(math_error("math_invalid_number", "expected a finite number")),
     }
+}
+
+fn deterministic_hash(input: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in input.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
 }
 
 fn eval_random(cfg: &Value) -> Result<Value, ExecError> {

@@ -252,7 +252,7 @@ mod tests {
 
         let reserved = json!({
             "schemaVersion": "1.0",
-            "nodes": [{ "id": "loop", "type": "loop" }]
+            "nodes": [{ "id": "device", "type": "device-command" }]
         });
         assert!(matches!(parse_ast(&reserved, 100, 10), Err(AstError::ReservedPrimitive(_))));
 
@@ -350,7 +350,7 @@ mod tests {
         ))
         .expect("primitive conformance fixture JSON");
         let cases = fixture["cases"].as_array().expect("cases array");
-        assert_eq!(cases.len(), 38);
+        assert_eq!(cases.len(), 49);
         for case in cases {
             let id = case["id"].as_str().expect("case id");
             let spec = spec_for(id).unwrap();
