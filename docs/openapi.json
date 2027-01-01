@@ -4679,6 +4679,55 @@
         ]
       }
     },
+    "/api/v1/bots/me/users/{user_id}": {
+      "get": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "bot_lookup_user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user or bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public lookup metadata for a user or bot"
+          },
+          "403": {
+            "description": "Missing read_metadata capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User or bot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/webhooks": {
       "get": {
         "tags": [

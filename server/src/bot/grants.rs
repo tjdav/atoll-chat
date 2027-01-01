@@ -174,6 +174,25 @@ pub async fn require_any_capability(
     }
 }
 
+pub async fn require_any_room_capability(
+    pool: &SqlitePool,
+    bot_id: &str,
+    capability: &str,
+) -> Result<(), ApiError> {
+    let room_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT room_id FROM room_bot_grants WHERE bot_id = ? AND status = 'active'",
+    )
+    .bind(bot_id)
+    .fetch_all(pool)
+    .await?;
+    for room_id in room_ids {
+        if has_capability(pool, bot_id, &room_id, capability).await? {
+            return Ok(());
+        }
+    }
+    Err(ApiError::Forbidden(format!("missing_capability:{capability}")))
+}
+
 pub async fn queue_mls_trigger(
     pool: &SqlitePool,
     room_id: &str,
