@@ -30,6 +30,38 @@ The Software may include icons that are licensed under the Creative Commons Attr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## GigaEdge Enhance Web SDK 1.0.0 — MIT License
+
+- **Work:** GigaEdge Enhance Web SDK
+- **Source:** <https://github.com/salute-developers/giga-edge-enhance>
+- **Release:** `v1.0.0` (`gigaedge-enhance-web-sdk-v1.0.0.zip`; release zip SHA-256 `400986ee0681f2bcf794f05cdda8af463a8224e8fc445b7cd8bf6c18f11c9e45`, tarball SHA-256 `2dd58c2926c994c4d80f65f842f90b10fdd73af7913cb5ca3f7227887f88eca0`)
+- **License:** [MIT License](https://github.com/salute-developers/giga-edge-enhance/blob/master/LICENSE)
+- **Distribution for Atoll Chat:** staged by `packages/app/scripts/sync-gigaedge-assets.mjs` into `packages/app/public/vendor/gigaedge/v1.0.0/` with only the `quality48` and `fast8` models. The staged SDK includes the upstream `LICENSE`, README, and `dist/third-party-notices/` texts for its bundled components (including RNNoise, SpeexDSP, ONNX Runtime, Eigen, Emscripten, protobuf, spdlog, soxr, yaml-cpp, and others).
+
+```text
+MIT License
+
+Copyright (c) 2026 Giga
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Emoji data — emoji-picker-element-data and emojibase-data
 
 `packages/app/public/assets/emoji-data.json` is a copy of emoji data from **emoji-picker-element-data** 1.9.0 by Nolan Lawson, licensed under the Apache License 2.0 (<https://github.com/nolanlawson/emoji-picker-element-data>), which is built from **emojibase-data** 18.0.0 by Miles Johnson, licensed under the MIT License (<https://github.com/milesj/emojibase>).

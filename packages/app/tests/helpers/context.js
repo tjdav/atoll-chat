@@ -272,6 +272,27 @@ const defaults = {
     downloadModel: async () => null,
     deleteModel: async () => false
   },
+  voiceEnhance: {
+    scopes: () => ['calls', 'sessions', 'recordings'],
+    isSupported: () => false,
+    isNoiseCancellationEnabled: () => true,
+    setNoiseCancellation: () => true,
+    subscribe: () => unsubscribe(),
+    preload: async () => false,
+    prime: () => null,
+    acquire: async () => ({
+      stream: null,
+      mediaState: 'no-device',
+      error: 'MediaDevices unavailable',
+      errorName: null,
+      state: 'fallback',
+      noiseCancellation: true,
+      usesAudioContext: false,
+      setNoiseCancellation: async () => true,
+      setReferences: () => {},
+      dispose: () => {}
+    })
+  },
   floating: {
     open: () => [],
     openSurface: () => {},

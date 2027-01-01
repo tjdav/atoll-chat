@@ -59,7 +59,8 @@
     hideEarlier: ({ state }) => !state.hasEarlier
   }
 
-  export function client({ state, refs, lists, call, chat, router, i18n, signal }) {
+  export function client({ state, refs, lists, call, chat, router, i18n, voiceEnhance, signal }) {
+    void voiceEnhance.preload()
     const historyEl = refs('historyEl')
     const newCallBtn = refs('newCallBtn')
     const todayList = refs('todayList')

@@ -91,7 +91,8 @@
     hideActive: ({ state }) => !state.isActive
   }
 
-  export async function client({ state, refs, call, chat, extensions, platform, router, i18n, signal }) {
+  export async function client({ state, refs, call, chat, extensions, platform, router, i18n, voiceEnhance, signal }) {
+    void voiceEnhance.preload()
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
@@ -269,9 +270,12 @@
       incall.dataset.callMuted = String(active.muted)
       incall.setAttribute('call-layout', layout)
       incall.setAttribute('muted', String(active.muted))
+      const noiseEnabled = active.noiseCancellation !== false
+      incall.setAttribute('noise-cancellation-enabled', String(noiseEnabled))
       incall.setAttribute('speaker-on', String(active.speakerOn !== false))
       incall.setAttribute('video-enabled', String(active.videoEnabled))
       incall.setAttribute('mute-label', i18n.t(active.muted ? 'calls.unmuteMic' : 'calls.muteMic'))
+      incall.setAttribute('noise-cancellation-label', i18n.t(noiseEnabled ? 'voice.disableNoiseCancellation' : 'voice.enableNoiseCancellation'))
       incall.setAttribute('speaker-label', i18n.t('calls.toggleSpeaker'))
       incall.setAttribute('video-label', i18n.t(active.videoEnabled ? 'calls.cameraOffAction' : 'calls.cameraOnAction'))
       incall.setAttribute('minimize-label', i18n.t('calls.minimize'))
@@ -280,6 +284,7 @@
       // The shared surface renders the control bar; the app keeps the call
       // behavior behind the events.
       incall.addEventListener('call-toggle-mute', () => call.toggleMute(), { signal: renderAbort.signal })
+      incall.addEventListener('call-toggle-noise-cancellation', () => call.toggleNoiseCancellation(), { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-speaker', async () => {
         const speakerOn = call.toggleSpeaker()
         await routeCallAudio(incall, isPhone ? speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })

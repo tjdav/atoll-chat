@@ -24,6 +24,10 @@
         <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
         <span class="c-sr-only">{{ muteLabel }}</span>
       </button>
+      <button type="button" class="incall__ctrl" ref="noiseBtn" data-action="toggle-noise-cancellation" data-active="{{ noiseCancellationEnabled }}" aria-label="{{ noiseCancellationLabel }}" aria-pressed="{{ noiseCancellationEnabled }}">
+        <ui-icon name="sparkles" size="lg" aria-hidden="true"></ui-icon>
+        <span class="c-sr-only">{{ noiseCancellationLabel }}</span>
+      </button>
       <button type="button" class="incall__ctrl" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}" hidden="{{ hideSpeaker }}">
         <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
         <span class="c-sr-only">{{ speakerLabel }}</span>
@@ -84,6 +88,11 @@
   .incall__ctrl[data-active="false"], .incall__ctrl[data-muted="true"] { background: var(--color-call-control-off); color: var(--color-call-control-off-text); opacity: 1; }
   .incall__end { background: var(--color-call-danger); color: var(--color-call-text); border-color: transparent; margin-inline-start: var(--space-4); }
   .incall__end:hover { background: var(--color-call-danger); filter: brightness(0.94); }
+  @media (max-width: 420px) {
+    .incall__controls { gap: 2px; padding-inline: var(--space-1); }
+    .incall__ctrl { width: 44px; height: 44px; }
+    .incall__end { margin-inline-start: 4px; }
+  }
 
   .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; }
   .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
@@ -113,9 +122,11 @@
     callLabel: { type: String, default: 'Voice call' },
     durationLabel: { type: String, default: '12:34' },
     muted: { type: Boolean, default: false },
+    noiseCancellationEnabled: { type: Boolean, default: true },
     speakerOn: { type: Boolean, default: true },
     videoEnabled: { type: Boolean, default: false },
     muteLabel: { type: String, default: 'Mute microphone' },
+    noiseCancellationLabel: { type: String, default: 'Toggle noise cancellation' },
     speakerLabel: { type: String, default: 'Toggle speaker' },
     videoLabel: { type: String, default: 'Turn camera on' },
     minimizeLabel: { type: String, default: 'Minimize call' },
@@ -133,9 +144,11 @@
       callLabel: 'Voice call',
       durationLabel: '12:34',
       muted: false,
+      noiseCancellationEnabled: true,
       speakerOn: true,
       videoEnabled: false,
       muteLabel: 'Mute microphone',
+      noiseCancellationLabel: 'Toggle noise cancellation',
       speakerLabel: 'Toggle speaker',
       videoLabel: 'Turn camera on',
       minimizeLabel: 'Minimize call',
@@ -171,6 +184,10 @@
     refs('muteBtn').addEventListener('click', () => {
       state.muted = !state.muted
       emit('call-toggle-mute', { muted: state.muted })
+    }, { signal })
+    refs('noiseBtn').addEventListener('click', () => {
+      state.noiseCancellationEnabled = !state.noiseCancellationEnabled
+      emit('call-toggle-noise-cancellation', { enabled: state.noiseCancellationEnabled })
     }, { signal })
     refs('speakerBtn').addEventListener('click', () => {
       state.speakerOn = !state.speakerOn

@@ -49,6 +49,15 @@ test('public licenses page is routed and covers bundled assets and dependency no
   assert.ok(page.includes('AGPL-3.0-only'))
 })
 
+test('GigaEdge Enhance attribution ships in README, notices and the public licenses page', () => {
+  for (const file of ['README.md', 'THIRD_PARTY_NOTICES.md', 'packages/app/public/licenses.html']) {
+    const text = read(file)
+    assert.ok(text.includes('GigaEdge Enhance'), `${file} is missing GigaEdge Enhance attribution`)
+    assert.ok(text.includes('MIT License'), `${file} is missing the GigaEdge MIT license`)
+    assert.ok(text.includes('https://github.com/salute-developers/giga-edge-enhance'), `${file} is missing the GigaEdge source link`)
+  }
+})
+
 test('generated dependency license report is present and tracked', () => {
   const report = read('THIRD_PARTY_LICENSES.md')
   assert.match(report, /^# Third-Party Licenses/)

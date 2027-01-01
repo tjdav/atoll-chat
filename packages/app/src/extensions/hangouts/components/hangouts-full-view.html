@@ -14,6 +14,7 @@
     grid-label="{{ gridLabel }}"
     focus-name="{{ focusName }}"
     mic-on="{{ micOnAttr }}"
+    noise-on="{{ noiseOnAttr }}"
     speaker-on="{{ speakerOnAttr }}"
     camera-on="{{ cameraOnAttr }}"
     disclosure-open="{{ disclosureOpenAttr }}"
@@ -26,6 +27,7 @@
     disclosure-text="{{ sessionSignalingIsEncryptedSoTheServerCannotRead }}"
     leave-label="{{ leave }}"
     mic-label="{{ toggleMicrophone }}"
+    noise-label="{{ toggleNoiseCancellation }}"
     speaker-label="{{ toggleSpeaker }}"
     camera-label="{{ toggleCamera }}"
     info-label="{{ sessionConfidentialityInfo }}"
@@ -90,6 +92,7 @@
       layoutValue: 'grid',
       statusValue: 'idle',
       micOn: true,
+      noiseOn: true,
       cameraOn: false,
       speakerOn: true,
       disclosureOpen: false,
@@ -117,6 +120,7 @@
     closeSessionLabel: ({ i18n }) => i18n.t('hangoutsfullview.text.close'),
     focusName: ({ state, i18n }) => state.focusLabelValue || i18n.t('hangouts.you'),
     micOnAttr: ({ state }) => String(state.micOn),
+    noiseOnAttr: ({ state }) => String(state.noiseOn),
     speakerOnAttr: ({ state }) => String(state.speakerOn),
     cameraOnAttr: ({ state }) => String(state.cameraOn),
     disclosureOpenAttr: ({ state }) => String(state.disclosureOpen),
@@ -127,12 +131,14 @@
     leave: ({ i18n }) => i18n.t('hangoutsfullview.text.leave'),
     minimizeSession: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.minimizeSession'),
     toggleMicrophone: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleMicrophone'),
+    toggleNoiseCancellation: ({ state, i18n }) => i18n.t(state.noiseOn ? 'voice.disableNoiseCancellation' : 'voice.enableNoiseCancellation'),
     toggleSpeaker: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleSpeaker'),
     toggleCamera: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleCamera'),
     sessionConfidentialityInfo: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.sessionConfidentialityInfo')
   }
 
-  export async function client({ state, refs, session, router, chat, i18n, root, signal }) {
+  export async function client({ state, refs, session, router, chat, i18n, voiceEnhance, root, signal }) {
+    void voiceEnhance.preload()
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { canDo } = await import('../../../lib/chat/permissions.js')
     const gridEl = refs('gridEl')
@@ -225,6 +231,7 @@
     surface.addEventListener('session-minimize', minimize, { signal })
     surface.addEventListener('session-rejoin', () => { void session.rejoin() }, { signal })
     surface.addEventListener('session-toggle-mic', () => { session.toggleMic() }, { signal })
+    surface.addEventListener('session-toggle-noise', () => { session.toggleNoiseCancellation() }, { signal })
     surface.addEventListener('session-toggle-speaker', () => { session.toggleSpeaker() }, { signal })
     surface.addEventListener('session-toggle-camera', () => { session.toggleCamera() }, { signal })
     surface.addEventListener('session-toggle-disclosure', () => { state.disclosureOpen = !state.disclosureOpen }, { signal })
@@ -426,6 +433,7 @@
       state.participantCount = Math.max(1, participants.length)
       state.statusValue = joined.state
       state.micOn = joined.micEnabled
+      state.noiseOn = joined.noiseCancellation !== false
       state.cameraOn = joined.cameraEnabled
       state.speakerOn = joined.speakerEnabled
       state.focusLabelValue = focused?.label || i18n.t('hangouts.you')

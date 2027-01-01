@@ -21,6 +21,7 @@ export const SETTINGS_SECTIONS = Object.freeze([
   { id: 'appearance', label: 'settings.appearance', group: 'preferences', spec: true },
   { id: 'chats', label: 'settings.chats', group: 'preferences', spec: true },
   { id: 'calls', label: 'settings.calls', group: 'preferences', spec: true },
+  { id: 'voice', label: 'settings.voiceAudio', group: 'preferences', spec: true },
   { id: 'notifications', label: 'settings.notifications', group: 'preferences', spec: true },
   { id: 'privacy', label: 'settings.privacy', group: 'preferences', spec: true },
   { id: 'media', label: 'settings.media', group: 'preferences', spec: true },

@@ -36,6 +36,7 @@ test('visible settings sections are grouped in nav order with sign-out standalon
     'appearance',
     'chats',
     'calls',
+    'voice',
     'notifications',
     'privacy',
     'media',

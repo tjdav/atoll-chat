@@ -17,6 +17,8 @@
 
       <settings-section-calls hidden="{{ hideCalls }}"></settings-section-calls>
 
+      <settings-section-voice hidden="{{ hideVoice }}"></settings-section-voice>
+
       <settings-section-read-aloud hidden="{{ hideReadAloud }}"></settings-section-read-aloud>
 
       <settings-section-transcription hidden="{{ hideTranscription }}"></settings-section-transcription>
@@ -67,6 +69,7 @@
       notifications: i18n.t('settings.notifications'),
       chats: i18n.t('settings.chats'),
       calls: i18n.t('settings.calls'),
+      voice: i18n.t('settings.voiceAudio'),
       'read-aloud': i18n.t('settings.readAloud'),
       transcription: i18n.t('settings.transcription'),
       instance: i18n.t('settings.instance'),
@@ -90,6 +93,7 @@
     hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
     hideChats: ({ state }) => state.sectionKey !== 'chats',
     hideCalls: ({ state }) => state.sectionKey !== 'calls',
+    hideVoice: ({ state }) => state.sectionKey !== 'voice',
     hideReadAloud: ({ state }) => state.sectionKey !== 'read-aloud',
     hideTranscription: ({ state }) => state.sectionKey !== 'transcription',
     hideInstance: ({ state }) => state.sectionKey !== 'instance',

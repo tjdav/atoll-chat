@@ -6,7 +6,7 @@ const CORE_PLUGIN_NAMES = [
   'auth', 'sync', 'socket', 'crypto', 'chat', 'call', 'session', 'turn',
   'p2p', 'push', 'notificationRouter', 'command', 'outbox', 'kt',
   'bot', 'capsule', 'security', 'blocked', 'settings', 'biometrics', 'pickers', 'icons',
-  'floating', 'transcription', 'speech', 'deepLink', 'lifecycle', 'storeActions'
+  'floating', 'transcription', 'speech', 'deepLink', 'lifecycle', 'storeActions', 'voiceEnhance'
 ]
 
 /**

@@ -99,6 +99,75 @@ test('short recordings and cancellations are discarded', async () => {
   assert.equal(await cancelled.recorder.stop(), null)
 })
 
+test('recorder uses the shared voice enhancement service and disposes its handle', async () => {
+  let clock = 0
+  const audioTrack = { stopped: false, stop () { this.stopped = true } }
+  const stream = { getTracks: () => [audioTrack] }
+  const acquireCalls = []
+  let disposed = 0
+  const voiceEnhance = {
+    acquire: async (options) => {
+      acquireCalls.push(options)
+      return {
+        stream,
+        mediaState: 'live',
+        error: null,
+        noiseCancellation: true,
+        state: 'fallback',
+        usesAudioContext: false,
+        setReferences () {},
+        async setNoiseCancellation () {},
+        dispose () { disposed += 1 }
+      }
+    }
+  }
+  class FakeMediaRecorder {
+    constructor (mediaStream) {
+      this.stream = mediaStream
+      this.state = 'inactive'
+      this.mimeType = 'audio/webm'
+    }
+
+    start () {
+      this.state = 'recording'
+      this.ondataavailable?.({ data: new Blob(['voice-bytes'], { type: this.mimeType }) })
+    }
+
+    stop () {
+      this.state = 'inactive'
+      clock += 1200
+      this.onstop?.()
+    }
+  }
+  const recorder = createVoiceRecorder({
+    voiceEnhance,
+    MediaRecorderImpl: FakeMediaRecorder,
+    AudioContextImpl: null,
+    now: () => clock
+  })
+  await recorder.start()
+  assert.deepEqual(acquireCalls, [{ scope: 'recordings', audio: true, video: false }])
+  await recorder.stop()
+  await tick()
+  assert.equal(disposed, 1)
+  assert.equal(audioTrack.stopped, true)
+})
+
+test('recorder exposes microphone denial from the enhancement service', async () => {
+  const recorder = createVoiceRecorder({
+    voiceEnhance: {
+      acquire: async () => ({
+        stream: null,
+        mediaState: 'denied',
+        error: 'Permission denied',
+        errorName: 'NotAllowedError'
+      })
+    },
+    MediaRecorderImpl: class {}
+  })
+  await assert.rejects(() => recorder.start(), (error) => error.name === 'NotAllowedError')
+})
+
 test('the duration limit is scheduled from the max', async () => {
   assert.equal(MAX_DURATION_MS, 30 * 60 * 1000)
   let limited = false
