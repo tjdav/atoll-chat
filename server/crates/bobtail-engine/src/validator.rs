@@ -334,6 +334,59 @@ fn validate_ui_template_actions(recipe: &Value, errors: &mut Vec<ValidationError
     walk(template.get("nodes").and_then(Value::as_array), &commands, errors);
 }
 
+fn validate_recipe_roots(recipe: &Value, errors: &mut Vec<ValidationError>) {
+    let kind_of = |value: &Value| -> Option<String> {
+        let obj = value.as_object()?;
+        let kind = obj.get("type").and_then(Value::as_str)?;
+        Some(kind.to_string())
+    };
+    if let Some(handlers) = recipe.get("handlers").and_then(Value::as_object) {
+        for (name, handler) in handlers {
+            if let Some(kind) = kind_of(handler) {
+                let is_trigger = bot_proto::primitives::spec_for(&kind)
+                    .map(|spec| spec.kind == "trigger")
+                    .unwrap_or(false);
+                if !is_trigger {
+                    errors.push(ValidationResult::err(
+                        "handler_not_trigger_root",
+                        &format!("/handlers/{name}"),
+                        format!("handler {name} must be a trigger primitive, got {kind}"),
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(commands) = recipe.get("commands").and_then(Value::as_object) {
+        for (name, command) in commands {
+            if let Some(kind) = kind_of(command) {
+                if kind != "expose-command" {
+                    errors.push(ValidationResult::err(
+                        "command_not_expose_command",
+                        &format!("/commands/{name}"),
+                        format!("command {name} must be expose-command, got {kind}"),
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(triggers) = recipe.get("triggers").and_then(Value::as_array) {
+        for (index, trigger) in triggers.iter().enumerate() {
+            if let Some(kind) = kind_of(trigger) {
+                let is_trigger = bot_proto::primitives::spec_for(&kind)
+                    .map(|spec| spec.kind == "trigger")
+                    .unwrap_or(false);
+                if !is_trigger {
+                    errors.push(ValidationResult::err(
+                        "trigger_not_trigger_root",
+                        &format!("/triggers[{index}]"),
+                        format!("trigger {index} must be a trigger primitive, got {kind}"),
+                    ));
+                }
+            }
+        }
+    }
+}
+
 pub fn validate_recipe(recipe: &Value) -> ValidationResult {
     let mut errors = Vec::new();
     if let Err(e) = validate(SchemaKind::Recipe, recipe) {
@@ -341,6 +394,7 @@ pub fn validate_recipe(recipe: &Value) -> ValidationResult {
         return ValidationResult::from_errors(errors);
     }
     walk_recipe_handlers(recipe, &mut errors);
+    validate_recipe_roots(recipe, &mut errors);
     let mut needed = Vec::new();
     if let Some(handlers) = recipe.get("handlers") {
         required_capabilities(handlers, &mut needed);
@@ -885,6 +939,7 @@ mod tests {
         ))
         .expect("primitive conformance fixture JSON");
         let mut handlers = serde_json::Map::new();
+        let mut nested = Vec::new();
         for case in fixture["cases"].as_array().expect("cases array") {
             let id = case["id"].as_str().expect("case id");
             let mut instance = json!({
@@ -893,10 +948,29 @@ mod tests {
             });
             if case.get("body").and_then(Value::as_bool).unwrap_or(false) {
                 instance["children"] = json!([
-                    { "id": "body", "type": "reply-local", "config": { "body": "x" } }
+                    { "id": format!("body-{id}"), "type": "reply-local", "config": { "body": "x" } }
                 ]);
             }
-            handlers.insert(id.to_string(), instance);
+            let is_trigger = bot_proto::primitives::spec_for(id)
+                .map(|spec| spec.kind == "trigger")
+                .unwrap_or(false);
+            if is_trigger {
+                handlers.insert(id.to_string(), instance);
+            } else {
+                nested.push(instance);
+            }
+        }
+        let mut wrapper = json!({
+            "id": "conformance-run",
+            "type": "expose-command",
+            "config": { "name": "run", "description": "Run conformance children", "argsSchema": {"type": "object"} },
+            "children": nested
+        });
+        if handlers.contains_key("expose-command") {
+            wrapper["id"] = json!("conformance-wrapper");
+            handlers.insert("conformance-run".to_string(), wrapper);
+        } else {
+            handlers.insert("conformance-run".to_string(), wrapper);
         }
         let recipe = json!({
             "schemaVersion": "1.0",
@@ -999,5 +1073,50 @@ mod tests {
                 .any(|cap| cap == "post_message"),
             "{capabilities}"
         );
+    }
+
+    #[test]
+    fn recipe_root_validation_rejects_wrong_primitive_roots() {
+        let base_recipe = json!({
+            "schemaVersion": "1.0",
+            "id": "root-test",
+            "version": "1.0.0",
+            "label": "Root test",
+            "description": "Checks trigger/command roots.",
+            "kind": "pure",
+            "target": "capsule",
+            "capabilities": ["read_commands", "read_metadata"],
+            "handlers": {},
+            "commands": {},
+            "triggers": []
+        });
+        let mut invalid = base_recipe.clone();
+        invalid["handlers"]["bad"] = json!({"id": "bad", "type": "branch", "config": {}});
+        invalid["commands"]["bad"] = json!({"id": "badcmd", "type": "reply-local", "config": {"body": "x"}});
+        invalid["triggers"] = json!([{"id": "badt", "type": "math", "config": {"op": "sum", "args": [1]}}]);
+        let result = validate_recipe(&invalid);
+        assert!(!result.valid);
+        for code in [
+            "handler_not_trigger_root",
+            "command_not_expose_command",
+            "trigger_not_trigger_root",
+        ] {
+            assert!(
+                result.errors.iter().any(|error| error.code == code),
+                "missing {code}: {:?}",
+                result.errors
+            );
+        }
+
+        let mut valid = base_recipe;
+        valid["handlers"]["watch"] = json!({"id": "watch", "type": "room-event", "config": {"events": ["member_added"]}, "children": [
+            {"id": "reply", "type": "reply-local", "config": {"body": "Welcome"}}
+        ]});
+        valid["commands"]["ping"] = json!({"id": "ping", "type": "expose-command", "config": {"name": "ping"}, "children": [
+            {"id": "pong", "type": "reply-local", "config": {"body": "pong"}}
+        ]});
+        valid["triggers"] = json!([{"id": "topic", "type": "room-event", "config": {"events": ["topic_changed"]}, "children": []}]);
+        let ok = validate_recipe(&valid);
+        assert!(ok.valid, "{:?}", ok.errors);
     }
 }
