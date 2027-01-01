@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "1.0",
+  "id": "webhook-notify",
+  "version": "1.0.0",
+  "label": "Webhook Notify",
+  "description": "Receives inbound webhooks and forwards a message field to the bot's owner.",
+  "category": "utility",
+  "tags": [
+    "webhook",
+    "notify",
+    "owner",
+    "automation"
+  ],
+  "intents": [
+    "webhook notification",
+    "notify me from a webhook",
+    "forward webhook to owner",
+    "webhook to owner",
+    "webhook message notification"
+  ],
+  "translations": {
+    "en": {
+      "label": "Webhook Notify",
+      "description": "Receives inbound webhooks and forwards a message field to the bot's owner.",
+      "intents": [
+        "webhook notification",
+        "notify me from a webhook",
+        "forward webhook to owner",
+        "webhook to owner",
+        "webhook message notification"
+      ]
+    },
+    "fr": {
+      "label": "Notification webhook",
+      "description": "Reçoit des webhooks entrants et transmet un champ message au propriétaire du bot.",
+      "intents": [
+        "notification webhook",
+        "me notifier par webhook",
+        "transférer un webhook au propriétaire",
+        "webhook vers le propriétaire",
+        "notification de message webhook"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "receive_webhooks",
+    "send_direct_messages"
+  ],
+  "handlers": {
+    "webhook": {
+      "type": "webhook-receive",
+      "config": {
+        "hookId": "*",
+        "allowedMethods": [
+          "POST"
+        ]
+      },
+      "children": [
+        {
+          "id": "parse-webhook-body",
+          "type": "transform",
+          "config": {
+            "op": "json",
+            "args": "{{ctx.event.payload.body}}",
+            "as": "webhookPayload"
+          }
+        },
+        {
+          "id": "notify-owner",
+          "type": "send-local",
+          "config": {
+            "resultType": "text",
+            "body": "Webhook received: {{ctx.vars.webhookPayload.message}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The webhook body must be JSON with a message string field.",
+    "Notifications are delivered privately to the bot owner's inbox.",
+    "The provisioned webhook endpoint verifies its HMAC signature before events are queued."
+  ]
+}

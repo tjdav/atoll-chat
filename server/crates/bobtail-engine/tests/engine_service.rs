@@ -1021,6 +1021,95 @@ async fn roll_recipe_matches_localizes_and_previews_random_roll() {
 }
 
 #[tokio::test]
+async fn webhook_notify_recipe_matches_localizes_and_previews_owner_delivery() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "webhook-notify")
+        .expect("webhook-notify recipe in catalog");
+    assert_eq!(meta["label"], "Notification webhook");
+
+    for intent in ["notify me from a webhook", "me notifier par webhook"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "webhook-notify");
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "webhook-notify"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(composed["recipe"]["handlers"]["webhook"]["type"], "webhook-receive");
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "webhook-notify",
+            "capsuleId": "cap_webhook_notify_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "webhook-notify",
+            "name": "Webhook Notify"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let caps: Vec<&str> = compiled["manifest"]["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|cap| cap.as_str().unwrap())
+        .collect();
+    assert!(caps.contains(&"receive_webhooks"));
+    assert!(caps.contains(&"send_direct_messages"));
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "user_message" && effect["target"] == "owner"
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
