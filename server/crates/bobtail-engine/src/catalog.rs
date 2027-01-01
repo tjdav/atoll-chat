@@ -57,7 +57,8 @@ pub fn primitive_entries() -> Vec<Value> {
                 "label": p.label,
                 "description": p.description,
                 "capabilities": p.capabilities,
-                "configSchema": { "type": "object" }
+                "configSchema": p.config_schema(),
+                "childrenPolicy": p.children_policy.to_json()
             });
             if let Some(ports) = p.allowed_ports {
                 value["allowedPorts"] = json!(ports);

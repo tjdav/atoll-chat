@@ -1,0 +1,269 @@
+{
+  "cases": [
+    {
+      "id": "expose-command",
+      "config": {
+        "name": "run"
+      }
+    },
+    {
+      "id": "watch-pattern",
+      "config": {
+        "pattern": "hello"
+      }
+    },
+    {
+      "id": "schedule-task",
+      "config": {
+        "name": "daily",
+        "schedule": {
+          "kind": "once",
+          "when": "2030-01-01T00:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "webhook-receive",
+      "config": {
+        "hookId": "hook"
+      }
+    },
+    {
+      "id": "on-timer",
+      "config": {
+        "name": "timer"
+      }
+    },
+    {
+      "id": "session-event",
+      "config": {
+        "events": [
+          "created"
+        ]
+      }
+    },
+    {
+      "id": "branch",
+      "config": {
+        "cases": [
+          {
+            "when": {
+              "op": "exists",
+              "path": "ctx.event"
+            },
+            "port": "then"
+          }
+        ]
+      }
+    },
+    {
+      "id": "interlock",
+      "config": {
+        "require": {
+          "op": "exists",
+          "path": "ctx.event"
+        }
+      }
+    },
+    {
+      "id": "retry",
+      "config": {
+        "maxAttempts": 2
+      },
+      "body": true
+    },
+    {
+      "id": "try",
+      "config": {},
+      "body": true
+    },
+    {
+      "id": "lock",
+      "config": {
+        "key": "lock"
+      }
+    },
+    {
+      "id": "transform",
+      "config": {
+        "op": "stringify",
+        "args": {}
+      }
+    },
+    {
+      "id": "sleep",
+      "config": {
+        "durationMs": 1
+      }
+    },
+    {
+      "id": "keyed-store",
+      "config": {
+        "op": "get",
+        "scope": "bot",
+        "namespace": "main",
+        "key": "k"
+      }
+    },
+    {
+      "id": "settings-read",
+      "config": {
+        "key": "greeting"
+      }
+    },
+    {
+      "id": "settings-write",
+      "config": {
+        "key": "greeting",
+        "scope": "user",
+        "value": "hi"
+      }
+    },
+    {
+      "id": "math",
+      "config": {
+        "op": "add",
+        "args": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "dedup",
+      "config": {
+        "key": "seen"
+      }
+    },
+    {
+      "id": "history-read",
+      "config": {
+        "limit": 10
+      }
+    },
+    {
+      "id": "format",
+      "config": {
+        "value": "x",
+        "asType": "string"
+      }
+    },
+    {
+      "id": "lookup-user",
+      "config": {
+        "userId": "u1"
+      }
+    },
+    {
+      "id": "check-role",
+      "config": {
+        "role": "member"
+      }
+    },
+    {
+      "id": "ledger-append",
+      "config": {
+        "streamId": "audit",
+        "entry": {
+          "x": 1
+        }
+      }
+    },
+    {
+      "id": "post-response",
+      "config": {
+        "text": "hello"
+      }
+    },
+    {
+      "id": "post-attachment",
+      "config": {
+        "data": "x",
+        "filename": "a.txt",
+        "mimeType": "text/plain"
+      }
+    },
+    {
+      "id": "reply-local",
+      "config": {
+        "body": "hi"
+      }
+    },
+    {
+      "id": "send-local",
+      "config": {
+        "body": "hi"
+      }
+    },
+    {
+      "id": "send-direct-message",
+      "config": {
+        "userId": "u1",
+        "body": "hi"
+      }
+    },
+    {
+      "id": "publish-surface",
+      "config": {
+        "surfaceId": "main",
+        "state": {}
+      }
+    },
+    {
+      "id": "edit-message",
+      "config": {
+        "messageId": "m1",
+        "text": "hi"
+      }
+    },
+    {
+      "id": "delete-message",
+      "config": {
+        "messageId": "m1"
+      }
+    },
+    {
+      "id": "react",
+      "config": {
+        "messageId": "m1",
+        "emoji": "👍"
+      }
+    },
+    {
+      "id": "queue-for-operator",
+      "config": {
+        "payload": {
+          "q": "hi"
+        },
+        "timeout": "never"
+      }
+    },
+    {
+      "id": "manage-session",
+      "config": {
+        "op": "create",
+        "extensionId": "ext",
+        "sessionType": "voice"
+      }
+    },
+    {
+      "id": "http-fetch",
+      "config": {
+        "url": "https://example.com"
+      }
+    },
+    {
+      "id": "llm-complete",
+      "config": {
+        "prompt": "hi"
+      }
+    },
+    {
+      "id": "await-ack",
+      "config": {
+        "correlationKey": "c1",
+        "timeoutMs": 1000
+      }
+    }
+  ]
+}

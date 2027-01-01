@@ -73,7 +73,32 @@ fn parse_node(
         return Err(AstError::ReservedPrimitive(kind));
     }
     let config = obj.get("config").cloned().unwrap_or(Value::Object(Default::default()));
+    if let Err(issues) = bot_proto::primitives::validate_config(&kind, &config) {
+        let detail = issues
+            .into_iter()
+            .map(|issue| {
+                if issue.path.is_empty() {
+                    issue.message
+                } else {
+                    format!("{}: {}", issue.path, issue.message)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(AstError::Node(id, format!("config invalid: {detail}")));
+    }
     validate_templates(&config)?;
+    let child_count = obj
+        .get("children")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    if let Err(issue) = bot_proto::primitives::validate_children(spec, child_count) {
+        return Err(AstError::Node(
+            id,
+            format!("{}: {}", issue.code, issue.message),
+        ));
+    }
     let mut children = Vec::new();
     if let Some(arr) = obj.get("children").and_then(Value::as_array) {
         for child in arr {
@@ -241,9 +266,11 @@ mod tests {
             "schemaVersion": "1.0",
             "nodes": [{
                 "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
                 "children": [{
                     "id": "bad", "type": "interlock",
-                    "ports": { "bogus": [{ "id": "r", "type": "reply-local" }] }
+                    "config": { "require": { "op": "exists", "path": "ctx.event" } },
+                    "ports": { "bogus": [{ "id": "r", "type": "reply-local", "config": { "body": "x" } }] }
                 }]
             }]
         });
@@ -253,9 +280,94 @@ mod tests {
             "schemaVersion": "1.0",
             "nodes": [{
                 "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
                 "children": [{ "id": "r", "type": "reply-local", "config": { "body": "{{1+2}}" } }]
             }]
         });
         assert!(matches!(parse_ast(&bad_template, 100, 10), Err(AstError::Template(_))));
+    }
+
+    #[test]
+    fn rejects_invalid_config_and_child_policy_violations() {
+        let bad_config = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd", "type": "expose-command",
+                "config": { "name": "run", "bogus": true }
+            }]
+        });
+        let error = parse_ast(&bad_config, 100, 10).unwrap_err().to_string();
+        assert!(error.contains("config invalid"), "{error}");
+
+        let bad_child = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
+                "children": [{
+                    "id": "sleep", "type": "sleep",
+                    "config": { "durationMs": 1 },
+                    "children": [{ "id": "r", "type": "reply-local", "config": { "body": "x" } }]
+                }]
+            }]
+        });
+        let error = parse_ast(&bad_child, 100, 10).unwrap_err().to_string();
+        assert!(error.contains("children_not_allowed"), "{error}");
+
+        let missing_body = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
+                "children": [{
+                    "id": "retry", "type": "retry",
+                    "config": { "maxAttempts": 1 }
+                }]
+            }]
+        });
+        let error = parse_ast(&missing_body, 100, 10).unwrap_err().to_string();
+        assert!(error.contains("children_too_few"), "{error}");
+    }
+
+    #[test]
+    fn runtime_ast_conforms_to_all_normative_primitive_configs() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../bot-proto/fixtures/primitive-configs.json"
+        ))
+        .expect("primitive conformance fixture JSON");
+        let cases = fixture["cases"].as_array().expect("cases array");
+        assert_eq!(cases.len(), 37);
+        for case in cases {
+            let id = case["id"].as_str().expect("case id");
+            let spec = spec_for(id).unwrap();
+            let mut node = json!({
+                "id": format!("node-{id}"),
+                "type": id,
+                "config": case["config"]
+            });
+            if case.get("body").and_then(Value::as_bool).unwrap_or(false) {
+                node["children"] = json!([
+                    { "id": format!("body-{id}"), "type": "reply-local", "config": { "body": "x" } }
+                ]);
+            }
+            let ast = if spec.kind == "trigger" {
+                json!({
+                    "schemaVersion": "1.0",
+                    "nodes": [node]
+                })
+            } else {
+                json!({
+                    "schemaVersion": "1.0",
+                    "nodes": [{
+                        "id": "root",
+                        "type": "expose-command",
+                        "config": { "name": "run" },
+                        "children": [node]
+                    }]
+                })
+            };
+            parse_ast(&ast, 1000, 20)
+                .unwrap_or_else(|error| panic!("{id} failed AST validation: {error}"));
+        }
     }
 }

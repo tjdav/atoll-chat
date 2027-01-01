@@ -73,6 +73,28 @@ fn walk_primitive_instance(value: &Value, errors: &mut Vec<ValidationError>, pat
             format!("primitive {ty} is {} and cannot appear in a deployable composition", p.status),
         )),
         Some(p) => {
+            let config = obj.get("config").cloned().unwrap_or_else(|| json!({}));
+            if let Err(issues) = bot_proto::primitives::validate_config(ty, &config) {
+                for issue in issues {
+                    errors.push(ValidationResult::err(
+                        issue.code,
+                        &format!("{path}.config{}", issue.path),
+                        issue.message,
+                    ));
+                }
+            }
+            let child_count = obj
+                .get("children")
+                .and_then(Value::as_array)
+                .map(Vec::len)
+                .unwrap_or(0);
+            if let Err(issue) = bot_proto::primitives::validate_children(p, child_count) {
+                errors.push(ValidationResult::err(
+                    issue.code,
+                    &format!("{path}.children"),
+                    issue.message,
+                ));
+            }
             if let Some(ports) = obj.get("ports").and_then(Value::as_object) {
                 if let Some(allowed) = p.allowed_ports {
                     for name in ports.keys() {
@@ -456,6 +478,96 @@ mod tests {
         let result = validate_recipe(&recipe);
         assert!(!result.valid);
         assert!(result.errors.iter().any(|e| e.code == "port_not_allowed"));
+    }
+
+    #[test]
+    fn recipe_validation_rejects_invalid_config_and_children_policy() {
+        let recipe = json!({
+            "schemaVersion": "1.0",
+            "id": "config-test",
+            "version": "1.0.0",
+            "label": "Config test",
+            "description": "Rejects invalid primitive config and children.",
+            "kind": "pure",
+            "target": "capsule",
+            "capabilities": ["read_commands"],
+            "handlers": {
+                "run": {
+                    "type": "expose-command",
+                    "config": { "name": "run" },
+                    "children": [
+                        {
+                            "id": "bad-config",
+                            "type": "math",
+                            "config": { "op": "root" }
+                        },
+                        {
+                            "id": "bad-child",
+                            "type": "sleep",
+                            "config": { "durationMs": 1 },
+                            "children": [
+                                { "id": "nested", "type": "reply-local", "config": { "body": "x" } }
+                            ]
+                        },
+                        {
+                            "id": "needs-body",
+                            "type": "retry",
+                            "config": { "maxAttempts": 1 }
+                        }
+                    ]
+                }
+            }
+        });
+        let result = validate_recipe(&recipe);
+        assert!(!result.valid);
+        for code in ["config_invalid", "children_not_allowed", "children_too_few"] {
+            assert!(
+                result.errors.iter().any(|error| error.code == code),
+                "missing {code}: {:?}",
+                result.errors
+            );
+        }
+    }
+
+    #[test]
+    fn recipe_validation_conforms_to_all_normative_primitive_configs() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../bot-proto/fixtures/primitive-configs.json"
+        ))
+        .expect("primitive conformance fixture JSON");
+        let mut handlers = serde_json::Map::new();
+        for case in fixture["cases"].as_array().expect("cases array") {
+            let id = case["id"].as_str().expect("case id");
+            let mut instance = json!({
+                "type": id,
+                "config": case["config"]
+            });
+            if case.get("body").and_then(Value::as_bool).unwrap_or(false) {
+                instance["children"] = json!([
+                    { "id": "body", "type": "reply-local", "config": { "body": "x" } }
+                ]);
+            }
+            handlers.insert(id.to_string(), instance);
+        }
+        let recipe = json!({
+            "schemaVersion": "1.0",
+            "id": "conformance",
+            "version": "1.0.0",
+            "label": "Conformance",
+            "description": "Exercises every normative primitive config schema.",
+            "kind": "pure",
+            "target": "capsule",
+            "capabilities": [
+                "read_commands", "read_metadata", "read_content", "read_history",
+                "post_message", "post_attachment", "post_reaction", "edit_message",
+                "delete_message", "manage_state", "manage_schedules", "network_http",
+                "receive_webhooks", "manage_surfaces", "manage_sessions",
+                "send_direct_messages", "use_llm", "use_operator_queue"
+            ],
+            "handlers": handlers
+        });
+        let result = validate_recipe(&recipe);
+        assert!(result.valid, "conformance recipe invalid: {:?}", result.errors);
     }
 
     #[test]

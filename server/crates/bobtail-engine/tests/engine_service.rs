@@ -110,6 +110,16 @@ async fn service_auth_catalog_match_and_compose() {
         .find(|p| p["id"] == "interlock")
         .unwrap();
     assert_eq!(interlock["allowedPorts"], json!(["then", "else"]));
+    assert_eq!(interlock["childrenPolicy"]["allowed"], false);
+    assert_eq!(interlock["configSchema"]["properties"]["require"]["type"], "object");
+    let command = catalog["primitives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "expose-command")
+        .unwrap();
+    assert_eq!(command["childrenPolicy"]["allowed"], true);
+    assert_eq!(command["configSchema"]["required"], json!(["name"]));
     let reserved = catalog["primitives"]
         .as_array()
         .unwrap()

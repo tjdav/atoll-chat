@@ -1318,10 +1318,11 @@ mod tests {
             "schemaVersion": "1.0",
             "nodes": [{
                 "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
                 "children": [
                     {
                         "id": "t", "type": "try",
-                        "children": [{ "id": "bad", "type": "keyed-store", "config": { "op": "unknown" } }],
+                        "children": [{ "id": "bad", "type": "math", "config": { "op": "divide", "args": [1, 0] } }],
                         "ports": { "on_error": [{ "id": "fallback", "type": "reply-local", "config": { "body": "safe" } }] }
                     },
                     {
