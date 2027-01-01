@@ -15,10 +15,12 @@ buildscript {
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
     }
 }
 
 apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
 
 android {
     namespace "chat.atoll.callaudio"
@@ -48,12 +50,19 @@ android {
 repositories {
     google()
     mavenCentral()
+    maven { url "https://jitpack.io" }
+    maven { url uri("${projectDir}/libs/m2") }
 }
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "io.livekit:livekit-android:2.32.0"
+    implementation 'local.gigaedge:gigaedge-enhance-sdk:1.0.0'
+    implementation 'local.gigaedge:gigaedge-enhance-model-quality48:1.0.0'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.20"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

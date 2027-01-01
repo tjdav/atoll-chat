@@ -2,3 +2,4 @@ node_modules/
 android/build/
 android/.gradle/
 android/local.properties
+android/libs/m2/

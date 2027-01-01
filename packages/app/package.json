@@ -18,6 +18,7 @@
     "sounds:sync": "node scripts/sync-sound-assets.mjs",
     "test": "node scripts/build-sqlite-worker.mjs && node scripts/build-tinyasr-wasm.mjs && node scripts/sync-sound-assets.mjs && node scripts/sync-gigaedge-assets.mjs && CORALITE_MODE=testing coralite build && playwright test",
     "gigaedge:assets": "node scripts/sync-gigaedge-assets.mjs",
+    "gigaedge:native-assets": "node scripts/sync-gigaedge-native.mjs",
     "test:unit": "node --test tests/*.test.js",
     "test:smoke": "playwright test --project=desktop --grep @critical",
     "check:tests": "node scripts/check-test-tags.mjs",
@@ -35,7 +36,7 @@
     "cap:add:ios": "cap add ios",
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
-    "capacitor:sync:before": "node scripts/sync-sound-assets.mjs",
+    "capacitor:sync:before": "node scripts/sync-sound-assets.mjs && node scripts/sync-gigaedge-native.mjs",
     "capacitor:sync:after": "trapeze run trapeze.yml -y && node scripts/configure-ios-notification-extension.mjs && node scripts/configure-android-google-services.mjs",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },
