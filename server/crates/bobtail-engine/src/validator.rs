@@ -274,13 +274,18 @@ fn validate_ui_template_actions(recipe: &Value, errors: &mut Vec<ValidationError
                 if let Some(attrs) = node.get("attrs").and_then(Value::as_object) {
                     for name in attrs.keys() {
                         let lower = name.to_ascii_lowercase();
+                        let global_permitted = matches!(lower.as_str(), "class" | "id" | "title")
+                            || lower.starts_with("aria-")
+                            || lower.starts_with("data-");
                         if lower.starts_with("on") || lower == "style" || lower == "slot" || lower == "is" {
                             errors.push(ValidationResult::err(
                                 "ui_template_banned_attribute",
                                 "/ui/template",
                                 format!("attribute '{}' is not allowed in a UI template", name),
                             ));
-                        } else if !allowed.iter().any(|allowed_name| *allowed_name == lower) {
+                        } else if !global_permitted
+                            && !allowed.iter().any(|allowed_name| *allowed_name == lower)
+                        {
                             errors.push(ValidationResult::err(
                                 "ui_template_unknown_attribute",
                                 "/ui/template",
@@ -400,6 +405,202 @@ pub fn validate_manifest(manifest: &Value) -> ValidationResult {
     ValidationResult::from_errors(errors)
 }
 
+fn ui_static_tag_allowed(tag: &str) -> bool {
+    matches!(
+        tag,
+        "div"
+            | "span"
+            | "p"
+            | "section"
+            | "header"
+            | "footer"
+            | "ul"
+            | "li"
+            | "label"
+            | "ui-button"
+            | "ui-input"
+            | "ui-textarea"
+            | "ui-select"
+            | "ui-switch"
+            | "ui-slider"
+            | "ui-card"
+            | "ui-stack"
+            | "ui-text"
+            | "ui-icon"
+            | "ui-image"
+            | "ui-divider"
+            | "ui-badge"
+            | "ui-avatar"
+            | "ui-progress"
+    )
+}
+
+fn find_ui_tag_end(source: &str, start: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut index = start;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(active) = quote {
+            if byte == b'\\' {
+                index += 2;
+                continue;
+            }
+            if byte == active {
+                quote = None;
+            }
+        } else if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
+        } else if byte == b'>' {
+            return Some(index);
+        }
+        index += 1;
+    }
+    None
+}
+
+fn validate_ui_template_markup(body: &str, errors: &mut Vec<ValidationError>) {
+    let bytes = body.as_bytes();
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index] != b'<' {
+            index += 1;
+            continue;
+        }
+        if body[index..].starts_with("<!--") {
+            if let Some(end) = body[index + 4..].find("-->") {
+                index += 4 + end + 3;
+            } else {
+                break;
+            }
+            continue;
+        }
+        let Some(end) = find_ui_tag_end(body, index + 1) else {
+            errors.push(ValidationResult::err(
+                "invalid_template",
+                "/ui/template",
+                "unterminated tag in UI template",
+            ));
+            break;
+        };
+        let raw = &body[index + 1..end];
+        if let Some(closing) = raw.strip_prefix('/') {
+            if closing.trim().is_empty() {
+                errors.push(ValidationResult::err(
+                    "invalid_template",
+                    "/ui/template",
+                    "empty closing tag in UI template",
+                ));
+            }
+            index = end + 1;
+            continue;
+        }
+        let raw = raw.trim();
+        let name_end = raw
+            .char_indices()
+            .find(|(_, c)| c.is_whitespace() || *c == '/' || *c == '>')
+            .map(|(idx, _)| idx)
+            .unwrap_or(raw.len());
+        let tag = raw[..name_end].to_ascii_lowercase();
+        if tag.is_empty() {
+            errors.push(ValidationResult::err(
+                "invalid_template",
+                "/ui/template",
+                "missing tag name in UI template",
+            ));
+            index = end + 1;
+            continue;
+        }
+        let allowed_tag = ui_static_tag_allowed(&tag);
+        if !allowed_tag {
+            errors.push(ValidationResult::err(
+                "unsupported_tag",
+                "/ui/template",
+                format!("tag <{tag}> is not allowed in generated Capsule UI"),
+            ));
+        }
+        let mut rest = &raw[name_end..];
+        loop {
+            rest = rest.trim_start();
+            if rest.is_empty() || rest == "/" {
+                break;
+            }
+            if let Some(stripped) = rest.strip_prefix('/') {
+                rest = stripped;
+                continue;
+            }
+            let attr_end = rest
+                .char_indices()
+                .find(|(_, c)| c.is_whitespace() || *c == '=' || *c == '/')
+                .map(|(idx, _)| idx)
+                .unwrap_or(rest.len());
+            if attr_end == 0 {
+                // Avoid stalling on malformed punctuation such as a stray quote.
+                rest = &rest[1..];
+                continue;
+            }
+            let attr = rest[..attr_end].to_ascii_lowercase();
+            rest = &rest[attr_end..];
+            rest = rest.trim_start();
+            if let Some(after_eq) = rest.strip_prefix('=') {
+                rest = after_eq.trim_start();
+                if let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') {
+                    let quote_len = quote.len_utf8();
+                    rest = &rest[quote_len..];
+                    if let Some(close) = rest.find(quote) {
+                        rest = &rest[close + quote_len..];
+                    } else {
+                        rest = "";
+                    }
+                } else {
+                    let value_end = rest
+                        .find(|c: char| c.is_whitespace())
+                        .unwrap_or(rest.len());
+                    rest = &rest[value_end..];
+                }
+            }
+            if attr.starts_with("on") {
+                errors.push(ValidationResult::err(
+                    "banned_attribute",
+                    "/ui/template",
+                    format!("inline event handler attribute '{attr}' is not allowed"),
+                ));
+                continue;
+            }
+            if attr == "style" {
+                errors.push(ValidationResult::err(
+                    "banned_attribute",
+                    "/ui/template",
+                    "inline style attributes are not allowed",
+                ));
+                continue;
+            }
+            if attr == "slot" || attr == "is" {
+                errors.push(ValidationResult::err(
+                    "unsupported_attribute",
+                    "/ui/template",
+                    format!("attribute '{attr}' is not supported on Capsule UI"),
+                ));
+                continue;
+            }
+            let global_permitted = matches!(attr.as_str(), "class" | "id" | "title")
+                || attr.starts_with("aria-")
+                || attr.starts_with("data-");
+            let permitted = global_permitted
+                || (tag.starts_with("ui-")
+                    && ui_template_allowed_attrs(&tag).iter().any(|allowed| *allowed == attr));
+            if !permitted {
+                errors.push(ValidationResult::err(
+                    "unsupported_attribute",
+                    "/ui/template",
+                    format!("attribute '{attr}' is not allowed on <{tag}>"),
+                ));
+            }
+        }
+        index = end + 1;
+    }
+}
+
 fn validate_ui_static(source: &str, max_bytes: usize) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     if source.len() > max_bytes {
@@ -460,6 +661,7 @@ fn validate_ui_static(source: &str, max_bytes: usize) -> Vec<ValidationError> {
     if let (Some(start), Some(end)) = (template, template_end) {
         if start <= end {
             let body = &source[start..end];
+            validate_ui_template_markup(body, &mut errors);
             let mut rest = body;
             while let Some(open) = rest.find("{{") {
                 let after = &rest[open + 2..];
