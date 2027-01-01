@@ -1,7 +1,7 @@
 <template id="ui-modal">
-  <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
+  <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}" data-appearance="{{ appearanceName }}">
     <section class="ui-modal" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ titleText }}" aria-busy="{{ busyLabel }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}" data-subpage-open="{{ subpageOpenAttr }}" data-closing="{{ closingAttr }}">
-      <header class="ui-modal__header">
+      <header class="ui-modal__header" hidden="{{ hideHeader }}">
         <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" disabled="{{ busyState }}" aria-label="{{ backLabel }}" data-modal-cancel>
           <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
         </button>
@@ -152,6 +152,42 @@
     translate: 100% 0;
     opacity: 0;
   }
+  .ui-modal__scrim[data-appearance="call"] { color-scheme: dark; }
+  .ui-modal__scrim[data-appearance="call"] .ui-modal {
+    gap: 0;
+    background: var(--color-call-bg);
+    color: var(--color-call-text);
+  }
+  .ui-modal__scrim[data-appearance="call"][data-presentation="modal"] .ui-modal {
+    max-width: 480px;
+    max-height: min(90dvh, 680px);
+    padding: var(--space-8);
+    border: 1px solid var(--color-call-control-border);
+    border-radius: var(--radius-modal);
+    background: var(--color-call-tile);
+    box-shadow: var(--shadow-modal);
+  }
+  .ui-modal__scrim[data-appearance="call"][data-presentation="fullscreen"] { background: var(--color-call-bg); }
+  .ui-modal__scrim[data-appearance="call"][data-presentation="fullscreen"] .ui-modal {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-call-bg);
+    box-shadow: none;
+  }
+  .ui-modal__scrim[data-appearance="call"] .ui-modal__content {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0;
+    padding: 0;
+  }
+  @media (max-height: 560px) {
+    .ui-modal__scrim[data-appearance="call"][data-presentation="modal"] .ui-modal { padding: var(--space-1); }
+  }
   .ui-modal__subpage-layer {
     position: absolute;
     inset: 0;
@@ -210,9 +246,13 @@
     .ui-modal,
     .ui-modal__scrim { animation: none; }
     .ui-modal__scrim[data-presentation="subpage"] .ui-modal { transition: none; }
-    .ui-modal[data-nudge="true"] {
+    .ui-modal[data-nudge="true"],
+    .ui-modal__scrim[data-appearance="call"] .ui-modal[data-nudge="true"] {
       animation: none;
       box-shadow: 0 0 0 2px var(--color-danger), var(--shadow-modal);
+    }
+    .ui-modal__scrim[data-appearance="call"][data-presentation="fullscreen"] .ui-modal[data-nudge="true"] {
+      box-shadow: inset 0 0 0 2px var(--color-danger);
     }
   }
   .ui-modal__header {
@@ -221,6 +261,7 @@
     gap: var(--space-2);
     flex: 0 0 auto;
   }
+  .ui-modal__header[hidden] { display: none !important; }
   .ui-modal__header .ui-modal__title { flex: 1; }
   .ui-modal__title {
     margin: 0;
@@ -271,6 +312,7 @@
     title: { type: String, default: '' },
     presentation: { type: String, default: 'modal' },
     variant: { type: String, default: 'custom' },
+    appearance: { type: String, default: 'default' },
     tone: { type: String, default: '' },
     confirmLabel: { type: String, default: '' },
     cancelLabel: { type: String, default: '' },
@@ -310,6 +352,7 @@
       (['confirm', 'form', 'list', 'info', 'interrupt', 'picker', 'custom'].includes(state.variant)
         ? state.variant
         : 'custom'),
+    appearanceName: ({ state }) => state.appearance === 'call' ? 'call' : 'default',
     titleText: ({ state }) => state.title,
     hideTitleBlock: ({ state }) => state.hideTitle,
     // The Atoll Popup dialog has no close button while it shows its actions; the
@@ -318,6 +361,18 @@
       if (state.variant === 'interrupt' || state.presentation === 'nested' || state.presentation === 'subpage') return true
       if (state.presentation === 'fullscreen') return false
       return !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant)))
+    },
+    hideHeader: ({ state }) => {
+      const backVisible = state.presentation === 'nested' ||
+        state.presentation === 'subpage' ||
+        (state.presentation === 'drawer' && !state.compact)
+      const titleVisible = !state.hideTitle && Boolean(state.title)
+      const closeHidden = state.variant === 'interrupt' || state.presentation === 'nested' || state.presentation === 'subpage'
+        ? true
+        : state.presentation === 'fullscreen'
+          ? false
+          : !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant)))
+      return !backVisible && !titleVisible && closeHidden
     },
     nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
     busyState: ({ state }) => Boolean(state.busy),
@@ -588,11 +643,13 @@
           .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getAttribute('tabindex') !== '-1')
         : []
       /** @type {HTMLElement | null} */
-      const initial = state.initialFocus === 'cancel'
-        ? (cancelBtn ?? focusables()[0])
-        : (state.initialFocus === 'confirm'
-          ? confirmBtn
-          : ((state.hideConfirmInput ? null : refs('confirmInput')) ?? contentFocusables[0] ?? focusables()[0] ?? confirmBtn))
+      const initial = state.initialFocus === 'surface'
+        ? surface
+        : state.initialFocus === 'cancel'
+          ? (cancelBtn ?? focusables()[0])
+          : (state.initialFocus === 'confirm'
+            ? confirmBtn
+            : ((state.hideConfirmInput ? null : refs('confirmInput')) ?? contentFocusables[0] ?? focusables()[0] ?? confirmBtn))
       initial?.focus?.({ preventScroll: true })
     }
     // Let parent attribute bindings settle first: a newly-created subpage
@@ -600,7 +657,12 @@
     // keyboard on arrival.
     requestAnimationFrame(focusInitial)
     signal.addEventListener('abort', () => {
-      if (previousFocus instanceof HTMLElement) previousFocus.focus()
+      // Let the host restore the background layout first (compact views hide
+      // the pane that held the trigger while an overlay is open).
+      requestAnimationFrame(() => {
+        if (!(previousFocus instanceof HTMLElement) || !previousFocus.isConnected) return
+        previousFocus.focus()
+      })
     }, { once: true })
 
     surface.addEventListener('keydown', (event) => {
@@ -609,10 +671,14 @@
       if (items.length === 0) return
       const first = items[0]
       const last = items[items.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
+      const active = document.activeElement
+      const outside = !surface.contains(active) || active === surface
+      if (event.shiftKey) {
+        if (outside || active === first) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (outside || active === last) {
         event.preventDefault()
         first.focus()
       }

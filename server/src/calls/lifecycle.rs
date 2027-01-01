@@ -304,12 +304,18 @@ pub async fn join_call(
     // 6. If first join, publish call.started and write audit log
     if first_join {
         let channel = format!("private-room-{}", room_id);
+        let room_member_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM room_members WHERE room_id = ?")
+                .bind(room_id)
+                .fetch_one(pool)
+                .await?;
         let event_payload = serde_json::json!({
             "call_id": call_id,
             "room_id": room_id,
             "initiator_id": initiator_id,
             "started_at": started_at,
             "mode": mode,
+            "room_member_count": room_member_count,
         });
 
         if let Err(e) = publisher

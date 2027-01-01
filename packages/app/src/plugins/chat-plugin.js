@@ -99,6 +99,9 @@ export default definePlugin({
       const roomDefaultAvatarCache = new Map()
       // Last known role for the current user, per room (from /rooms payloads).
       const roomRoles = new Map()
+      // Last server-reported room member count, used as a non-blocking fallback
+      // for call previews when an event payload does not carry one.
+      const roomMemberCounts = new Map()
       // Effective limits per room, from `/rooms` and single-room GETs.
       const roomLimits = new Map()
       // Per-room moderation override (`messenger`/`discord`), or null.
@@ -2329,7 +2332,8 @@ export default definePlugin({
         id: row.room_id,
         name: row.name,
         createdAt: row.created_at,
-        updatedAt: row.updated_at
+        updatedAt: row.updated_at,
+        memberCount: roomMemberCounts.get(row.room_id) ?? 0
       })
 
       const readLocalRooms = async (sqlite) => {
@@ -4387,6 +4391,14 @@ export default definePlugin({
                     }
                   }
                   rememberRoomLimits(r)
+                  const memberCount = Number(r.member_count ?? r.memberCount)
+                  if (Number.isFinite(memberCount) && memberCount > 0) {
+                    const nextCount = Math.round(memberCount)
+                    if (roomMemberCounts.get(r.id) !== nextCount) {
+                      roomMemberCounts.set(r.id, nextCount)
+                      remoteChanged = true
+                    }
+                  }
                   if (sqlite) {
                     // Atomic merge: a concurrent writer must not have its name
                     // cleared by a stale read of the remote room.

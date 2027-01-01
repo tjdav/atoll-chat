@@ -710,6 +710,7 @@
     let mountedDetailEl = null
     let mountedOverlayRoute = null
     let mountedOverlayEl = null
+    let overlayReturnFocus = null
 
     const resolveTargetExtension = async (route) => {
       let ext = route.rail ? extensions.get(route.rail) : null
@@ -786,6 +787,12 @@
     const syncRoute = async (route, generation) => {
       const ext = await resolveTargetExtension(route)
       if (!ext) return
+      if (route.overlay && !overlayReturnFocus) {
+        const active = document.activeElement
+        if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) {
+          overlayReturnFocus = active
+        }
+      }
       const scope = buildScope(route)
       state.hasDetailId = Boolean(route.id)
       state.immersive = Boolean(ext.detail?.presentation === 'immersive' && route.detail === ext.detail.route)
@@ -878,6 +885,16 @@
         state.modalTitle = ''
         state.overlayKind = 'modal'
         state.selfChrome = false
+        const target = overlayReturnFocus
+        overlayReturnFocus = null
+        if (target instanceof HTMLElement) {
+          requestAnimationFrame(() => {
+            if (!target.isConnected) return
+            const active = document.activeElement
+            if (active && active !== document.body && active !== document.documentElement) return
+            target.focus()
+          })
+        }
       }
     }
 
