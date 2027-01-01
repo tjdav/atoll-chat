@@ -178,6 +178,15 @@ export default definePlugin({
           active = { ...active, noiseCancellation: enabled }
           notify()
         })
+        instanceContext.voiceEnhance.subscribeEcho('calls', (enabled) => {
+          if (!active) return
+          if (active.echoCancellation === enabled) return
+          active = { ...active, echoCancellation: enabled }
+          if (peerManager?.native === true && typeof peerManager.setEchoCancellation === 'function') {
+            void peerManager.setEchoCancellation(enabled)
+          }
+          notify()
+        })
 
         const defaultRoomName = () => instanceContext.i18n.t('calls.room') || 'Room'
 
@@ -610,19 +619,25 @@ export default definePlugin({
               mode !== 'video' &&
               nativeCallMediaEnabled() &&
               await nativeCallMediaAvailable()
+            const initialNoiseCancellation = instanceContext.voiceEnhance.isNoiseCancellationEnabled('calls') !== false
+            const initialEchoCancellation = instanceContext.voiceEnhance.isEchoCancellationEnabled('calls') !== false
             const acquireWebCallMedia = () => instanceContext.voiceEnhance.acquire({
               scope: 'calls',
               audio: true,
-              video: initialVideo
+              video: initialVideo,
+              noiseCancellation: initialNoiseCancellation,
+              echoCancellation: initialEchoCancellation
             })
             let media = usingNativeCallMedia
               ? {
                   stream: null,
                   mediaState: 'live',
                   error: null,
-                  noiseCancellation: instanceContext.voiceEnhance.isNoiseCancellationEnabled('calls') !== false,
+                  noiseCancellation: initialNoiseCancellation,
+                  echoCancellation: initialEchoCancellation,
                   usesAudioContext: false,
                   setNoiseCancellation: async () => true,
+                  setEchoCancellation: async () => true,
                   setReferences () {},
                   dispose () {}
                 }
@@ -663,7 +678,8 @@ export default definePlugin({
                     muted: initialMuted,
                     speakerOn: initialSpeaker,
                     useGigaEdge: nativeGigaEdgeEnabled(),
-                    noiseCancellation: instanceContext.voiceEnhance.isNoiseCancellationEnabled('calls') !== false,
+                    noiseCancellation: initialNoiseCancellation,
+                    echoCancellation: initialEchoCancellation,
                     onPeerState: () => {
                       syncVoiceReferences()
                       notify()
@@ -837,6 +853,7 @@ export default definePlugin({
               muted: initialMuted,
               videoEnabled: initialVideo,
               noiseCancellation: media.noiseCancellation !== false,
+              echoCancellation: media.echoCancellation !== false,
               canFlip,
               speakerOn: initialSpeaker,
               minimized: false,
@@ -1089,9 +1106,9 @@ export default definePlugin({
             notify()
             return active.speakerOn
           },
-          toggleNoiseCancellation() {
+          setNoiseCancellation(enabled) {
             if (!active) return false
-            const next = active.noiseCancellation === false
+            const next = Boolean(enabled)
             instanceContext.voiceEnhance.setNoiseCancellation('calls', next)
             if (peerManager?.native === true && typeof peerManager.setNoiseCancellation === 'function') {
               void peerManager.setNoiseCancellation(next)
@@ -1101,6 +1118,27 @@ export default definePlugin({
               notify()
             }
             return next
+          },
+          toggleNoiseCancellation() {
+            if (!active) return false
+            return api.setNoiseCancellation(active.noiseCancellation === false)
+          },
+          setEchoCancellation(enabled) {
+            if (!active) return false
+            const next = Boolean(enabled)
+            instanceContext.voiceEnhance.setEchoCancellation('calls', next)
+            if (peerManager?.native === true && typeof peerManager.setEchoCancellation === 'function') {
+              void peerManager.setEchoCancellation(next)
+            }
+            if (active.echoCancellation !== next) {
+              active = { ...active, echoCancellation: next }
+              notify()
+            }
+            return next
+          },
+          toggleEchoCancellation() {
+            if (!active) return false
+            return api.setEchoCancellation(active.echoCancellation === false)
           },
           setMinimized(minimized) {
             if (!active) return false

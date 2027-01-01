@@ -8823,6 +8823,16 @@ test('calls run from the room header through the in-call controls, a draggable P
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
   await expect.poll(() => page.locator('calls-in-call-view .incall').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
+  const voiceAvatarCenter = await page.evaluate(() => {
+    const stage = document.querySelector('calls-in-call-view .calls-media').getBoundingClientRect()
+    const avatar = document.querySelector('calls-in-call-view .incall__avatar').getBoundingClientRect()
+    return {
+      dx: Math.abs((avatar.left + avatar.width / 2) - (stage.left + stage.width / 2)),
+      dy: Math.abs((avatar.top + avatar.height / 2) - (stage.top + stage.height / 2))
+    }
+  })
+  expect(voiceAvatarCenter.dx).toBeLessThanOrEqual(2)
+  expect(voiceAvatarCenter.dy).toBeLessThanOrEqual(2)
   if (isMobile) {
     // The shell chevron overlays the call top bar; its left content clears it.
     const [topLeftBox, backBox] = await Promise.all([
@@ -8831,10 +8841,25 @@ test('calls run from the room header through the in-call controls, a draggable P
     ])
     expect(topLeftBox.x).toBeGreaterThanOrEqual(backBox.x + backBox.width)
   }
+  // Primary controls carry text labels; End lives in its own centered row and
+  // the minimize control moved into the call header.
+  const visibleLabels = await page.locator('calls-in-call .incall__primary .incall__control:not([hidden]) .incall__ctrl-label').allTextContents()
+  expect(visibleLabels).toEqual(isMobile
+    ? ['Mute', 'Speaker', 'Camera', 'Settings']
+    : ['Mute', 'Camera', 'Settings'])
+  await expect(page.locator('calls-in-call .incall__end-row [data-action="end-call"]')).toBeVisible()
+  await expect(page.locator('calls-in-call .incall__controls [data-action="minimize-call"]')).toHaveCount(0)
+  await expect(page.locator('calls-in-call-view .incall__top [data-action="minimize-call"]')).toBeVisible()
+  await expect(page.locator('calls-in-call [data-action="toggle-noise-cancellation"]')).toHaveCount(0)
+  await expect(page.locator('calls-in-call [data-action="open-call-apps"]')).toBeHidden()
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
-  if (isMobile) await page.locator('[data-action="toggle-speaker"]').click()
-  else await expect(page.locator('[data-action="toggle-speaker"]')).toBeHidden()
+  if (isMobile) {
+    await expect(page.locator('[data-action="toggle-speaker"]')).toBeVisible()
+    await page.locator('[data-action="toggle-speaker"]').click()
+  } else {
+    await expect(page.locator('[data-action="toggle-speaker"]')).toBeHidden()
+  }
 
   // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
@@ -8903,10 +8928,22 @@ test('desktop video calls show the pre-call preview and waiting self-view @calls
 
   await dialog.locator('[data-modal-confirm]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
-  await expect(page.locator('calls-in-call-view .incall__stage[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  await expect(page.locator('calls-in-call-view .calls-media[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  const waitingAvatarCenter = await page.evaluate(() => {
+    const stage = document.querySelector('calls-in-call-view .calls-media').getBoundingClientRect()
+    const avatar = document.querySelector('calls-in-call-view .incall__big[data-waiting="true"] .incall__avatar').getBoundingClientRect()
+    return {
+      dx: Math.abs((avatar.left + avatar.width / 2) - (stage.left + stage.width / 2)),
+      dy: Math.abs((avatar.top + avatar.height / 2) - (stage.top + stage.height / 2))
+    }
+  })
+  expect(waitingAvatarCenter.dx).toBeLessThanOrEqual(2)
+  expect(waitingAvatarCenter.dy).toBeLessThanOrEqual(2)
   const selfVideo = page.locator('calls-in-call-view .incall__self video')
   await expect(selfVideo).toBeVisible()
   await expect.poll(() => selfVideo.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+  await expect(page.locator('calls-in-call-view .incall__self [data-action="flip-camera"]')).toHaveCount(1)
+  await expect(page.locator('calls-in-call-view .incall__controls [data-action="flip-camera"]')).toHaveCount(0)
 
   // Turning the camera off and on while waiting keeps the self-view in sync.
   await page.locator('[data-action="toggle-video"]').click()

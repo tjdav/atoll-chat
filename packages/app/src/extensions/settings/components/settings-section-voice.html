@@ -6,6 +6,10 @@
       <ui-switch ref="callsNoiseInput" data-setting-key="voiceEnhance.calls.noiseCancellation" label="{{ callsNoiseLabel }}"></ui-switch>
     </div>
     <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ callsEchoLabel }}</span>
+      <ui-switch ref="callsEchoInput" data-setting-key="voiceEnhance.calls.echoCancellation" label="{{ callsEchoLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ sessionsLabel }}</span>
       <ui-switch ref="sessionsNoiseInput" data-setting-key="voiceEnhance.sessions.noiseCancellation" label="{{ sessionsNoiseLabel }}"></ui-switch>
     </div>
@@ -21,6 +25,7 @@
     hint: ({ i18n }) => i18n.t('settings.voiceAudioHint'),
     callsLabel: ({ i18n }) => i18n.t('settings.voiceCalls'),
     callsNoiseLabel: ({ i18n }) => i18n.t('settings.voiceCallsNoise'),
+    callsEchoLabel: ({ i18n }) => i18n.t('settings.voiceCallsEcho'),
     sessionsLabel: ({ i18n }) => i18n.t('settings.voiceSessions'),
     sessionsNoiseLabel: ({ i18n }) => i18n.t('settings.voiceSessionsNoise'),
     recordingsLabel: ({ i18n }) => i18n.t('settings.voiceRecordings'),
@@ -29,12 +34,12 @@
 
   export function client({ refs, settings, signal }) {
     const inputs = [
-      ['calls', refs('callsNoiseInput')],
-      ['sessions', refs('sessionsNoiseInput')],
-      ['recordings', refs('recordingsNoiseInput')]
+      ['voiceEnhance.calls.noiseCancellation', refs('callsNoiseInput')],
+      ['voiceEnhance.calls.echoCancellation', refs('callsEchoInput')],
+      ['voiceEnhance.sessions.noiseCancellation', refs('sessionsNoiseInput')],
+      ['voiceEnhance.recordings.noiseCancellation', refs('recordingsNoiseInput')]
     ]
-    for (const [scope, input] of inputs) {
-      const key = `voiceEnhance.${scope}.noiseCancellation`
+    for (const [key, input] of inputs) {
       input.checked = settings.get(key) !== false
       input.addEventListener('change', () => {
         settings.set(key, input.checked)

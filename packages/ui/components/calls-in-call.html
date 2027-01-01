@@ -1,5 +1,5 @@
 <template id="calls-in-call">
-  <div class="incall" ref="rootEl" data-call="{{ callLayout }}">
+  <div class="incall" ref="rootEl" data-call="{{ callLayout }}" data-phone="{{ phoneValue }}">
     <slot name="top">
       <div class="incall__top"><span>{{ callLabel }}</span><span>{{ durationLabel }}</span></div>
     </slot>
@@ -20,34 +20,46 @@
       </slot>
     </div>
     <div class="incall__controls" ref="controlsBar" hidden="{{ hideControls }}">
-      <button type="button" class="incall__ctrl" ref="muteBtn" data-action="toggle-mute" data-muted="{{ muted }}" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
-        <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ muteLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl" ref="noiseBtn" data-action="toggle-noise-cancellation" data-active="{{ noiseCancellationEnabled }}" aria-label="{{ noiseCancellationLabel }}" aria-pressed="{{ noiseCancellationEnabled }}">
-        <ui-icon name="sparkles" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ noiseCancellationLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}" hidden="{{ hideSpeaker }}">
-        <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ speakerLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl" ref="videoBtn" data-action="toggle-video" data-active="{{ videoEnabled }}" aria-label="{{ videoLabel }}" aria-pressed="{{ videoEnabled }}">
-        <ui-icon name="{{ videoIcon }}" tone="{{ videoTone }}" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ videoLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl" ref="flipBtn" data-action="flip-camera" aria-label="{{ flipLabel }}" hidden="{{ hideFlip }}">
-        <ui-icon name="camera-rotate" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ flipLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl" ref="minimizeBtn" data-action="minimize-call" aria-label="{{ minimizeLabel }}">
-        <ui-icon name="pip" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ minimizeLabel }}</span>
-      </button>
-      <button type="button" class="incall__ctrl incall__end" ref="endBtn" data-action="end-call" aria-label="{{ endLabel }}">
-        <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
-        <span class="c-sr-only">{{ endLabel }}</span>
-      </button>
+      <div class="incall__primary">
+        <button type="button" class="incall__control" ref="muteBtn" data-action="toggle-mute" data-muted="{{ muted }}" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
+          <span class="incall__ctrl" data-muted="{{ muted }}">
+            <ui-icon name="{{ micIcon }}" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label">{{ muteText }}</span>
+        </button>
+        <button type="button" class="incall__control" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}" hidden="{{ hideSpeaker }}">
+          <span class="incall__ctrl" data-active="{{ speakerOn }}">
+            <ui-icon name="volume-loud" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label">{{ speakerText }}</span>
+        </button>
+        <button type="button" class="incall__control" ref="videoBtn" data-action="toggle-video" data-active="{{ videoEnabled }}" aria-label="{{ videoLabel }}" aria-pressed="{{ videoEnabled }}">
+          <span class="incall__ctrl" data-active="{{ videoEnabled }}">
+            <ui-icon name="{{ videoIcon }}" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label">{{ cameraText }}</span>
+        </button>
+        <button type="button" class="incall__control" ref="appsBtn" data-action="open-call-apps" aria-label="{{ appsLabel }}" hidden="{{ hideApps }}">
+          <span class="incall__ctrl">
+            <ui-icon name="sparkles" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label">{{ appsText }}</span>
+        </button>
+        <button type="button" class="incall__control" ref="settingsBtn" data-action="open-call-settings" aria-label="{{ settingsLabel }}">
+          <span class="incall__ctrl">
+            <ui-icon name="settings" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label">{{ settingsText }}</span>
+        </button>
+      </div>
+      <div class="incall__end-row">
+        <button type="button" class="incall__control incall__control--end" ref="endBtn" data-action="end-call" aria-label="{{ endLabel }}">
+          <span class="incall__ctrl incall__end">
+            <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+          </span>
+          <span class="incall__ctrl-label incall__ctrl-label--end">{{ endText }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -80,25 +92,55 @@
   .incall__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-raised); font-size: 13px; }
   .incall__self { position: absolute; inset-block-start: calc(var(--space-4) + var(--safe-area-inset-top)); inset-inline-end: calc(var(--space-4) + var(--safe-area-inset-right)); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-raised); color: var(--color-call-muted); font-size: var(--font-size-xs); box-shadow: var(--shadow-float); overflow: hidden; }
   .incall__self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-  .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); padding-bottom: calc(var(--space-4) + var(--safe-area-inset-bottom)); }
-  .incall__ctrl { width: 48px; height: 48px; border: 1px solid var(--color-call-control-border); border-radius: 50%; background: var(--color-call-control); color: var(--color-call-text); cursor: pointer; font-size: 18px; display: grid; place-items: center; flex-shrink: 0; }
-  .incall__ctrl:hover { background: var(--color-call-control-hover); }
-  .incall__ctrl:active { background: var(--color-call-control-active); }
-  .incall__ctrl:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
-  .incall__ctrl[data-active="false"], .incall__ctrl[data-muted="true"] { background: var(--color-call-control-off); color: var(--color-call-control-off-text); opacity: 1; }
-  .incall__end { background: var(--color-call-danger); color: var(--color-call-text); border-color: transparent; margin-inline-start: var(--space-4); }
-  .incall__end:hover { background: var(--color-call-danger); filter: brightness(0.94); }
-  @media (max-width: 420px) {
-    .incall__controls { gap: 2px; padding-inline: var(--space-1); }
-    .incall__ctrl { width: 44px; height: 44px; }
-    .incall__end { margin-inline-start: 4px; }
+
+  .incall__controls { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-3) calc(var(--space-4) + var(--safe-area-inset-bottom)); }
+  .incall__primary { display: flex; align-items: flex-start; justify-content: center; gap: var(--space-3); width: 100%; max-width: 360px; padding-inline: 0; }
+  .incall__control { flex: 1 1 0; min-width: 0; max-width: 64px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: transparent; color: var(--color-call-text); font: inherit; cursor: pointer; }
+  .incall__control[hidden] { display: none !important; }
+  .incall__control--end { flex: 0 0 auto; min-width: 84px; max-width: none; }
+  .incall__ctrl { width: var(--incall-ctrl-size, 56px); height: var(--incall-ctrl-size, 56px); border: 1px solid var(--color-call-control-border); border-radius: 50%; background: var(--color-call-control); color: var(--color-call-text); display: grid; place-items: center; flex-shrink: 0; transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out); }
+  .incall__control:hover .incall__ctrl:not(.incall__end):not([data-active="true"]):not([data-muted="true"]) { background: var(--color-call-control-hover); }
+  .incall__control:active .incall__ctrl:not(.incall__end) { background: var(--color-call-control-active); transform: scale(0.96); }
+  .incall__control:focus-visible { outline: none; }
+  .incall__control:focus-visible .incall__ctrl { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .incall__ctrl[data-active="true"] { background: var(--color-call-focus-ring); border-color: transparent; color: var(--color-call-control-off-text); }
+  .incall__ctrl[data-muted="true"] { background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); }
+  .incall__ctrl-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-xs); line-height: 1.2; font-weight: var(--font-weight-medium); color: var(--color-call-muted); }
+  .incall__control:has(.incall__ctrl[data-active="true"]) .incall__ctrl-label { color: var(--color-call-focus-ring); }
+  .incall__control:has(.incall__ctrl[data-muted="true"]) .incall__ctrl-label { color: var(--color-call-danger-text); }
+  .incall__ctrl-label--end { color: var(--color-call-text); }
+  .incall__end-row { display: flex; justify-content: center; width: 100%; }
+  .incall__end { width: 64px; height: 64px; background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); }
+  .incall__control:hover .incall__end { background: var(--color-call-danger); filter: brightness(0.94); }
+  .incall__control:active .incall__end { background: var(--color-call-danger); filter: brightness(0.88); transform: scale(0.96); }
+  .incall[data-phone="false"] .incall__controls { flex-direction: row; align-items: flex-start; justify-content: center; gap: var(--space-6); padding-top: var(--space-4); }
+  .incall[data-phone="false"] .incall__primary { width: auto; max-width: none; padding-inline: 0; gap: var(--space-3); }
+  .incall[data-phone="false"] .incall__control { flex: 0 0 64px; max-width: 64px; }
+  .incall[data-phone="false"] .incall__control--end { flex: 0 0 auto; width: auto; max-width: none; }
+  .incall[data-phone="false"] .incall__end-row { width: auto; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .incall__ctrl { transition: none; }
+  }
+  @media (max-width: 389px) {
+    .incall { --incall-ctrl-size: 52px; }
+    .incall__primary { gap: var(--space-2); }
+  }
+  @media (max-width: 339px) {
+    .incall { --incall-ctrl-size: 48px; }
+    .incall__primary { gap: 6px; }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    .incall__controls { flex-direction: row; justify-content: center; gap: var(--space-6); padding-block: var(--space-2) calc(var(--space-2) + var(--safe-area-inset-bottom)); }
+    .incall__primary { width: auto; max-width: none; padding-inline: 0; }
+    .incall__end-row { width: auto; }
   }
 
-  .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; }
+  .incall[data-call="voice-1to1"] .incall__big { display: grid; place-items: center; width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
   .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
-  .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; }
-  .incall[data-call="voice-1to1"] .incall__caller-name { display: block; }
-  .incall[data-call="voice-1to1"] .incall__waveform { position: absolute; top: calc(100% + var(--space-4)); display: flex; align-items: center; gap: 4px; }
+  .incall[data-call="voice-1to1"] .incall__avatar { grid-area: 1 / 1; display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; }
+  .incall[data-call="voice-1to1"] .incall__caller-name { position: absolute; top: calc(100% + var(--space-3)); left: 50%; transform: translateX(-50%); display: block; margin-top: 0; line-height: var(--line-height-heading); white-space: nowrap; }
+  .incall[data-call="voice-1to1"] .incall__waveform { position: absolute; top: calc(100% + var(--space-3) + 25px + var(--space-3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; }
   .incall[data-call="voice-1to1"] .incall__self,
   .incall[data-call="voice-group"] .incall__self,
   .incall[data-call="video-group-grid"] .incall__self { display: none; }
@@ -122,18 +164,23 @@
     callLabel: { type: String, default: 'Voice call' },
     durationLabel: { type: String, default: '12:34' },
     muted: { type: Boolean, default: false },
-    noiseCancellationEnabled: { type: Boolean, default: true },
     speakerOn: { type: Boolean, default: true },
     videoEnabled: { type: Boolean, default: false },
+    phone: { type: Boolean, default: true },
+    muteText: { type: String, default: 'Mute' },
+    speakerText: { type: String, default: 'Speaker' },
+    cameraText: { type: String, default: 'Camera' },
+    appsText: { type: String, default: 'Apps' },
+    settingsText: { type: String, default: 'Settings' },
+    endText: { type: String, default: 'End call' },
     muteLabel: { type: String, default: 'Mute microphone' },
-    noiseCancellationLabel: { type: String, default: 'Toggle noise cancellation' },
     speakerLabel: { type: String, default: 'Toggle speaker' },
     videoLabel: { type: String, default: 'Turn camera on' },
-    minimizeLabel: { type: String, default: 'Minimize call' },
+    appsLabel: { type: String, default: 'Open apps' },
+    settingsLabel: { type: String, default: 'Call settings' },
     endLabel: { type: String, default: 'End call' },
-    flipLabel: { type: String, default: 'Switch camera' },
-    canFlip: { type: Boolean, default: false },
     hideSpeaker: { type: Boolean, default: false },
+    hideApps: { type: Boolean, default: false },
     autoHide: { type: Boolean, default: false },
     hideControls: { type: Boolean, default: false }
   }
@@ -141,34 +188,35 @@
   export function server() {
     return {
       callLayout: 'voice-1to1',
+      phone: true,
       callLabel: 'Voice call',
       durationLabel: '12:34',
       muted: false,
-      noiseCancellationEnabled: true,
       speakerOn: true,
       videoEnabled: false,
+      muteText: 'Mute',
+      speakerText: 'Speaker',
+      cameraText: 'Camera',
+      appsText: 'Apps',
+      settingsText: 'Settings',
+      endText: 'End call',
       muteLabel: 'Mute microphone',
-      noiseCancellationLabel: 'Toggle noise cancellation',
       speakerLabel: 'Toggle speaker',
       videoLabel: 'Turn camera on',
-      minimizeLabel: 'Minimize call',
+      appsLabel: 'Open apps',
+      settingsLabel: 'Call settings',
       endLabel: 'End call',
-      flipLabel: 'Switch camera',
-      canFlip: false,
       hideSpeaker: false,
+      hideApps: false,
       autoHide: false,
       hideControls: false
     }
   }
 
   export const getters = {
+    phoneValue: ({ state }) => String(Boolean(state.phone)),
     micIcon: ({ state }) => (state.muted ? 'muted' : 'microphone'),
-    micTone: ({ state }) => (state.muted ? 'danger' : ''),
-    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
-    videoIcon: ({ state }) => (state.videoEnabled ? 'videocamera' : 'videocamera-off'),
-    videoTone: ({ state }) => '',
-    hideFlip: ({ state }) => !state.canFlip
+    videoIcon: ({ state }) => (state.videoEnabled ? 'videocamera' : 'videocamera-off')
   }
 
   export function client({ root, refs, state, signal }) {
@@ -179,15 +227,24 @@
     const rootEl = refs('rootEl')
     const controlsBar = refs('controlsBar')
 
+    // Standalone/design instances have no host layout flag; derive the compact
+    // phone layout from the viewport. The app always passes both attributes.
+    if (host?.getAttribute?.('phone') == null) {
+      const phoneQuery = globalThis.matchMedia?.('(max-width: 767px)')
+      const syncPhone = () => {
+        const phone = Boolean(phoneQuery?.matches)
+        state.phone = phone
+        if (host.getAttribute('hide-speaker') == null) state.hideSpeaker = !phone
+      }
+      syncPhone()
+      phoneQuery?.addEventListener?.('change', syncPhone, { signal })
+    }
+
     // The toggles update the shared visuals immediately and emit the intent;
     // the app owns the call state and re-renders with the authoritative one.
     refs('muteBtn').addEventListener('click', () => {
       state.muted = !state.muted
       emit('call-toggle-mute', { muted: state.muted })
-    }, { signal })
-    refs('noiseBtn').addEventListener('click', () => {
-      state.noiseCancellationEnabled = !state.noiseCancellationEnabled
-      emit('call-toggle-noise-cancellation', { enabled: state.noiseCancellationEnabled })
     }, { signal })
     refs('speakerBtn').addEventListener('click', () => {
       state.speakerOn = !state.speakerOn
@@ -197,8 +254,8 @@
       state.videoEnabled = !state.videoEnabled
       emit('call-toggle-video', { videoEnabled: state.videoEnabled })
     }, { signal })
-    refs('flipBtn').addEventListener('click', () => emit('call-flip-camera'), { signal })
-    refs('minimizeBtn').addEventListener('click', () => emit('call-minimize'), { signal })
+    refs('appsBtn').addEventListener('click', () => emit('call-open-apps'), { signal })
+    refs('settingsBtn').addEventListener('click', () => emit('call-open-settings'), { signal })
     refs('endBtn').addEventListener('click', () => emit('call-end'), { signal })
 
     // Call chrome auto-hides on video stages after 3s idle; any input restores it.

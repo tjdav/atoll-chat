@@ -57,6 +57,7 @@ export async function nativeCallMediaAvailable (plugin = nativeCallMediaPlugin()
  *   speakerOn?: boolean,
  *   useGigaEdge?: boolean,
  *   noiseCancellation?: boolean,
+ *   echoCancellation?: boolean,
  *   onPeerState?: (peerKey: string, state: string) => void
  * }} [options]
  */
@@ -66,12 +67,14 @@ export function createNativeCallMediaTransport ({
   speakerOn = false,
   useGigaEdge = true,
   noiseCancellation = true,
+  echoCancellation = true,
   onPeerState = () => {}
 } = {}) {
   let closed = false
   let mutedState = Boolean(muted)
   let speakerState = Boolean(speakerOn)
   let noiseCancellationState = Boolean(noiseCancellation)
+  let echoCancellationState = Boolean(echoCancellation)
   let peerStates = {}
 
   const setPeerState = (key, state) => {
@@ -90,7 +93,8 @@ export function createNativeCallMediaTransport ({
         muted: mutedState,
         speakerOn: speakerState,
         useGigaEdge: Boolean(useGigaEdge),
-        noiseCancellation: noiseCancellationState
+        noiseCancellation: noiseCancellationState,
+        echoCancellation: echoCancellationState
       })
       closed = false
       setPeerState('self', 'connected')
@@ -108,6 +112,13 @@ export function createNativeCallMediaTransport ({
         await plugin.setNoiseCancellation({ enabled: noiseCancellationState })
       }
       return noiseCancellationState
+    },
+    async setEchoCancellation (enabled) {
+      echoCancellationState = Boolean(enabled)
+      if (plugin?.setEchoCancellation) {
+        await plugin.setEchoCancellation({ enabled: echoCancellationState })
+      }
+      return echoCancellationState
     },
     getLocalStream: () => null,
     getRemoteStreams: () => [],

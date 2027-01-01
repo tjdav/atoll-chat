@@ -9,7 +9,10 @@ export default definePlugin({
       isSupported: () => false,
       isNoiseCancellationEnabled: () => true,
       setNoiseCancellation: () => true,
-      subscribe: () => () => {
+      subscribe: () => () => {},
+      isEchoCancellationEnabled: () => true,
+      setEchoCancellation: () => true,
+      subscribeEcho: () => () => {
       },
       preload: async () => false,
       prime: () => null,
@@ -18,9 +21,11 @@ export default definePlugin({
         mediaState: 'no-device',
         error: 'Voice enhancement is client-only',
         noiseCancellation: true,
+        echoCancellation: true,
         state: 'fallback',
         usesAudioContext: false,
         setNoiseCancellation: async () => true,
+        setEchoCancellation: async () => true,
         setReferences: () => {
         },
         dispose: () => {
@@ -147,12 +152,28 @@ export default definePlugin({
           return preferences.subscribe(key, (value) => callback(value !== false), { signal })
         }
 
+        const isEchoCancellationEnabled = (scope) => {
+          const key = voiceEnhance.voiceEnhanceEchoSettingKey(scope)
+          return preferences.get(key) !== false
+        }
+
+        const setEchoCancellation = (scope, enabled) => {
+          const key = voiceEnhance.voiceEnhanceEchoSettingKey(scope)
+          const value = Boolean(enabled)
+          preferences.set(key, value)
+          return value
+        }
+
+        const subscribeEcho = (scope, callback, signal) => {
+          const key = voiceEnhance.voiceEnhanceEchoSettingKey(scope)
+          return preferences.subscribe(key, (value) => callback(value !== false), { signal })
+        }
+
         const ensureScopeSubscription = (scope) => {
           if (scopeSubscriptions.has(scope)) {
             return
           }
-          const key = voiceEnhance.voiceEnhanceSettingKey(scope)
-          const unsub = preferences.subscribe(key, (value) => {
+          const noiseUnsub = preferences.subscribe(voiceEnhance.voiceEnhanceSettingKey(scope), (value) => {
             const enabled = value !== false
             for (const handle of activeByScope.get(scope) ?? []) {
               try {
@@ -165,7 +186,23 @@ export default definePlugin({
               }
             }
           })
-          scopeSubscriptions.set(scope, unsub)
+          const echoUnsub = preferences.subscribe(voiceEnhance.voiceEnhanceEchoSettingKey(scope), (value) => {
+            const enabled = value !== false
+            for (const handle of activeByScope.get(scope) ?? []) {
+              try {
+                const result = handle.setEchoCancellation(enabled)
+                if (result && typeof result.catch === 'function') {
+                  result.catch(() => {
+                  })
+                }
+              } catch {
+              }
+            }
+          })
+          scopeSubscriptions.set(scope, () => {
+            noiseUnsub?.()
+            echoUnsub?.()
+          })
         }
 
         const isSupported = () => voiceEnhance.isVoiceEnhanceSupported(globalThis)
@@ -196,6 +233,9 @@ export default definePlugin({
           const enabled = options.noiseCancellation === undefined
             ? isNoiseCancellationEnabled(scope)
             : Boolean(options.noiseCancellation)
+          const echoEnabled = options.echoCancellation === undefined
+            ? isEchoCancellationEnabled(scope)
+            : Boolean(options.echoCancellation)
           let audioContext = null
           if (audio) {
             audioContext = primeContext({ scheduleIdle: false })
@@ -219,6 +259,7 @@ export default definePlugin({
               ...options,
               scope,
               noiseCancellation: enabled,
+              echoCancellation: echoEnabled,
               audioContext,
               env: globalThis,
               loadSdk: options.loadSdk ?? null
@@ -278,6 +319,9 @@ export default definePlugin({
           isNoiseCancellationEnabled,
           setNoiseCancellation,
           subscribe,
+          isEchoCancellationEnabled,
+          setEchoCancellation,
+          subscribeEcho,
           preload,
           prime,
           acquire

@@ -75,6 +75,8 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/links/components/link-detail-view.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-history-view.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-in-call-view.html'),
+  resolve(__dirname, 'src/extensions/calls/components/calls-in-call-settings.html'),
+  resolve(__dirname, 'src/extensions/calls/components/calls-in-call-apps.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-pre-call-modal.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-incoming-modal.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-header-actions.html'),

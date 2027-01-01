@@ -12,7 +12,8 @@ import {
   normalizeVoiceEnhanceScope,
   preloadVoiceEnhanceAssets,
   voiceEnhanceScopeFeatures,
-  voiceEnhanceSettingKey
+  voiceEnhanceSettingKey,
+  voiceEnhanceEchoSettingKey
 } from '../src/lib/media/voice-enhance.js'
 import { testContext } from './helpers/context.js'
 
@@ -155,6 +156,7 @@ test('voice enhancement scope settings, features, and constraints follow the sco
   assert.equal(normalizeVoiceEnhanceScope(' Calls '), 'calls')
   assert.equal(normalizeVoiceEnhanceScope('bad scope'), 'calls')
   assert.equal(voiceEnhanceSettingKey('recordings'), 'app:voiceEnhance.recordings.noiseCancellation')
+  assert.equal(voiceEnhanceEchoSettingKey('recordings'), 'app:voiceEnhance.recordings.echoCancellation')
 
   assert.deepEqual(voiceEnhanceScopeFeatures('calls', true), {
     normalization: true,
@@ -171,6 +173,11 @@ test('voice enhancement scope settings, features, and constraints follow the sco
     echoCancellation: false,
     noiseCancellation: 'quality48'
   })
+  assert.deepEqual(voiceEnhanceScopeFeatures('calls', true, false), {
+    normalization: true,
+    echoCancellation: false,
+    noiseCancellation: 'quality48'
+  })
 
   assert.deepEqual(microphoneConstraints({ scope: 'calls', noiseCancellation: true, enhanced: true }), {
     echoCancellation: false,
@@ -183,6 +190,11 @@ test('voice enhancement scope settings, features, and constraints follow the sco
     autoGainControl: true
   })
   assert.deepEqual(microphoneConstraints({ scope: 'recordings', noiseCancellation: true, enhanced: false }), {
+    echoCancellation: false,
+    noiseSuppression: true,
+    autoGainControl: true
+  })
+  assert.deepEqual(microphoneConstraints({ scope: 'calls', noiseCancellation: true, echoCancellation: false, enhanced: false }), {
     echoCancellation: false,
     noiseSuppression: true,
     autoGainControl: true
@@ -294,6 +306,20 @@ test('acquireEnhancedMedia wires the GigaEdge graph, AEC references, and live fe
     noiseCancellation: false
   })
   await handle.setNoiseCancellation(true)
+  assert.deepEqual(node.featureHistory.at(-1), {
+    normalization: true,
+    echoCancellation: true,
+    noiseCancellation: 'quality48'
+  })
+  await handle.setEchoCancellation(false)
+  assert.equal(handle.echoCancellation, false)
+  assert.deepEqual(node.featureHistory.at(-1), {
+    normalization: true,
+    echoCancellation: false,
+    noiseCancellation: 'quality48'
+  })
+  await handle.setEchoCancellation(true)
+  assert.equal(handle.echoCancellation, true)
   assert.deepEqual(node.featureHistory.at(-1), {
     normalization: true,
     echoCancellation: true,
@@ -424,6 +450,8 @@ test('voiceEnhance plugin persists per-scope settings and applies them to active
   assert.deepEqual(api.scopes(), ['calls', 'sessions', 'recordings'])
   assert.equal(api.isNoiseCancellationEnabled('calls'), true)
   assert.equal(api.isNoiseCancellationEnabled('recordings'), true)
+  assert.equal(api.isEchoCancellationEnabled('calls'), true)
+  assert.equal(api.isEchoCancellationEnabled('recordings'), true)
 
   const track = makeTrack('recording-audio')
   const stream = makeStream([track])
@@ -464,17 +492,21 @@ test('voiceEnhance plugin persists per-scope settings and applies them to active
   assert.equal(track.stopped, true)
   api.setNoiseCancellation('calls', false)
   assert.equal(api.isNoiseCancellationEnabled('calls'), false)
+  api.setEchoCancellation('calls', false)
+  assert.equal(values.get('app:voiceEnhance.calls.echoCancellation'), false)
+  assert.equal(api.isEchoCancellationEnabled('calls'), false)
 })
 
 function makeVoiceEnhanceService (scope, stream) {
-  const settings = { [scope]: true }
+  const settings = { [scope]: true, [`${scope}Echo`]: true }
   const subscribers = new Map()
   const state = { acquireCalls: [], references: [], disposed: 0, handle: null }
   const service = {
-    subscribe (value, callback) {
-      if (!subscribers.has(value)) subscribers.set(value, new Set())
-      subscribers.get(value).add(callback)
-      return () => subscribers.get(value)?.delete(callback)
+    subscribeEcho (value, callback, signal) {
+      const key = `${value}Echo`
+      if (!subscribers.has(key)) subscribers.set(key, new Set())
+      subscribers.get(key).add(callback)
+      return () => subscribers.get(key)?.delete(callback)
     },
     isNoiseCancellationEnabled (value) {
       return settings[value] !== false
@@ -485,6 +517,15 @@ function makeVoiceEnhanceService (scope, stream) {
       for (const callback of subscribers.get(value) ?? []) callback(settings[value])
       return settings[value]
     },
+    isEchoCancellationEnabled (value) {
+      return settings[`${value}Echo`] !== false
+    },
+    setEchoCancellation (value, enabled) {
+      settings[`${value}Echo`] = Boolean(enabled)
+      if (state.handle) void state.handle.setEchoCancellation(settings[`${value}Echo`])
+      for (const callback of subscribers.get(`${value}Echo`) ?? []) callback(settings[`${value}Echo`])
+      return settings[`${value}Echo`]
+    },
     preload: async () => true,
     prime () {},
     async acquire (options) {
@@ -494,15 +535,23 @@ function makeVoiceEnhanceService (scope, stream) {
         mediaState: stream ? 'live' : 'no-device',
         error: stream ? null : 'MediaDevices unavailable',
         noiseCancellation: settings[options.scope] !== false,
+        echoCancellation: settings[`${options.scope}Echo`] !== false,
         state: 'enhanced',
         usesAudioContext: false,
         async setNoiseCancellation (enabled) { handle.noiseCancellation = Boolean(enabled) },
+        async setEchoCancellation (enabled) { handle.echoCancellation = Boolean(enabled) },
         setReferences (refs) { state.references.push(refs) },
         dispose () { state.disposed += 1 }
       }
       state.handle = handle
       return handle
     }
+  }
+  // Noise and echo subscriptions share one map keyed by preference name.
+  service.subscribe = (value, callback) => {
+    if (!subscribers.has(value)) subscribers.set(value, new Set())
+    subscribers.get(value).add(callback)
+    return () => subscribers.get(value)?.delete(callback)
   }
   return { service, state, settings }
 }
@@ -518,7 +567,14 @@ test('call plugin uses the scoped voice service and persists the in-call noise t
 
   const started = await api.start('room-voice', 'voice', { callId: 'call-voice' })
   assert.equal(started.noiseCancellation, true)
-  assert.deepEqual(state.acquireCalls[0], { scope: 'calls', audio: true, video: false })
+  assert.equal(started.echoCancellation, true)
+  assert.deepEqual(state.acquireCalls[0], {
+    scope: 'calls',
+    audio: true,
+    video: false,
+    noiseCancellation: true,
+    echoCancellation: true
+  })
   assert.equal(api.localStream(), stream)
 
   assert.equal(api.toggleNoiseCancellation(), false)
@@ -529,6 +585,15 @@ test('call plugin uses the scoped voice service and persists the in-call noise t
   assert.equal(api.toggleNoiseCancellation(), true)
   assert.equal(api.active().noiseCancellation, true)
   assert.equal(settings.calls, true)
+
+  assert.equal(api.toggleEchoCancellation(), false)
+  assert.equal(api.active().echoCancellation, false)
+  assert.equal(settings.callsEcho, false)
+  assert.equal(state.handle.echoCancellation, false)
+  assert.equal(api.setEchoCancellation(true), true)
+  assert.equal(api.active().echoCancellation, true)
+  assert.equal(settings.callsEcho, true)
+  assert.equal(state.handle.echoCancellation, true)
 
   await api.end()
   assert.equal(state.disposed, 1)

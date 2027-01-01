@@ -313,7 +313,13 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     await api.start('room-1', 'voice', { callId: 'call-1' })
     await api.connectPeer('u_z_peer')
     assert.equal(acquireCalls.length, 1)
-    assert.deepEqual(acquireCalls[0], { scope: 'calls', audio: true, video: false })
+    assert.deepEqual(acquireCalls[0], {
+      scope: 'calls',
+      audio: true,
+      video: false,
+      noiseCancellation: true,
+      echoCancellation: true
+    })
     assert.equal(gumCalls.length, 1)
     assert.deepEqual(gumCalls[0], { audio: true, video: false })
     const postsBeforeCamera = posts.length
