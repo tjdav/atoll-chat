@@ -105,6 +105,15 @@ fn int_or_template(minimum: i64, maximum: Option<i64>) -> Value {
     })
 }
 
+fn number_or_template() -> Value {
+    json!({
+        "oneOf": [
+            {"type": "number"},
+            {"type": "string", "minLength": 1, "maxLength": 128}
+        ]
+    })
+}
+
 fn bool_or_template() -> Value {
     json!({
         "oneOf": [
@@ -270,6 +279,12 @@ pub fn config_schema_for(id: &str) -> Option<Value> {
         "sleep" => object_schema(json!({
             "durationMs": int_or_template(0, Some(5000))
         }), &["durationMs"]),
+        "random" => object_schema(json!({
+            "op": {"type": "string", "enum": ["integer", "float", "boolean", "pick"]},
+            "min": number_or_template(),
+            "max": number_or_template(),
+            "items": {"type": "array", "minItems": 1}
+        }), &["op"]),
         "keyed-store" => object_schema(json!({
             "op": {"type": "string", "enum": ["get", "put", "delete", "list", "transaction"]},
             "scope": {"type": "string", "enum": ["bot", "room", "user", "session", "user-room"]},
@@ -627,6 +642,7 @@ pub const PRIMITIVES: &[PrimitiveSpec] = &[
     PrimitiveSpec { id: "lock", kind: "control", label: "Lock", description: "Server-side lease lock.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&["acquired", "busy"]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "transform", kind: "control", label: "Transform", description: "Pure data reshaping.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "sleep", kind: "control", label: "Sleep", description: "Short suspension up to 5 seconds.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
+    PrimitiveSpec { id: "random", kind: "state", label: "Random", description: "Generates a random integer, float, boolean or selected item.", capabilities: &[], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "keyed-store", kind: "state", label: "Keyed store", description: "Scoped state read/write/delete/list/transaction.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "settings-read", kind: "state", label: "Settings read", description: "Reads a declared setting.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
     PrimitiveSpec { id: "settings-write", kind: "state", label: "Settings write", description: "Writes a declared setting.", capabilities: &["manage_state"], status: "normative", rationale: None, allowed_ports: Some(&[]), children_policy: LEAF_POLICY },
@@ -693,7 +709,7 @@ mod tests {
                 assert_eq!(spec.allowed_ports, Some(&[][..]));
             }
         }
-        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "normative").count(), 37);
+        assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "normative").count(), 38);
         assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "reserved").count(), 10);
         assert_eq!(PRIMITIVES.iter().filter(|p| p.status == "deferred").count(), 2);
     }
@@ -715,7 +731,7 @@ mod tests {
             .map(|p| p.id)
             .collect();
         assert_eq!(fixture_ids, normative_ids, "fixture must cover all normative primitives");
-        assert_eq!(cases.len(), 37);
+        assert_eq!(cases.len(), 38);
 
         for spec in PRIMITIVES {
             let schema = config_schema_for(spec.id)

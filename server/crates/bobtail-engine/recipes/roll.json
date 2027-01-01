@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "1.0",
+  "id": "roll",
+  "version": "1.0.0",
+  "label": "Roll",
+  "description": "Rolls a die in the room and replies privately with the result.",
+  "category": "fun",
+  "tags": [
+    "dice",
+    "roll",
+    "random",
+    "fun"
+  ],
+  "intents": [
+    "roll a die",
+    "roll dice",
+    "roll d20",
+    "roll for initiative",
+    "random roll"
+  ],
+  "translations": {
+    "en": {
+      "label": "Roll",
+      "description": "Rolls a die in the room and replies privately with the result.",
+      "intents": [
+        "roll a die",
+        "roll dice",
+        "roll d20",
+        "roll for initiative",
+        "random roll"
+      ]
+    },
+    "fr": {
+      "label": "Lancer de dé",
+      "description": "Lance un dé dans le salon et répond en privé avec le résultat.",
+      "intents": [
+        "lancer un dé",
+        "jeter un dé",
+        "lancer des dés",
+        "lancer un d20",
+        "lancer l'initiative"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "roll": {
+      "type": "expose-command",
+      "config": {
+        "name": "roll",
+        "description": "Roll a die (default d6)",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sides": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 1000
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "has-sides",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "path": "ctx.command.args.sides"
+                },
+                "port": "custom"
+              }
+            ],
+            "elsePort": "d6"
+          },
+          "ports": {
+            "custom": [
+              {
+                "id": "roll-custom",
+                "type": "random",
+                "config": {
+                  "op": "integer",
+                  "min": 1,
+                  "max": "{{ctx.command.args.sides}}",
+                  "as": "rolled"
+                }
+              },
+              {
+                "id": "reply-custom",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "🎲 {{ctx.vars.rolled}} (d{{ctx.command.args.sides}})"
+                }
+              }
+            ],
+            "d6": [
+              {
+                "id": "roll-d6",
+                "type": "random",
+                "config": {
+                  "op": "integer",
+                  "min": 1,
+                  "max": 6,
+                  "as": "rolled"
+                }
+              },
+              {
+                "id": "reply-d6",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "🎲 {{ctx.vars.rolled}} (d6)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Rolls use the operating system CSPRNG.",
+    "The optional sides argument must be an integer between 2 and 1000; the default is a six-sided die.",
+    "The result is private to the invoker."
+  ]
+}

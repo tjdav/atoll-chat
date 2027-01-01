@@ -97,6 +97,14 @@
       }
     },
     {
+      "id": "random",
+      "config": {
+        "op": "integer",
+        "min": 1,
+        "max": 6
+      }
+    },
+    {
       "id": "keyed-store",
       "config": {
         "op": "get",

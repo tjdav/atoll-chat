@@ -893,6 +893,134 @@ async fn quote_recipe_matches_localizes_and_derives_network_allowlist() {
 }
 
 #[tokio::test]
+async fn roll_recipe_matches_localizes_and_previews_random_roll() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "roll")
+        .expect("roll recipe in catalog");
+    assert_eq!(meta["label"], "Lancer de dé");
+
+    for intent in ["roll a die", "lancer un dé"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "roll");
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "roll"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "roll",
+            "capsuleId": "cap_roll_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "roll",
+            "name": "Roll"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["manifest"]["commands"][0]["name"], "roll");
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "command": "roll",
+            "args": {}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let body = preview["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|effect| {
+            (effect["type"] == "command_result")
+                .then(|| effect["payload"]["body"].as_str())
+                .flatten()
+        })
+        .expect("roll command result");
+    let middle = body
+        .strip_prefix("🎲 ")
+        .and_then(|rest| rest.strip_suffix(" (d6)"))
+        .expect("d6 result format");
+    let rolled: i64 = middle.parse().unwrap();
+    assert!((1..=6).contains(&rolled), "unexpected roll {rolled}");
+
+    let (status, preview_d20) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "command": "roll",
+            "args": {"sides": 20}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_d20}");
+    let body_d20 = preview_d20["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|effect| {
+            (effect["type"] == "command_result")
+                .then(|| effect["payload"]["body"].as_str())
+                .flatten()
+        })
+        .expect("d20 command result");
+    let middle_d20 = body_d20
+        .strip_prefix("🎲 ")
+        .and_then(|rest| rest.strip_suffix(" (d20)"))
+        .expect("d20 result format");
+    let rolled_d20: i64 = middle_d20.parse().unwrap();
+    assert!((1..=20).contains(&rolled_d20), "unexpected roll {rolled_d20}");
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
