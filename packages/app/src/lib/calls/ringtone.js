@@ -9,6 +9,7 @@
 
 export const RINGTONE_SYSTEM = 'system'
 export const RINGTONE_DEFAULT = 'default'
+export const RINGBACK_ASSET_PATH = '/sounds/ringtone-ringback.wav'
 
 export const BUILTIN_RINGTONE_SOUNDS = Object.freeze([
   RINGTONE_DEFAULT
@@ -76,14 +77,10 @@ export function fallbackRingtoneSound(sound) {
   return BUILTIN_RINGTONE_SOUNDS.includes(sound) ? sound : RINGTONE_DEFAULT
 }
 
-/**
- * Plays a bundled ringtone on the web fallback path.
- * Returns the media element so callers can stop or discard it.
- */
-export function playWebRingtone(sound, { loop = true, AudioCtor = globalThis.Audio, signal = null } = {}) {
+function playWebSound(src, { loop = true, AudioCtor = globalThis.Audio, signal = null } = {}) {
   if (signal?.aborted || typeof AudioCtor !== 'function') return null
   try {
-    const audio = new AudioCtor(ringtoneAssetPath(fallbackRingtoneSound(sound)))
+    const audio = new AudioCtor(src)
     audio.loop = Boolean(loop)
     audio.preload = 'auto'
     const stopIfAborted = () => stopWebRingtone(audio)
@@ -102,6 +99,22 @@ export function playWebRingtone(sound, { loop = true, AudioCtor = globalThis.Aud
   } catch {
     return null
   }
+}
+
+/**
+ * Plays a bundled ringtone on the web fallback path.
+ * Returns the media element so callers can stop or discard it.
+ */
+export function playWebRingtone({ sound = RINGTONE_DEFAULT, ...options } = {}) {
+  return playWebSound(ringtoneAssetPath(fallbackRingtoneSound(sound)), options)
+}
+
+/**
+ * Plays the outgoing ringback tone on the web fallback path.
+ * Returns the media element so callers can stop or discard it.
+ */
+export function playWebRingback(options = {}) {
+  return playWebSound(RINGBACK_ASSET_PATH, options)
 }
 
 export function stopWebRingtone(audio) {

@@ -18,7 +18,8 @@ export const defaultSourceDir = path.join(appDir, 'public', 'sounds')
 export const REQUIRED_SOUNDS = Object.freeze([
   'notification-message.wav',
   'notification-mention.wav',
-  'ringtone-default.wav'
+  'ringtone-default.wav',
+  'ringtone-ringback.wav'
 ])
 
 const SOUND_FILE = /^(notification|ringtone)-[a-z0-9]+(?:-[a-z0-9]+)*\.wav$/

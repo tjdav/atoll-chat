@@ -56,6 +56,7 @@ public final class CallNotificationManager {
     private static final long[] CALL_VIBRATION_PATTERN = new long[] { 0, 800, 700 };
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static MediaPlayer ringtone;
+    private static MediaPlayer outgoingRingtone;
     private static Vibrator callVibrator;
     private static Runnable previewTimeout;
     private static Runnable incomingRingtoneTimeout;
@@ -262,6 +263,51 @@ public final class CallNotificationManager {
             releaseRingtonePlayer(player);
         }
         stopCallVibration();
+    }
+
+    /**
+     * Plays/stops the outgoing dial tone while waiting for the callee to
+     * answer. Uses voice-communication attributes so it follows the active
+     * call route and isn't muted by the system's call-mode media muting.
+     */
+    public static synchronized boolean startOutgoingRingtone(Context context) {
+        stopOutgoingRingtone();
+        SharedPreferences p = prefs(context);
+        if (!p.getBoolean("pref_ringtone", true) || !p.getBoolean("pref_sound", true)) return true;
+        MediaPlayer created = null;
+        try {
+            int rawId = rawResourceFor(context, "ringback");
+            if (rawId == 0) throw new Exception("missing ringback resource");
+            created = new MediaPlayer();
+            final MediaPlayer player = created;
+            AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawId);
+            try {
+                player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            } finally {
+                try { afd.close(); } catch (Exception ignored) {}
+            }
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            player.setLooping(true);
+            player.prepare();
+            player.start();
+            outgoingRingtone = player;
+            return true;
+        } catch (Exception ignored) {
+            if (created != null) releaseRingtonePlayer(created);
+            stopOutgoingRingtone();
+            return false;
+        }
+    }
+
+    public static synchronized void stopOutgoingRingtone() {
+        if (outgoingRingtone != null) {
+            MediaPlayer player = outgoingRingtone;
+            outgoingRingtone = null;
+            releaseRingtonePlayer(player);
+        }
     }
 
     private static String normalizeRingtoneSound(String sound) {

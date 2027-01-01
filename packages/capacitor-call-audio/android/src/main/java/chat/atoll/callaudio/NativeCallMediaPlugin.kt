@@ -1,6 +1,7 @@
 package chat.atoll.callaudio
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import com.getcapacitor.JSObject
@@ -10,6 +11,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.gigaedge.enhance.Features
 import com.gigaedge.enhance.Processor as GigaEdgeProcessor
+import com.twilio.audioswitch.AudioDevice
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
 import io.livekit.android.LiveKit
@@ -17,12 +19,15 @@ import io.livekit.android.LiveKitOverrides
 import io.livekit.android.RoomOptions
 import io.livekit.android.audio.AudioProcessorInterface
 import io.livekit.android.audio.AudioProcessorOptions
+import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.room.Room
 import io.livekit.android.room.track.LocalAudioTrackOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -41,6 +46,7 @@ class NativeCallMediaPlugin : Plugin() {
     private var speakerOn = false
     private var muted = false
     private var captureProcessor: GigaEdgeCaptureProcessor? = null
+    private var routeJob: Job? = null
 
     companion object {
         private const val TAG = "NativeCallMedia"
@@ -193,28 +199,83 @@ class NativeCallMediaPlugin : Plugin() {
         }
     }
 
+    private fun selectSpeakerDevice(handler: AudioSwitchHandler, devices: List<AudioDevice>) {
+        val selected = devices.firstOrNull { device ->
+            val name = device.javaClass.simpleName
+            if (speakerOn) {
+                name.contains("Speaker", ignoreCase = true)
+            } else {
+                name.contains("Bluetooth", ignoreCase = true) ||
+                    name.contains("Wired", ignoreCase = true) ||
+                    name.contains("Earpiece", ignoreCase = true)
+            }
+        } ?: devices.firstOrNull { device ->
+            if (speakerOn) {
+                device.javaClass.simpleName.contains("Speaker", ignoreCase = true)
+            } else {
+                device.javaClass.simpleName.contains("Earpiece", ignoreCase = true)
+            }
+        }
+        if (selected != null) {
+            handler.selectDevice(selected)
+            Log.i(TAG, "Audio route requested speaker=$speakerOn device=${selected.javaClass.simpleName}:${selected.name}")
+            scope?.launch {
+                delay(300)
+                ensureAudibleCallVolume()
+            }
+        }
+    }
+
+    /**
+     * Some devices persist a near-zero voice-call volume per output device
+     * (for example earpiece index 1/15). A call that connects with that
+     * setting is effectively silent, so raise the voice-call stream to an
+     * audible minimum while leaving normal user-selected volumes untouched.
+     */
+    private fun ensureAudibleCallVolume() {
+        try {
+            val manager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val current = manager.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+            val max = manager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+            if (max <= 0 || current > 1) return
+            val target = minOf(max, maxOf(4, max / 3))
+            manager.setStreamVolume(AudioManager.STREAM_VOICE_CALL, target, 0)
+            Log.i(TAG, "Raised voice call volume from $current to $target (max=$max)")
+        } catch (error: Exception) {
+            Log.w(TAG, "Call volume check failed: ${error.javaClass.simpleName}")
+        }
+    }
+
     private fun applySpeaker() {
         val currentRoom = room ?: return
         try {
             val handler = currentRoom.audioSwitchHandler ?: return
             val devices = handler.availableAudioDevices
-            val selected = devices.firstOrNull { device ->
-                val name = device.javaClass.simpleName
-                if (speakerOn) {
-                    name.contains("Speaker", ignoreCase = true)
-                } else {
-                    name.contains("Bluetooth", ignoreCase = true) ||
-                        name.contains("Wired", ignoreCase = true) ||
-                        name.contains("Earpiece", ignoreCase = true)
-                }
-            } ?: devices.firstOrNull { device ->
-                if (speakerOn) {
-                    device.javaClass.simpleName.contains("Speaker", ignoreCase = true)
-                } else {
-                    device.javaClass.simpleName.contains("Earpiece", ignoreCase = true)
-                }
+            if (devices.isNotEmpty()) {
+                selectSpeakerDevice(handler, devices)
+                return
             }
-            if (selected != null) handler.selectDevice(selected)
+            // AudioSwitchHandler.start() runs asynchronously when the room
+            // transitions to CONNECTING; the device list may still be empty
+            // immediately after connect(). Retry briefly so the requested
+            // route is applied once devices are discovered.
+            val runScope = scope ?: return
+            if (routeJob?.isActive == true) return
+            val expectedGeneration = generation
+            routeJob = runScope.launch {
+                repeat(40) {
+                    delay(50)
+                    if (expectedGeneration != generation) return@launch
+                    val activeRoom = room ?: return@launch
+                    val activeHandler = activeRoom.audioSwitchHandler ?: return@launch
+                    val available = activeHandler.availableAudioDevices
+                    if (available.isNotEmpty()) {
+                        selectSpeakerDevice(activeHandler, available)
+                        return@launch
+                    }
+                }
+                Log.w(TAG, "Audio route could not be applied: no devices discovered")
+            }
         } catch (error: Exception) {
             Log.w(TAG, "Audio route update failed: ${error.javaClass.simpleName}")
         }
@@ -263,6 +324,8 @@ class NativeCallMediaPlugin : Plugin() {
         val currentGeneration = ++generation
         val previousRoom = room
         val previousProcessor = captureProcessor
+        routeJob?.cancel()
+        routeJob = null
         room = null
         captureProcessor = null
         scope?.cancel()
@@ -324,7 +387,13 @@ class NativeCallMediaPlugin : Plugin() {
                     return@launch
                 }
                 newRoom.localParticipant.setMicrophoneEnabled(!muted)
+                newRoom.setSpeakerMute(false)
                 applySpeaker()
+                Log.i(
+                    TAG,
+                    "Connected participants=${newRoom.remoteParticipants.size} speakerOn=$speakerOn " +
+                        "gigaEdge=$useGigaEdge noiseCancellation=$noiseCancellation"
+                )
                 val result = JSObject()
                 result.put("connected", true)
                 result.put("backend", "livekit-android")
@@ -398,6 +467,8 @@ class NativeCallMediaPlugin : Plugin() {
     @PluginMethod
     fun stop(call: PluginCall) {
         ++generation
+        routeJob?.cancel()
+        routeJob = null
         val previousRoom = room
         room = null
         val processor = captureProcessor
@@ -413,6 +484,8 @@ class NativeCallMediaPlugin : Plugin() {
 
     override fun handleOnDestroy() {
         ++generation
+        routeJob?.cancel()
+        routeJob = null
         val previousRoom = room
         room = null
         val processor = captureProcessor

@@ -99,6 +99,28 @@ export async function stopNativeIncomingRingtone() {
   }
 }
 
+export async function startNativeOutgoingRingtone() {
+  const plugin = nativeCallUI()
+  if (!plugin?.startOutgoingRingtone) return false
+  try {
+    const result = await plugin.startOutgoingRingtone()
+    return result?.handled !== false
+  } catch {
+    return false
+  }
+}
+
+export async function stopNativeOutgoingRingtone() {
+  const plugin = nativeCallUI()
+  if (!plugin?.stopOutgoingRingtone) return false
+  try {
+    await plugin.stopOutgoingRingtone()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function setNativeCallPreferences(preferences = {}) {
   const plugin = nativeCallUI()
   if (!plugin?.setAlertPreferences) return false

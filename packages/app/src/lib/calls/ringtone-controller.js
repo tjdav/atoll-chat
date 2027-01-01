@@ -67,7 +67,7 @@ export function createRingtoneController ({
     }
     if (!request.enabled) return false
     const abort = new AbortController()
-    const audio = playWeb(request.sound, { loop: request.loop, signal: abort.signal })
+    const audio = playWeb({ sound: request.sound, loop: request.loop, signal: abort.signal })
     if (!audio) return false
     if (opSequence !== sequence || abort.signal.aborted) {
       stopWeb(audio)

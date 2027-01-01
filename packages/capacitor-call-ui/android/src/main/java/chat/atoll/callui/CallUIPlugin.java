@@ -190,6 +190,20 @@ public class CallUIPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startOutgoingRingtone(PluginCall call) {
+        boolean handled = CallNotificationManager.startOutgoingRingtone(getContext());
+        JSObject result = new JSObject();
+        result.put("handled", handled);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopOutgoingRingtone(PluginCall call) {
+        CallNotificationManager.stopOutgoingRingtone();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void showIncomingCall(PluginCall call) {
         try {
             String encrypted = call.getString("encryptedPayload", call.getString("encrypted_payload", ""));

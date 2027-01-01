@@ -42,12 +42,15 @@ export default definePlugin({
         onNativeCallAction,
         setNativeCallPreferences,
         startNativeIncomingRingtone,
-        stopNativeIncomingRingtone
+        startNativeOutgoingRingtone,
+        stopNativeIncomingRingtone,
+        stopNativeOutgoingRingtone
       } = await import('../lib/calls/call-ui.js')
       const {
         detectCallPlatform,
         fallbackRingtoneSound,
         normalizeRingtoneSound,
+        playWebRingback,
         playWebRingtone,
         stopWebRingtone
       } = await import('../lib/calls/ringtone.js')
@@ -87,6 +90,10 @@ export default definePlugin({
       // the socket listener and UI surfaces must stop the same ringtone media.
       let ringtoneController = null
       let previewController = null
+      let ringbackController = null
+      let ringbackActive = false
+      let ringbackPoll = null
+      let ringbackTimeout = null
       const callHistory = []
       const listeners = new Set()
 
@@ -279,6 +286,86 @@ export default definePlugin({
           void ringtoneController.start({ sound, preview: false, enabled, loop: true })
         }
 
+        const ensureRingbackController = () => {
+          if (!ringbackController) {
+            ringbackController = createRingtoneController({
+              startNative: startNativeOutgoingRingtone,
+              stopNative: stopNativeOutgoingRingtone,
+              playWeb: playWebRingback,
+              stopWeb: stopWebRingtone
+            })
+          }
+        }
+
+        const clearRingbackTimers = () => {
+          if (ringbackPoll) {
+            clearTimeout(ringbackPoll)
+            ringbackPoll = null
+          }
+          if (ringbackTimeout) {
+            clearTimeout(ringbackTimeout)
+            ringbackTimeout = null
+          }
+        }
+
+        const stopRingback = () => {
+          if (!ringbackActive) {
+            clearRingbackTimers()
+            return Promise.resolve()
+          }
+          ringbackActive = false
+          clearRingbackTimers()
+          if (!ringbackController) return Promise.resolve()
+          return ringbackController.stop()
+        }
+
+        const ringbackPeerConnected = async () => {
+          if (!peerManager) return false
+          if (peerManager.native === true) {
+            try {
+              const state = await peerManager.getState?.()
+              return Number(state?.participants) > 0
+            } catch {
+              return false
+            }
+          }
+          if ((peerManager.getRemoteStreams?.().length ?? 0) > 0) return true
+          const states = peerManager.getPeerStates?.() ?? {}
+          return Object.entries(states).some(([key, value]) => key !== 'self' && value === 'connected')
+        }
+
+        const scheduleRingbackCheck = () => {
+          if (ringbackPoll) clearTimeout(ringbackPoll)
+          ringbackPoll = setTimeout(async () => {
+            ringbackPoll = null
+            if (!ringbackActive) return
+            if (!active) {
+              void stopRingback()
+              return
+            }
+            if (await ringbackPeerConnected()) {
+              void stopRingback()
+              return
+            }
+            if (ringbackActive) scheduleRingbackCheck()
+          }, 400)
+          ringbackPoll?.unref?.()
+        }
+
+        const startRingback = () => {
+          ensureRingbackController()
+          ringbackActive = true
+          clearRingbackTimers()
+          const enabled = instanceContext.preferences.get('app:ringtoneEnabled') !== false
+          void ringbackController.start({ sound: 'ringback', preview: false, enabled, loop: true })
+          ringbackTimeout = setTimeout(() => {
+            ringbackTimeout = null
+            void stopRingback()
+          }, 35_000)
+          ringbackTimeout?.unref?.()
+          scheduleRingbackCheck()
+        }
+
         const previewRingtone = (soundValue = selectedRingtoneSound()) => {
           ensureRingtoneControllers()
           const platform = currentPlatform()
@@ -380,7 +467,14 @@ export default definePlugin({
               mode: payload.mode === 'video' ? 'video' : 'voice',
               receivedAt: Date.now()
             }
-            startRingtone()
+            // Clear any stale communication-mode route before the ringtone
+            // starts; otherwise STREAM_RING can be routed to the earpiece and
+            // the incoming ringtone becomes inaudible.
+            const ringtoneCallId = incomingCall.callId
+            void Promise.resolve(resetNativeCallAudio()).catch(() => false).then(() => {
+              if (!incomingCall || incomingCall.callId !== ringtoneCallId) return
+              startRingtone()
+            })
             if (instanceContext.router.getRoute().overlay !== 'call-incoming') {
               instanceContext.router.present({ route: 'call-incoming', id: incomingCall.roomId })
             }
@@ -429,6 +523,7 @@ export default definePlugin({
             incomingCall = null
             stopRingtone()
             stopPreview()
+            void stopRingback()
             let turn = null
             try {
               const capabilities = await instanceContext.capabilities.get()
@@ -901,6 +996,7 @@ export default definePlugin({
             }
 
             void applyCallSpeaker(active.speakerOn !== false)
+            if (active.direction !== 'incoming') startRingback()
             callHistory.unshift({ ...active, status: 'active', durationSec: 0 })
             notify()
             return active
@@ -1018,6 +1114,7 @@ export default definePlugin({
             const leaveNotifier = sendLeaveSignal
             stopRingtone()
             stopPreview()
+            void stopRingback()
             void resetNativeCallAudio()
             resetCallAudio()
             signalUnsub?.()
@@ -1093,6 +1190,9 @@ export default definePlugin({
           // ringing until they answer or their own incoming timeout expires.
           instanceContext.socket.on(SOCKET_EVENTS.callAnswered, (event) => {
             if (!event?.call_id) return
+            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
+              void stopRingback()
+            }
             if (!event.answered_by || event.answered_by !== getMyUserId()) return
             clearIncomingCall(event.call_id)
           })
@@ -1122,6 +1222,7 @@ export default definePlugin({
             if (endedIncoming || endedActive) {
               stopRingtone()
               stopPreview()
+              void stopRingback()
             }
             void dismissNativeIncomingCall(event.call_id)
             if (endedActive) {
