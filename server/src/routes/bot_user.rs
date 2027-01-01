@@ -501,7 +501,13 @@ pub async fn get_publisher_keys_bot(
     Path(room_id): Path<String>,
     axum::extract::Query(query): axum::extract::Query<PublisherKeyQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    crate::bot::grants::require_capability(&state.pool, &auth.bot_id, &room_id, "read_content").await?;
+    crate::bot::grants::require_any_capability(
+        &state.pool,
+        &auth.bot_id,
+        &room_id,
+        &["read_content", "manage_state"],
+    )
+    .await?;
     let (epoch, keys) = messages::list_publisher_keys(&state.pool, &room_id, query.epoch).await?;
     Ok(Json(json!({ "roomId": room_id, "epoch": epoch, "keys": keys })))
 }

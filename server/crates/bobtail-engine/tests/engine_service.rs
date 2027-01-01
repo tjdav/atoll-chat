@@ -709,6 +709,94 @@ async fn sticky_recipe_uses_settings_default_in_preview_and_compile() {
 }
 
 #[tokio::test]
+async fn room_topic_recipe_localizes_and_previews_settings_read_write() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "room-topic")
+        .expect("room-topic recipe in catalog");
+    assert_eq!(meta["label"], "Sujet du salon");
+
+    for intent in ["set the room topic", "définir le sujet du salon"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "room-topic");
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "room-topic"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(composed["recipe"]["settings"][0]["scope"], "room");
+    assert_eq!(composed["recipe"]["settings"][0]["default"], "No topic set.");
+
+    let (status, preview_show) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed, "command": "topic-show"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_show}");
+    assert!(preview_show["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "room_message" && effect["text"] == "No topic set."
+    }));
+
+    let (status, preview_set) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "command": "topic",
+            "args": {"text": "Release day"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_set}");
+    let effects = preview_set["effects"].as_array().unwrap();
+    assert!(effects.iter().any(|effect| {
+        effect["type"] == "setting_write"
+            && effect["key"] == "topic"
+            && effect["value"] == "Release day"
+    }));
+    assert!(effects.iter().any(|effect| {
+        effect["type"] == "command_result"
+            && effect["payload"]["body"] == "Topic updated for this room."
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
