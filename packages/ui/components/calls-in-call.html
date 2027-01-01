@@ -136,11 +136,11 @@
     .incall__end-row { width: auto; }
   }
 
-  .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; }
+  .incall[data-call="voice-1to1"] .incall__big { display: grid; place-items: center; width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
   .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
-  .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; }
-  .incall[data-call="voice-1to1"] .incall__caller-name { display: block; }
-  .incall[data-call="voice-1to1"] .incall__waveform { position: absolute; top: calc(100% + var(--space-4)); display: flex; align-items: center; gap: 4px; }
+  .incall[data-call="voice-1to1"] .incall__avatar { grid-area: 1 / 1; display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; }
+  .incall[data-call="voice-1to1"] .incall__caller-name { position: absolute; top: calc(100% + var(--space-3)); left: 50%; transform: translateX(-50%); display: block; margin-top: 0; line-height: var(--line-height-heading); white-space: nowrap; }
+  .incall[data-call="voice-1to1"] .incall__waveform { position: absolute; top: calc(100% + var(--space-3) + 25px + var(--space-3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; }
   .incall[data-call="voice-1to1"] .incall__self,
   .incall[data-call="voice-group"] .incall__self,
   .incall[data-call="video-group-grid"] .incall__self { display: none; }

@@ -8823,6 +8823,16 @@ test('calls run from the room header through the in-call controls, a draggable P
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
   await expect.poll(() => page.locator('calls-in-call-view .incall').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
+  const voiceAvatarCenter = await page.evaluate(() => {
+    const stage = document.querySelector('calls-in-call-view .calls-media').getBoundingClientRect()
+    const avatar = document.querySelector('calls-in-call-view .incall__avatar').getBoundingClientRect()
+    return {
+      dx: Math.abs((avatar.left + avatar.width / 2) - (stage.left + stage.width / 2)),
+      dy: Math.abs((avatar.top + avatar.height / 2) - (stage.top + stage.height / 2))
+    }
+  })
+  expect(voiceAvatarCenter.dx).toBeLessThanOrEqual(2)
+  expect(voiceAvatarCenter.dy).toBeLessThanOrEqual(2)
   if (isMobile) {
     // The shell chevron overlays the call top bar; its left content clears it.
     const [topLeftBox, backBox] = await Promise.all([
@@ -8918,7 +8928,17 @@ test('desktop video calls show the pre-call preview and waiting self-view @calls
 
   await dialog.locator('[data-modal-confirm]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
-  await expect(page.locator('calls-in-call-view .incall__stage[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  await expect(page.locator('calls-in-call-view .calls-media[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  const waitingAvatarCenter = await page.evaluate(() => {
+    const stage = document.querySelector('calls-in-call-view .calls-media').getBoundingClientRect()
+    const avatar = document.querySelector('calls-in-call-view .incall__big[data-waiting="true"] .incall__avatar').getBoundingClientRect()
+    return {
+      dx: Math.abs((avatar.left + avatar.width / 2) - (stage.left + stage.width / 2)),
+      dy: Math.abs((avatar.top + avatar.height / 2) - (stage.top + stage.height / 2))
+    }
+  })
+  expect(waitingAvatarCenter.dx).toBeLessThanOrEqual(2)
+  expect(waitingAvatarCenter.dy).toBeLessThanOrEqual(2)
   const selfVideo = page.locator('calls-in-call-view .incall__self video')
   await expect(selfVideo).toBeVisible()
   await expect.poll(() => selfVideo.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
