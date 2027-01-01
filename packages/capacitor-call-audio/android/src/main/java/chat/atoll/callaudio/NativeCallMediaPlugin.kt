@@ -48,11 +48,14 @@ class NativeCallMediaPlugin : Plugin() {
 
     private class GigaEdgeCaptureProcessor(
         private val appContext: Context,
-        private val enabled: Boolean
+        private val enabled: Boolean,
+        noiseCancellation: Boolean
     ) : AudioProcessorInterface {
         @Volatile
         private var processor: GigaEdgeProcessor? = null
         private var processorRate = 0
+        @Volatile
+        private var noiseCancellationEnabled = noiseCancellation
         private var sampleRate = 48000
         private var channels = 1
         private var initialized = false
@@ -69,6 +72,25 @@ class NativeCallMediaPlugin : Plugin() {
 
         override fun getName(): String = "gigaedge-capture-post"
 
+        private fun applyFeatures(target: GigaEdgeProcessor) {
+            target.setFeatures(
+                Features(
+                    normalization = true,
+                    noiseSuppression = if (noiseCancellationEnabled) "quality48" else null
+                )
+            )
+        }
+
+        fun setNoiseCancellation(enabled: Boolean) {
+            noiseCancellationEnabled = enabled
+            val current = processor ?: return
+            try {
+                applyFeatures(current)
+            } catch (error: Exception) {
+                Log.w(TAG, "GigaEdge feature update failed: ${error.javaClass.simpleName}")
+            }
+        }
+
         override fun initializeAudioProcessing(sampleRateHz: Int, numChannels: Int) {
             sampleRate = sampleRateHz
             channels = numChannels
@@ -83,7 +105,7 @@ class NativeCallMediaPlugin : Plugin() {
             closeProcessor()
             try {
                 val next = GigaEdgeProcessor(appContext, sampleRateHz)
-                next.setFeatures(Features(normalization = true, noiseSuppression = "quality48"))
+                applyFeatures(next)
                 next.onLowPerformance = {
                     lowPerformanceEvents += 1
                     Log.w(TAG, "GigaEdge low performance event")
@@ -145,7 +167,8 @@ class NativeCallMediaPlugin : Plugin() {
             "lowPerformanceEvents" to lowPerformanceEvents,
             "rate" to processorRate,
             "channels" to channels,
-            "sampleRate" to sampleRate
+            "sampleRate" to sampleRate,
+            "noiseCancellation" to noiseCancellationEnabled
         )
 
         fun closeProcessor() {
@@ -235,7 +258,8 @@ class NativeCallMediaPlugin : Plugin() {
         }
         val initialMuted = call.getBoolean("muted", false) ?: false
         val initialSpeaker = call.getBoolean("speakerOn", false) ?: false
-        val useGigaEdge = (call.getBoolean("useGigaEdge", false) ?: false) && Build.VERSION.SDK_INT >= 26
+        val useGigaEdge = (call.getBoolean("useGigaEdge", true) ?: true) && Build.VERSION.SDK_INT >= 26
+        val noiseCancellation = call.getBoolean("noiseCancellation", true) ?: true
         val currentGeneration = ++generation
         val previousRoom = room
         val previousProcessor = captureProcessor
@@ -268,7 +292,7 @@ class NativeCallMediaPlugin : Plugin() {
                 LiveKit.init(context.applicationContext)
                 previousProcessor?.closeProcessor()
                 val processor = if (useGigaEdge) {
-                    GigaEdgeCaptureProcessor(context.applicationContext, true).also { captureProcessor = it }
+                    GigaEdgeCaptureProcessor(context.applicationContext, true, noiseCancellation).also { captureProcessor = it }
                 } else {
                     null
                 }
@@ -344,6 +368,13 @@ class NativeCallMediaPlugin : Plugin() {
     fun setSpeaker(call: PluginCall) {
         speakerOn = call.getBoolean("enabled", true) ?: true
         applySpeaker()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setNoiseCancellation(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", true) ?: true
+        captureProcessor?.setNoiseCancellation(enabled)
         call.resolve()
     }
 

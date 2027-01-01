@@ -11,19 +11,21 @@
 export const NATIVE_CALL_MEDIA_FLAG = 'atoll_native_call_media'
 export const NATIVE_GIGAEDGE_FLAG = 'atoll_native_gigaedge'
 
-/** Returns whether the local native call-media experiment flag is enabled. */
+/** Native call media is on by default on Android; `0` is a local kill switch. */
 export function nativeCallMediaEnabled (storage = globalThis.localStorage) {
   try {
-    return storage?.getItem?.(NATIVE_CALL_MEDIA_FLAG) === '1'
+    if (!storage?.getItem) return false
+    return storage.getItem(NATIVE_CALL_MEDIA_FLAG) !== '0'
   } catch {
     return false
   }
 }
 
-/** Returns whether native GigaEdge capture processing is enabled for the test. */
+/** Native GigaEdge capture is on by default; `0` falls back to WebRTC audio processing. */
 export function nativeGigaEdgeEnabled (storage = globalThis.localStorage) {
   try {
-    return storage?.getItem?.(NATIVE_GIGAEDGE_FLAG) === '1'
+    if (!storage?.getItem) return false
+    return storage.getItem(NATIVE_GIGAEDGE_FLAG) !== '0'
   } catch {
     return false
   }
@@ -54,6 +56,7 @@ export async function nativeCallMediaAvailable (plugin = nativeCallMediaPlugin()
  *   muted?: boolean,
  *   speakerOn?: boolean,
  *   useGigaEdge?: boolean,
+ *   noiseCancellation?: boolean,
  *   onPeerState?: (peerKey: string, state: string) => void
  * }} [options]
  */
@@ -61,12 +64,14 @@ export function createNativeCallMediaTransport ({
   plugin = nativeCallMediaPlugin(),
   muted = false,
   speakerOn = false,
-  useGigaEdge = false,
+  useGigaEdge = true,
+  noiseCancellation = true,
   onPeerState = () => {}
 } = {}) {
   let closed = false
   let mutedState = Boolean(muted)
   let speakerState = Boolean(speakerOn)
+  let noiseCancellationState = Boolean(noiseCancellation)
   let peerStates = {}
 
   const setPeerState = (key, state) => {
@@ -84,7 +89,8 @@ export function createNativeCallMediaTransport ({
         token,
         muted: mutedState,
         speakerOn: speakerState,
-        useGigaEdge: Boolean(useGigaEdge)
+        useGigaEdge: Boolean(useGigaEdge),
+        noiseCancellation: noiseCancellationState
       })
       closed = false
       setPeerState('self', 'connected')
@@ -95,6 +101,13 @@ export function createNativeCallMediaTransport ({
         await plugin.setSpeaker({ enabled: speakerState })
       }
       return speakerState
+    },
+    async setNoiseCancellation (enabled) {
+      noiseCancellationState = Boolean(enabled)
+      if (plugin?.setNoiseCancellation) {
+        await plugin.setNoiseCancellation({ enabled: noiseCancellationState })
+      }
+      return noiseCancellationState
     },
     getLocalStream: () => null,
     getRemoteStreams: () => [],

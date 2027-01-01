@@ -510,29 +510,30 @@ export default definePlugin({
             // handles media and signaling; the server keeps call lifecycle,
             // ringing and occupancy.
             const livekitJoin = serverData.backend === 'livekit' && serverData.livekit ? serverData.livekit : null
-            const useNativeCallMedia = Boolean(livekitJoin) &&
+            let usingNativeCallMedia = Boolean(livekitJoin) &&
               !initialVideo &&
               mode !== 'video' &&
               nativeCallMediaEnabled() &&
               await nativeCallMediaAvailable()
-            const media = useNativeCallMedia
+            const acquireWebCallMedia = () => instanceContext.voiceEnhance.acquire({
+              scope: 'calls',
+              audio: true,
+              video: initialVideo
+            })
+            let media = usingNativeCallMedia
               ? {
                   stream: null,
                   mediaState: 'live',
                   error: null,
-                  noiseCancellation: true,
+                  noiseCancellation: instanceContext.voiceEnhance.isNoiseCancellationEnabled('calls') !== false,
                   usesAudioContext: false,
                   setNoiseCancellation: async () => true,
                   setReferences () {},
                   dispose () {}
                 }
-              : await instanceContext.voiceEnhance.acquire({
-                  scope: 'calls',
-                  audio: true,
-                  video: initialVideo
-                })
+              : await acquireWebCallMedia()
             voiceHandle = media
-            const canFlip = useNativeCallMedia ? false : await canSwitchCamera({ localStream: media.stream })
+            let canFlip = usingNativeCallMedia ? false : await canSwitchCamera({ localStream: media.stream })
             const activeCallId = serverData.call_id ?? callId
 
             const myUserId = getMyUserId()
@@ -561,36 +562,59 @@ export default definePlugin({
             let sendEphemeral = null
 
             if (livekitJoin) {
-              if (useNativeCallMedia) {
-                peerManager = createNativeCallMediaTransport({
-                  muted: initialMuted,
-                  speakerOn: initialSpeaker,
-                  useGigaEdge: nativeGigaEdgeEnabled(),
-                  onPeerState: () => {
-                    syncVoiceReferences()
-                    notify()
-                  }
-                })
-              } else {
-                const { Room } = await import('livekit-client')
-                const { createLiveKitTransport } = await import('../lib/calls/livekit-transport.js')
-                peerManager = createLiveKitTransport({
-                  room: new Room(),
-                  localStream: media.stream,
-                  onRemoteStream: (_peerKey, stream) => {
-                    syncVoiceReferences()
-                    if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
-                    notify()
-                  },
-                  onPeerState: () => {
-                    syncVoiceReferences()
-                    notify()
-                  }
-                })
-              }
-              try {
+              const connectLiveKit = async () => {
+                if (usingNativeCallMedia) {
+                  peerManager = createNativeCallMediaTransport({
+                    muted: initialMuted,
+                    speakerOn: initialSpeaker,
+                    useGigaEdge: nativeGigaEdgeEnabled(),
+                    noiseCancellation: instanceContext.voiceEnhance.isNoiseCancellationEnabled('calls') !== false,
+                    onPeerState: () => {
+                      syncVoiceReferences()
+                      notify()
+                    }
+                  })
+                } else {
+                  const { Room } = await import('livekit-client')
+                  const { createLiveKitTransport } = await import('../lib/calls/livekit-transport.js')
+                  peerManager = createLiveKitTransport({
+                    room: new Room(),
+                    localStream: media.stream,
+                    onRemoteStream: (_peerKey, stream) => {
+                      syncVoiceReferences()
+                      if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
+                      notify()
+                    },
+                    onPeerState: () => {
+                      syncVoiceReferences()
+                      notify()
+                    }
+                  })
+                }
                 await peerManager.connect(livekitJoin.url, livekitJoin.token)
+              }
+              let connectError = null
+              try {
+                await connectLiveKit()
               } catch (error) {
+                connectError = error
+              }
+              if (connectError && usingNativeCallMedia) {
+                try { peerManager?.closeAll?.() } catch {}
+                peerManager = null
+                disposeVoiceHandle()
+                usingNativeCallMedia = false
+                try {
+                  media = await acquireWebCallMedia()
+                  voiceHandle = media
+                  canFlip = await canSwitchCamera({ localStream: media.stream })
+                  connectError = null
+                  await connectLiveKit()
+                } catch (fallbackError) {
+                  connectError = fallbackError
+                }
+              }
+              if (connectError) {
                 try { peerManager?.closeAll?.() } catch {}
                 peerManager = null
                 resetCallAudio()
@@ -607,7 +631,7 @@ export default definePlugin({
                     mode
                   })
                 }
-                throw error
+                throw connectError
               }
             } else {
               exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
@@ -973,6 +997,9 @@ export default definePlugin({
             if (!active) return false
             const next = active.noiseCancellation === false
             instanceContext.voiceEnhance.setNoiseCancellation('calls', next)
+            if (peerManager?.native === true && typeof peerManager.setNoiseCancellation === 'function') {
+              void peerManager.setNoiseCancellation(next)
+            }
             if (active.noiseCancellation !== next) {
               active = { ...active, noiseCancellation: next }
               notify()
