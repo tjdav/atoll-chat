@@ -233,10 +233,30 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     getVideoTracks: () => [videoTrack]
   }
   const gumCalls = []
+  const acquireCalls = []
   const mediaDevices = {
     getUserMedia: async (constraints) => {
       gumCalls.push(constraints)
       return constraints.video ? videoStream : audioStream
+    }
+  }
+  const voiceEnhance = {
+    acquire: async (options) => {
+      acquireCalls.push(options)
+      const stream = await mediaDevices.getUserMedia({ audio: true, video: Boolean(options.video) })
+      return {
+        stream,
+        mediaState: 'live',
+        error: null,
+        noiseCancellation: true,
+        state: 'enhanced',
+        usesAudioContext: false,
+        setReferences () {},
+        async setNoiseCancellation () {},
+        dispose () {
+          for (const track of stream?.getTracks?.() ?? []) track.stop()
+        }
+      }
     }
   }
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
@@ -282,6 +302,7 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     const api = (await callPlugin.client.context(testContext({})))(testContext({
       auth: { session: () => ({ user_id: 'u_a_self' }) },
       turn: { credentials: async () => null },
+      voiceEnhance,
       socket: {
         on: (event, handler) => {
           handlers.set(event, handler)
@@ -291,6 +312,8 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     }))
     await api.start('room-1', 'voice', { callId: 'call-1' })
     await api.connectPeer('u_z_peer')
+    assert.equal(acquireCalls.length, 1)
+    assert.deepEqual(acquireCalls[0], { scope: 'calls', audio: true, video: false })
     assert.equal(gumCalls.length, 1)
     assert.deepEqual(gumCalls[0], { audio: true, video: false })
     const postsBeforeCamera = posts.length

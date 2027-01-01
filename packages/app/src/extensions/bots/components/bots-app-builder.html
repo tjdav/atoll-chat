@@ -359,7 +359,7 @@
     previewSheetTitle: ({ i18n }) => i18n.t('bots.appBuilderPreviewSheetTitle')
   }
 
-  export async function client ({ refs, router, bot, capsule, chat, transcription, settings, i18n, signal }) {
+  export async function client ({ refs, router, bot, capsule, chat, transcription, settings, i18n, voiceEnhance, signal }) {
     const {
       buildComposeRequest,
       buildDeployRequest,
@@ -2031,6 +2031,7 @@
       }
       try {
         recorder = createVoiceRecorder({
+          voiceEnhance,
           onLevel: appendVoiceLevel,
           onElapsed: (ms) => {
             voiceElapsed = ms

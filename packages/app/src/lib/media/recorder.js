@@ -74,6 +74,7 @@ export function formatDuration (ms) {
  */
 export function createVoiceRecorder ({
   mediaDevices = globalThis.navigator?.mediaDevices,
+  voiceEnhance = null,
   MediaRecorderImpl = globalThis.MediaRecorder,
   AudioContextImpl = globalThis.AudioContext ?? globalThis.webkitAudioContext,
   now = () => Date.now(),
@@ -90,6 +91,7 @@ export function createVoiceRecorder ({
 } = {}) {
   let recorder = null
   let stream = null
+  let voiceHandle = null
   let audioContext = null
   let analyser = null
   let chunks = []
@@ -108,6 +110,8 @@ export function createVoiceRecorder ({
     if (limitTimer) clearTimeoutFn(limitTimer)
     sampleTimer = clockTimer = limitTimer = null
     stream?.getTracks?.().forEach((track) => track.stop())
+    voiceHandle?.dispose()
+    voiceHandle = null
     void audioContext?.close?.().catch(() => {})
     stream = null
     audioContext = null
@@ -160,19 +164,41 @@ export function createVoiceRecorder ({
     elapsed,
 
     async start () {
-      if (recorder || !mediaDevices?.getUserMedia || !MediaRecorderImpl) {
+      if (recorder || !MediaRecorderImpl) {
         throw new Error('voice_recording_unavailable')
       }
-      stream = await mediaDevices.getUserMedia({ audio: true })
-      const type = mimeType ?? pickMimeType(MediaRecorderImpl)
-      recorder = type ? new MediaRecorderImpl(stream, { mimeType: type }) : new MediaRecorderImpl(stream)
-      chunks = []
-      peaks = []
-      cancelled = false
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) chunks.push(event.data)
+      if (voiceEnhance) {
+        const handle = await voiceEnhance.acquire({
+          scope: 'recordings',
+          audio: true,
+          video: false
+        })
+        if (!handle?.stream) {
+          const error = new Error(handle?.error || 'voice_recording_unavailable')
+          error.name = handle?.mediaState === 'denied' ? 'NotAllowedError' : (handle?.errorName || 'Error')
+          throw error
+        }
+        voiceHandle = handle
+        stream = handle.stream
+      } else {
+        if (!mediaDevices?.getUserMedia) throw new Error('voice_recording_unavailable')
+        stream = await mediaDevices.getUserMedia({ audio: true })
       }
-      recorder.start(sampleIntervalMs)
+      const type = mimeType ?? pickMimeType(MediaRecorderImpl)
+      try {
+        recorder = type ? new MediaRecorderImpl(stream, { mimeType: type }) : new MediaRecorderImpl(stream)
+        chunks = []
+        peaks = []
+        cancelled = false
+        recorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) chunks.push(event.data)
+        }
+        recorder.start(sampleIntervalMs)
+      } catch (error) {
+        recorder = null
+        cleanup()
+        throw error
+      }
       startedAt = now()
       endedAt = 0
 

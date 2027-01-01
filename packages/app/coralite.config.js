@@ -50,6 +50,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-section-account.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-appearance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-calls.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-voice.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-extensions.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
@@ -127,6 +128,7 @@ import cryptoPlugin from './src/plugins/crypto-plugin.js'
 import outboxPlugin from './src/plugins/outbox-plugin.js'
 import transcriptionPlugin from './src/plugins/transcription-plugin.js'
 import speechPlugin from './src/plugins/speech-plugin.js'
+import voiceEnhancePlugin from './src/plugins/voice-enhance-plugin.js'
 import callPlugin from './src/plugins/call-plugin.js'
 import sessionPlugin from './src/plugins/session-plugin.js'
 import p2pPlugin from './src/plugins/p2p-plugin.js'
@@ -203,7 +205,7 @@ export default defineConfig({
       ]
     }
   },
-  // All 38 canonical positions are registered in src/config/plugin-order.js.
+  // All 39 canonical positions are registered in src/config/plugin-order.js.
   // See V2-00b / V2-00g.
   plugins: [
     listsPlugin(),
@@ -232,6 +234,7 @@ export default defineConfig({
     outboxPlugin(),
     transcriptionPlugin(),
     speechPlugin(),
+    voiceEnhancePlugin(),
     callPlugin(),
     sessionPlugin(),
     p2pPlugin(),

@@ -23,6 +23,22 @@ self.addEventListener('message', (event) => {
 
 installMediaStreamWorker(self)
 
+const GIGAEDGE_CACHE = 'gigaedge-assets-v1'
+const GIGAEDGE_PREFIX = '/vendor/gigaedge/'
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return
+  const url = new URL(event.request.url)
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(GIGAEDGE_PREFIX)) return
+  event.respondWith((async () => {
+    const cache = await caches.open(GIGAEDGE_CACHE)
+    const cached = await cache.match(event.request)
+    if (cached) return cached
+    const response = await fetch(event.request)
+    if (response.ok) await cache.put(event.request, response.clone()).catch(() => {})
+    return response
+  })())
+})
+
 const PREVIEW_KEY_PREFIX = 'notification_preview_key:'
 const PREVIEW_META_PREFIX = 'notification_preview_meta:'
 

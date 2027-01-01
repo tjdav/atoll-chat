@@ -1,0 +1,47 @@
+<template id="settings-section-voice">
+  <div class="c-stack c-stack--xs" data-testid="settings-voice">
+    <p class="c-meta">{{ hint }}</p>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ callsLabel }}</span>
+      <ui-switch ref="callsNoiseInput" data-setting-key="voiceEnhance.calls.noiseCancellation" label="{{ callsNoiseLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ sessionsLabel }}</span>
+      <ui-switch ref="sessionsNoiseInput" data-setting-key="voiceEnhance.sessions.noiseCancellation" label="{{ sessionsNoiseLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ recordingsLabel }}</span>
+      <ui-switch ref="recordingsNoiseInput" data-setting-key="voiceEnhance.recordings.noiseCancellation" label="{{ recordingsNoiseLabel }}"></ui-switch>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    hint: ({ i18n }) => i18n.t('settings.voiceAudioHint'),
+    callsLabel: ({ i18n }) => i18n.t('settings.voiceCalls'),
+    callsNoiseLabel: ({ i18n }) => i18n.t('settings.voiceCallsNoise'),
+    sessionsLabel: ({ i18n }) => i18n.t('settings.voiceSessions'),
+    sessionsNoiseLabel: ({ i18n }) => i18n.t('settings.voiceSessionsNoise'),
+    recordingsLabel: ({ i18n }) => i18n.t('settings.voiceRecordings'),
+    recordingsNoiseLabel: ({ i18n }) => i18n.t('settings.voiceRecordingsNoise')
+  }
+
+  export function client({ refs, settings, signal }) {
+    const inputs = [
+      ['calls', refs('callsNoiseInput')],
+      ['sessions', refs('sessionsNoiseInput')],
+      ['recordings', refs('recordingsNoiseInput')]
+    ]
+    for (const [scope, input] of inputs) {
+      const key = `voiceEnhance.${scope}.noiseCancellation`
+      input.checked = settings.get(key) !== false
+      input.addEventListener('change', () => {
+        settings.set(key, input.checked)
+      }, { signal })
+      settings.subscribe(key, (value) => {
+        input.checked = value !== false
+      }, { signal })
+    }
+  }
+</script>

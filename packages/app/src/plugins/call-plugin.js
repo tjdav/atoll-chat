@@ -71,6 +71,7 @@ export default definePlugin({
       let incomingCall = null
       let preCallDraftState = { roomId: null, roomName: null, mode: 'voice' }
       let peerManager = null
+      let voiceHandle = null
       let signalUnsub = null
       let sendLeaveSignal = null
       let sendVideoStateTo = null
@@ -85,6 +86,19 @@ export default definePlugin({
 
       const notify = () => {
         for (const cb of listeners) cb(active)
+      }
+
+      const syncVoiceReferences = () => {
+        if (!voiceHandle) return
+        const streams = peerManager?.getRemoteStreams?.() ?? []
+        voiceHandle.setReferences(streams.map((entry) => entry?.stream).filter(Boolean))
+      }
+
+      const disposeVoiceHandle = () => {
+        if (!voiceHandle) return
+        const handle = voiceHandle
+        voiceHandle = null
+        handle.dispose()
       }
 
       const promoteActiveToVideo = () => {
@@ -138,6 +152,11 @@ export default definePlugin({
         if (defaultMode === 'video' || defaultMode === 'voice') {
           preCallDraftState = { ...preCallDraftState, mode: defaultMode }
         }
+        instanceContext.voiceEnhance.subscribe('calls', (enabled) => {
+          if (!active || active.noiseCancellation === enabled) return
+          active = { ...active, noiseCancellation: enabled }
+          notify()
+        })
 
         const defaultRoomName = () => instanceContext.i18n.t('calls.room') || 'Room'
 
@@ -390,6 +409,7 @@ export default definePlugin({
             return declined
           },
           async start(roomId, mode = 'voice', opts = {}) {
+            instanceContext.voiceEnhance.prime()
             if (active) resetCallAudio()
             unlockCallAudio()
             incomingCall = null
@@ -465,13 +485,19 @@ export default definePlugin({
             distributeCallKey = null
             peerManager?.closeAll()
             peerManager = null
+            disposeVoiceHandle()
 
             const initialMuted = Boolean(opts.muted ?? false)
             const initialVideo = opts.videoEnabled !== undefined ? Boolean(opts.videoEnabled) : mode === 'video'
             // Default to the system route (earpiece/headset); speaker is opt-in.
             const initialSpeaker = opts.speakerOn !== undefined ? Boolean(opts.speakerOn) : false
 
-            const media = await acquireLocalMedia({ audio: true, video: initialVideo })
+            const media = await instanceContext.voiceEnhance.acquire({
+              scope: 'calls',
+              audio: true,
+              video: initialVideo
+            })
+            voiceHandle = media
             const canFlip = await canSwitchCamera({ localStream: media.stream })
             const activeCallId = serverData.call_id ?? callId
 
@@ -511,10 +537,14 @@ export default definePlugin({
                 room: new Room(),
                 localStream: media.stream,
                 onRemoteStream: (_peerKey, stream) => {
+                  syncVoiceReferences()
                   if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
                   notify()
                 },
-                onPeerState: () => notify()
+                onPeerState: () => {
+                  syncVoiceReferences()
+                  notify()
+                }
               })
               try {
                 await peerManager.connect(livekitJoin.url, livekitJoin.token)
@@ -525,6 +555,7 @@ export default definePlugin({
                 for (const track of media.stream?.getTracks?.() ?? []) {
                   try { track.stop?.() } catch {}
                 }
+                disposeVoiceHandle()
                 if (serverJoined) {
                   await leaveFailedCall({
                     roomId,
@@ -615,10 +646,12 @@ export default definePlugin({
                   void sendSignal(targetUserId, targetClientId, payload)
                 },
                 onRemoteStream: (_peerKey, stream) => {
+                  syncVoiceReferences()
                   if (stream?.getVideoTracks?.().length) promoteActiveToVideo()
                   notify()
                 },
                 onPeerState: (_peerKey, peerState) => {
+                  syncVoiceReferences()
                   // A failed connection may mean stale TURN credentials.
                   if (peerState === 'failed') void instanceContext.turn.credentials(true).catch(() => null)
                   notify()
@@ -642,6 +675,7 @@ export default definePlugin({
               mode,
               muted: initialMuted,
               videoEnabled: initialVideo,
+              noiseCancellation: media.noiseCancellation !== false,
               canFlip,
               speakerOn: initialSpeaker,
               minimized: false,
@@ -758,6 +792,7 @@ export default definePlugin({
                 }
                 if (signal.signal_type === 'leave') {
                   peerManager.closePeer(peerKey)
+                  syncVoiceReferences()
                   const ids = clientIdsByUser.get(senderUserId)
                   ids?.delete(senderClientId)
                   if (!ids || ids.size === 0) {
@@ -892,6 +927,16 @@ export default definePlugin({
             notify()
             return active.speakerOn
           },
+          toggleNoiseCancellation() {
+            if (!active) return false
+            const next = active.noiseCancellation === false
+            instanceContext.voiceEnhance.setNoiseCancellation('calls', next)
+            if (active.noiseCancellation !== next) {
+              active = { ...active, noiseCancellation: next }
+              notify()
+            }
+            return next
+          },
           setMinimized(minimized) {
             if (!active) return false
             active = { ...active, minimized: Boolean(minimized) }
@@ -914,6 +959,7 @@ export default definePlugin({
             distributeCallKey = null
             peerManager?.closeAll()
             peerManager = null
+            disposeVoiceHandle()
 
             const endedAt = Date.now()
             const durationSec = Math.max(0, Math.round((endedAt - (ended.startedAt ?? endedAt)) / 1000))
@@ -1020,6 +1066,7 @@ export default definePlugin({
               distributeCallKey = null
               peerManager?.closeAll()
               peerManager = null
+              disposeVoiceHandle()
               active = null
             }
             notify()

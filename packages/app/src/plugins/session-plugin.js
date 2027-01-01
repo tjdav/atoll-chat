@@ -19,7 +19,6 @@ export default definePlugin({
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const {
-        acquireLocalMedia,
         createPeerManager,
         signSignalEnvelope,
         verifySignalEnvelope
@@ -130,6 +129,7 @@ export default definePlugin({
         if (!record) return
         if (record.heartbeatTimer) clearInterval(record.heartbeatTimer)
         record.peerManager?.closeAll()
+        record.voiceHandle.dispose()
         sessionMedia.delete(sessionId)
       }
 
@@ -146,16 +146,33 @@ export default definePlugin({
           credential: turn.credential
         }] : []
 
-        const media = await acquireLocalMedia({ audio: true, video: false })
-        const peerManager = createPeerManager({
+        const media = await instanceContext.voiceEnhance.acquire({
+          scope: 'sessions',
+          audio: true,
+          video: false
+        })
+        let record = null
+        let peerManager = null
+        const syncReferences = () => {
+          if (!record) return
+          const streams = peerManager?.getRemoteStreams?.() ?? []
+          record.voiceHandle.setReferences(streams.map((entry) => entry?.stream).filter(Boolean))
+        }
+        peerManager = createPeerManager({
           iceServers,
           localStream: media.stream,
           onSignalOut: (peerKey, payload) => {
             const [, targetClientId = 'default'] = String(peerKey).split(':')
             Promise.resolve(api.sendSignal(roomId, sessionId, payload, undefined, targetClientId)).catch(() => {})
           },
-          onRemoteStream: () => notify(),
-          onPeerState: () => notify()
+          onRemoteStream: () => {
+            syncReferences()
+            notify()
+          },
+          onPeerState: () => {
+            syncReferences()
+            notify()
+          }
         })
 
         // Receive side: verify + decrypt session.signal, then feed the peer.
@@ -218,14 +235,17 @@ export default definePlugin({
           heartbeatTimer?.unref?.()
         }
 
-        const record = {
+        record = {
           peerManager,
           heartbeatTimer,
           clientId,
           mediaState: media.mediaState,
-          mediaError: media.error
+          mediaError: media.error,
+          noiseCancellation: media.noiseCancellation !== false,
+          voiceHandle: media
         }
         sessionMedia.set(sessionId, record)
+        syncReferences()
         return record
       }
 
@@ -291,6 +311,11 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
+        instanceContext.voiceEnhance.subscribe('sessions', (enabled) => {
+          if (!joinedState || joinedState.noiseCancellation === enabled) return
+          joinedState.noiseCancellation = enabled
+          notify()
+        })
         const api = {
           onChange(callback, signal) {
             listeners.add(callback)
@@ -464,6 +489,7 @@ export default definePlugin({
           },
 
           async join(roomId, sessionId) {
+            instanceContext.voiceEnhance.prime()
             if (joinedState && joinedState.sessionId !== sessionId) {
               await api.leave(joinedState.roomId, joinedState.sessionId)
             }
@@ -478,6 +504,7 @@ export default definePlugin({
               micEnabled: true,
               cameraEnabled: false,
               speakerEnabled: true,
+              noiseCancellation: instanceContext.voiceEnhance.isNoiseCancellationEnabled('sessions'),
               roster: [],
               mediaState: 'no-device',
               mediaError: null,
@@ -507,6 +534,7 @@ export default definePlugin({
               micEnabled: true,
               cameraEnabled: false,
               speakerEnabled: true,
+              noiseCancellation: mediaRec.noiseCancellation !== false,
               roster,
               mediaState: mediaRec.mediaState,
               mediaError: mediaRec.mediaError,
@@ -624,6 +652,15 @@ export default definePlugin({
             joinedState.speakerEnabled = !joinedState.speakerEnabled
             notify()
             return joinedState.speakerEnabled
+          },
+
+          toggleNoiseCancellation() {
+            if (!joinedState) return false
+            const next = joinedState.noiseCancellation === false
+            joinedState.noiseCancellation = next
+            instanceContext.voiceEnhance.setNoiseCancellation('sessions', next)
+            notify()
+            return next
           },
 
           /**

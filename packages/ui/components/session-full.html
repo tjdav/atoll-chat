@@ -31,6 +31,7 @@
 
     <footer class="session-full__footer" hidden="{{ hideControls }}">
       <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ micLabel }}"><ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="noiseBtn" data-active="{{ noiseActiveAttr }}" data-action="session-toggle-noise" aria-label="{{ noiseLabel }}" aria-pressed="{{ noiseActiveAttr }}"><ui-icon name="sparkles" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ speakerLabel }}"><ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ cameraLabel }}"><ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="{{ infoLabel }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
@@ -93,6 +94,7 @@
     countLabel: { type: String, default: '0 people' },
     focusName: { type: String, default: '' },
     micOn: { type: Boolean, default: true },
+    noiseOn: { type: Boolean, default: true },
     speakerOn: { type: Boolean, default: true },
     cameraOn: { type: Boolean, default: false },
     disclosureOpen: { type: Boolean, default: false },
@@ -105,6 +107,7 @@
     disclosureText: { type: String, default: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.' },
     leaveLabel: { type: String, default: 'Leave' },
     micLabel: { type: String, default: 'Toggle microphone' },
+    noiseLabel: { type: String, default: 'Toggle noise cancellation' },
     speakerLabel: { type: String, default: 'Toggle speaker' },
     cameraLabel: { type: String, default: 'Toggle camera' },
     infoLabel: { type: String, default: 'Session confidentiality information' },
@@ -124,6 +127,7 @@
       countLabel: '5 people',
       focusName: 'You',
       micOn: true,
+      noiseOn: true,
       speakerOn: true,
       cameraOn: false,
       disclosureOpen: false,
@@ -136,6 +140,7 @@
       disclosureText: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.',
       leaveLabel: 'Leave',
       micLabel: 'Toggle microphone',
+      noiseLabel: 'Toggle noise cancellation',
       speakerLabel: 'Toggle speaker',
       cameraLabel: 'Toggle camera',
       infoLabel: 'Session confidentiality information',
@@ -162,6 +167,7 @@
     hideDisconnected: ({ state }) => !state.hasSession || state.status !== 'disconnected',
     hideDisclosure: ({ state }) => !state.hasSession || !state.disclosureOpen,
     micActiveAttr: ({ state }) => String(state.micOn),
+    noiseActiveAttr: ({ state }) => String(state.noiseOn),
     speakerActiveAttr: ({ state }) => String(state.speakerOn),
     cameraActiveAttr: ({ state }) => String(state.cameraOn),
     micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
@@ -184,6 +190,7 @@
     refs('minimizeBtn').addEventListener('click', () => emit('session-minimize'), { signal })
     refs('rejoinBtn').addEventListener('click', () => emit('session-rejoin'), { signal })
     refs('micBtn').addEventListener('click', () => emit('session-toggle-mic'), { signal })
+    refs('noiseBtn').addEventListener('click', () => emit('session-toggle-noise'), { signal })
     refs('speakerBtn').addEventListener('click', () => emit('session-toggle-speaker'), { signal })
     refs('cameraBtn').addEventListener('click', () => emit('session-toggle-camera'), { signal })
     refs('helpBtn').addEventListener('click', () => emit('session-toggle-disclosure'), { signal })

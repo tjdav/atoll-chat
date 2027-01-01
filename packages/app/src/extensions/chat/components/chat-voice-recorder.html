@@ -86,7 +86,7 @@
     cancelHint: ({ i18n }) => i18n.t('voice.releaseToCancel')
   }
 
-  export function client({ state, refs, root, chat, router, extensions, i18n, signal }) {
+  export function client({ state, refs, root, chat, router, extensions, i18n, voiceEnhance, signal }) {
     const micBtn = refs('micBtn')
     const liveEl = refs('liveEl')
     const audioEl = refs('audioEl')
@@ -139,6 +139,7 @@
       try {
         const { createVoiceRecorder } = await import('../../../lib/media/recorder.js')
         recorder = createVoiceRecorder({
+          voiceEnhance,
           onLevel: showLevel,
           onElapsed: (ms) => { state.timerMs = ms },
           onLimit: () => { void stopRecording() }

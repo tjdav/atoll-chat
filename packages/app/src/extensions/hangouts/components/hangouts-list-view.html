@@ -34,7 +34,8 @@
     emptyBody: ({ i18n }) => i18n.t('hangouts.emptyBody')
   }
 
-  export function client({ state, refs, lists, session, router, i18n, chat, signal }) {
+  export function client({ state, refs, lists, session, router, i18n, chat, voiceEnhance, signal }) {
+    void voiceEnhance.preload()
     const sheetEl = refs('sheetEl')
     const listEl = refs('listEl')
 
