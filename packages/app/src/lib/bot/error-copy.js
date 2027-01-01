@@ -16,6 +16,7 @@ const ERROR_KEYS = Object.freeze({
   asset_file_required: 'bots.assetChooseFile',
   asset_scope_key_required: 'bots.assetScopeRequired',
   asset_slot_not_declared: 'bots.assetSlotUnavailable',
+  handle_taken: 'bots.handleTaken',
   bot_not_granted_in_room: 'bots.settingsNotGranted',
   not_asset_authorized: 'bots.assetUploadFailed',
   direct_messages_not_opted_in: 'bots.dmNotOptedIn',

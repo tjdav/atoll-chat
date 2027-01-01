@@ -193,6 +193,21 @@ test('builder upgrade helpers suggest versions and validate uniqueness', () => {
     telemetryTier: 'match_only',
     telemetryConsent: true
   })
+  assert.deepEqual(buildUiPreviewCompileRequest({
+    composition,
+    intent: 'magic 8 ball',
+    recipeId: 'magic-8-ball',
+    name: ' Magic 8-Ball ',
+    handle: ' magic-8-ball '
+  }), {
+    preview: true,
+    intent: 'magic 8 ball',
+    name: 'Magic 8-Ball',
+    handle: 'magic-8-ball',
+    recipeId: 'magic-8-ball',
+    slots: { openingLine: 'Hello' },
+    composition
+  })
 
   assert.deepEqual(buildUpgradeCompileRequest({
     capsuleId: 'cap_1',

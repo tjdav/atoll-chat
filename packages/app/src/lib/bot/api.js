@@ -15,7 +15,7 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
     if (!res.ok) {
       let code = `http_${res.status}`
       try { const b = await res.json(); code = b?.error?.code ?? b?.error ?? code } catch {}
-      const err = new Error(`Bot API request failed (${res.status}): ${code}`)
+      const err = new Error(`App API request failed (${res.status}): ${code}`)
       err.status = res.status; err.code = code; throw err
     }
     return res.status === 204 ? null : res.json()

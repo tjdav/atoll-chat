@@ -41,7 +41,7 @@ export default definePlugin({
           mount: (options = {}) => {
             const result = host.mountCapsule(options)
             if (!result.mounted) {
-              instanceContext.storeActions.set('toast', { message: `Capsule failed: ${result.error}`, kind: 'error' })
+              instanceContext.storeActions.set('toast', { message: `App failed: ${result.error}`, kind: 'error' })
               return result
             }
             return result

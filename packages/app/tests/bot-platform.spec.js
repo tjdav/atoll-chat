@@ -129,7 +129,7 @@ test('room bot grants edit capabilities and persist surface visibility @chat @a1
   await expect(postMessage).not.toBeChecked()
   await postMessage.check()
   await modal.locator('[data-action="save-room-grant"]').click()
-  await expect(modal.locator('[role="status"]')).toContainText('Bot permissions saved.')
+  await expect(modal.locator('[role="status"]')).toContainText('App permissions saved.')
   expect(patchedScopes?.scopes).toEqual(['read_commands', 'post_message'])
 
   // Surface visibility save persists disabled keys into encrypted room metadata.
@@ -281,6 +281,17 @@ test('bot detail add-to-chat preselects bot and capabilities in room manager @ch
   await openApp(page, '/app/?rail=core.bots&list=bots&detail=bot-detail&id=cap-1')
   const detail = page.locator('bots-detail-view')
   await expect(detail).toBeVisible()
+
+  // Existing apps keep the simpler update form with App terminology.
+  await detail.locator('[data-action="upgrade-capsule"]').click()
+  const upgrade = page.locator('bots-builder-modal')
+  await expect(upgrade).toBeVisible()
+  await expect(upgrade).toContainText('App builder')
+  await expect(upgrade.getByLabel('App name')).toHaveValue('Helpy')
+  await expect(upgrade.getByRole('button', { name: 'Find a template' })).toBeVisible()
+  await upgrade.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(upgrade).toHaveCount(0)
+
   await detail.locator('[data-action="add-to-chat"]').click()
 
   const picker = page.locator('ui-modal', { hasText: 'Add Helpy to a chat' })
@@ -301,7 +312,7 @@ test('bot detail add-to-chat preselects bot and capabilities in room manager @ch
   await audit(page, 'add to chat preselect')
 
   await grants.locator('[data-action="grant-room-bot"]').click()
-  await expect(grants.locator('[role="status"]')).toContainText('Bot permissions saved.')
+  await expect(grants.locator('[role="status"]')).toContainText('App permissions saved.')
   expect(grantPayload).toEqual({
     capsule_id: 'cap-1',
     scopes: ['read_commands', 'use_operator_queue']
@@ -491,8 +502,8 @@ test('bot inbox preferences enforce opt-in block behavior @settings @a11y @respo
   await expect(detail).toBeVisible()
   await expect(detail.locator('.bots-detail__section-title', { hasText: 'Preferences' })).toBeVisible()
   await audit(page, 'bot inbox preferences')
-  const allow = detail.getByLabel('Let this bot message me privately')
-  const block = detail.getByLabel('Ignore this bot')
+  const allow = detail.getByLabel('Let this app message me privately')
+  const block = detail.getByLabel('Ignore this app')
   const mute = detail.getByLabel('Silence notifications')
   await expect(allow).toBeChecked()
   await block.check()
@@ -508,14 +519,351 @@ test('bot inbox preferences enforce opt-in block behavior @settings @a11y @respo
   })
 })
 
-test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat @a11y @responsive', async ({ page }) => {
+test('app builder chats through preview, permissions and add-to-chat @chat @a11y @responsive', async ({ page }, testInfo) => {
+  const compact = testInfo.project.name === 'mobile'
   await seedSession(page)
   const matchBodies = []
   const composeBodies = []
+  const compileBodies = []
   let deployBody = null
-  let previewBody = null
   let createdVersion = null
   let activatedVersion = null
+  let capsuleCreated = false
+  let grantPayload = null
+  let grantCreated = false
+  const previewSource = '<template><div class="magic-8-ball"><ui-text token="result"></ui-text><ui-button action="shake">Ask</ui-button></div></template><script type="module">export const getters = { result: ({ state }) => state.result ?? "Ask the Magic 8-Ball" }</script>'
+  const capsuleView = () => ({
+    id: 'cap-new',
+    bot_id: 'bot-new',
+    name: deployBody?.name ?? 'My 8-Ball',
+    handle: deployBody?.handle ?? 'magic-8-ball',
+    status: 'active',
+    bot_status: 'active',
+    active_version: '1.0.0',
+    active_version_id: 'ver-1',
+    owner_user_id: 'user-test'
+  })
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/encryption-key$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'encryption_key_not_registered' }) })
+  })
+  await page.route(/\/api\/v1\/rooms$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      rooms: [
+        { id: 'room-manageable', name: 'Team chat', current_user_role: 'owner', metadata_version: 1 }
+      ]
+    })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-manageable$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'room-manageable', name: 'Team chat', current_user_role: 'owner', metadata_version: 1 })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-manageable\/bots$/, (route) => {
+    if (route.request().method() === 'POST') {
+      grantPayload = route.request().postDataJSON()
+      grantCreated = true
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'grant-1',
+          room_id: 'room-manageable',
+          bot_id: 'bot-new',
+          capsule_id: 'cap-new',
+          capsule_name: 'Better 8-Ball',
+          capsule_handle: 'magic-8-ball',
+          version: '1.0.0',
+          status: 'active',
+          scopes: grantPayload.scopes
+        })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        grants: grantCreated
+          ? [{
+              id: 'grant-1',
+              room_id: 'room-manageable',
+              bot_id: 'bot-new',
+              capsule_id: 'cap-new',
+              capsule_name: 'Better 8-Ball',
+              capsule_handle: 'magic-8-ball',
+              version: '1.0.0',
+              status: 'active',
+              scopes: grantPayload?.scopes ?? []
+            }]
+          : []
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules$/, (route) => {
+    if (route.request().method() === 'POST') {
+      deployBody = route.request().postDataJSON()
+      capsuleCreated = true
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'cap-new',
+          bot_id: 'bot-new',
+          name: deployBody.name,
+          handle: deployBody.handle ?? 'magic-8-ball',
+          status: 'provisioning'
+        })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(capsuleCreated ? [capsuleView()] : [])
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/cap-new$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(capsuleView())
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-new\/versions$/, (route) => {
+    if (route.request().method() === 'POST') {
+      createdVersion = route.request().postDataJSON()
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ version: '1.0.0', status: 'draft' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(createdVersion ? [{ id: 'ver-1', version: '1.0.0', status: 'active' }] : [])
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/cap-new\/versions\/1\.0\.0\/activate$/, (route) => {
+    activatedVersion = '1.0.0'
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: '1.0.0', status: 'active' })
+    })
+  })
+  await page.route(/\/api\/v1\/bots\/bot-new$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ...BOT_META,
+      botId: 'bot-new',
+      capsuleId: 'cap-new',
+      displayName: 'Better 8-Ball',
+      handle: 'magic-8-ball',
+      capabilities: ['read_commands', 'post_message'],
+      surfaces: [],
+      actions: []
+    })
+  }))
+  await page.route(/\/api\/v1\/capsules\/build\/match$/, (route) => {
+    matchBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'match',
+        recipeId: 'magic-8-ball',
+        confidence: 0.92,
+        recipe: {
+          id: 'magic-8-ball',
+          label: 'Magic 8-Ball',
+          description: 'Answers yes/no questions with a fortune.',
+          capabilities: ['read_commands', 'post_message']
+        }
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/compose$/, (route) => {
+    composeBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'composition',
+        draftId: 'draft-1',
+        recipeId: 'magic-8-ball',
+        recipeVersion: '1.0.0',
+        recipe: {
+          label: 'Magic 8-Ball',
+          description: 'Answers yes/no questions with a fortune.',
+          capabilities: ['read_commands', 'post_message']
+        },
+        capabilities: ['read_commands', 'post_message'],
+        slots: {},
+        provenance: { mode: 'recipe', engineVersion: '0.1.0' }
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/preview$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kind: 'preview',
+      synthetic: true,
+      sideEffects: false,
+      trigger: 'shake',
+      result: { type: 'text' },
+      effects: [{ type: 'reply-local' }],
+      stateDiffs: []
+    })
+  }))
+  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => {
+    const body = route.request().postDataJSON()
+    compileBodies.push(body)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body.preview
+        ? {
+            kind: 'preview',
+            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+            manifest: {
+              capsuleId: 'cap-new',
+              version: '0.1.0',
+              name: body.name ?? 'My 8-Ball',
+              handle: body.handle || 'magic-8-ball',
+              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+            }
+          }
+        : {
+            kind: 'compiled',
+            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+            manifest: {
+              schemaVersion: '1.0',
+              capsuleId: 'cap-new',
+              version: '1.0.0',
+              name: body.name ?? 'Better 8-Ball',
+              handle: body.handle || 'magic-8-ball',
+              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+            }
+          })
+    })
+  })
+
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await expect(page.locator('bots-list-view')).toBeVisible()
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-app-builder')
+  await expect(builder).toBeVisible()
+  await expect(builder.locator('.app-builder__title')).toHaveText('New app')
+  const shellBox = await builder.locator('.app-builder__shell').boundingBox()
+  expect(shellBox).toBeTruthy()
+  if (compact) {
+    expect(Math.abs(shellBox.width - page.viewportSize().width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(shellBox.height - page.viewportSize().height)).toBeLessThanOrEqual(1)
+  } else {
+    expect(shellBox.width).toBeGreaterThanOrEqual(640)
+    expect(shellBox.width).toBeLessThanOrEqual(720)
+  }
+  await expect(builder.locator('.app-builder__row--assistant .app-builder__message').first()).toContainText('What should your app do?')
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(3)
+
+  await builder.locator('[data-starter="magic 8 ball"]').click()
+  await expect(builder.locator('.app-builder__row--user .app-builder__message').first()).toHaveText('Magic 8-Ball')
+  await expect(builder.locator('.app-builder__draft-title')).toHaveText('Magic 8-Ball')
+  await expect(builder.locator('.app-builder__input')).toHaveValue('Magic 8-Ball')
+  await expect(builder.locator('.app-builder__mic')).toBeHidden()
+  await expect(builder.locator('.app-builder__edit-btn')).toHaveCount(1)
+  expect(matchBodies[0]).toMatchObject({ intent: 'magic 8 ball' })
+  expect(composeBodies[0]).toMatchObject({ intent: 'magic 8 ball', recipeId: 'magic-8-ball' })
+
+  await builder.locator('.app-builder__input').fill('My 8-Ball')
+  await builder.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(builder.locator('.app-builder__review')).toBeVisible()
+  await expect(builder.locator('.app-builder__review')).toContainText('Ready to create My 8-Ball?')
+  await expect(builder.locator('.app-builder__preview-card .magic-8-ball')).toBeVisible()
+  await expect(builder.locator('.app-builder__review')).toContainText('Respond when someone uses its commands')
+  await expect(builder.locator('.app-builder__review')).toContainText('Send messages in the chat')
+  await expect(builder.locator('.app-builder__review')).toContainText('Trigger: shake')
+  await expect(builder.locator('.app-builder__review')).toContainText('No real side effects')
+  await builder.locator('.app-builder__preview-card .magic-8-ball ui-button button').click()
+  await expect(builder.locator('.app-builder__preview-card')).toContainText('Preview action: shake')
+  await audit(page, 'app builder review')
+
+  await builder.getByRole('button', { name: 'Open full preview' }).click()
+  const sheet = builder.locator('.app-builder__sheet')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.locator('.magic-8-ball')).toBeVisible()
+  await expect(sheet.locator('.magic-8-ball')).toContainText('Ask the Magic 8-Ball')
+  await sheet.locator('[aria-label="Back"]').click()
+  await expect(sheet).toBeHidden()
+
+  // Editing a completed answer refreshes only the affected downstream steps.
+  await builder.locator('.app-builder__row--user').filter({ hasText: 'My 8-Ball' }).locator('.app-builder__edit-btn').click()
+  await expect(builder.locator('.app-builder__input')).toHaveValue('My 8-Ball')
+  await builder.locator('.app-builder__input').fill('Better 8-Ball')
+  await builder.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(builder.locator('.app-builder__review')).toContainText('Ready to create Better 8-Ball?')
+  await expect(builder.locator('.app-builder__row--assistant').filter({ hasText: 'Updated — the preview and next steps were refreshed.' })).toBeVisible()
+  expect(matchBodies).toHaveLength(1)
+  expect(composeBodies).toHaveLength(1)
+  expect(compileBodies.filter((entry) => entry.preview)).toHaveLength(2)
+
+  await builder.getByRole('button', { name: 'Approve and create app' }).click()
+  const doneCard = builder.locator('.app-builder__row--assistant').filter({ hasText: 'Better 8-Ball is ready.' })
+  await expect(doneCard).toBeVisible()
+  await expect(doneCard.getByRole('button', { name: 'Add to a chat' })).toBeVisible()
+  await expect(doneCard.getByRole('button', { name: 'View app' })).toBeVisible()
+  await expect(doneCard.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+  await audit(page, 'app builder done')
+  expect(deployBody?.name).toBe('Better 8-Ball')
+  expect(deployBody?.draft_id).toBe('draft-1')
+  expect(deployBody?.approved_composition?.kind).toBe('composition')
+  expect(deployBody).not.toHaveProperty('handle')
+  expect(createdVersion?.capsuleId).toBe('cap-new')
+  expect(createdVersion?.version).toBe('1.0.0')
+  expect(activatedVersion).toBe('1.0.0')
+
+  await doneCard.getByRole('button', { name: 'Add to a chat' }).click()
+  const picker = page.locator('ui-modal', { hasText: 'Add Better 8-Ball to a chat' })
+  await expect(picker).toBeVisible()
+  await picker.locator('select').selectOption('room-manageable')
+  await picker.locator('[data-modal-confirm]').click()
+  await expect(picker).toHaveCount(0)
+  await expect(builder).toHaveCount(0)
+  const grants = page.locator('bots-room-grants-modal')
+  await expect(grants).toBeVisible()
+  await expect(grants.locator('select').first()).toHaveValue('cap-new')
+  await expect(grants.locator('input[data-capability="read_commands"]')).toBeChecked()
+  await expect(grants.locator('input[data-capability="post_message"]')).toBeChecked()
+  await audit(page, 'app builder add to chat')
+})
+
+test('app builder handles refusals, candidates, template options, advanced settings and partial setup @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  const matchBodies = []
+  const composeBodies = []
+  const compileBodies = []
+  let deployBody = null
+  let partialVersion = null
+  let nonPreviewCompiles = 0
   const previewSource = '<template><div class="magic-8-ball"><ui-text token="result"></ui-text><ui-button action="shake">Ask</ui-button></div></template><script type="module">export const getters = { result: ({ state }) => state.result ?? "Ask the Magic 8-Ball" }</script>'
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
@@ -544,165 +892,540 @@ test('capsule builder runs match, compose, preview, dry-run UI and deploy @chat 
       return route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ id: 'cap-new', bot_id: 'bot-new', name: deployBody.name, handle: deployBody.handle, status: 'provisioning' })
+        body: JSON.stringify({
+          id: 'cap-partial',
+          bot_id: 'bot-partial',
+          name: deployBody.name,
+          handle: deployBody.handle ?? 'snake-eyes',
+          status: 'provisioning'
+        })
+      })
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
+  })
+  const capsuleView = {
+    id: 'cap-partial',
+    bot_id: 'bot-partial',
+    name: 'Snake Eyes',
+    handle: 'snake-eyes',
+    status: 'active',
+    bot_status: 'active',
+    active_version: '1.0.0',
+    active_version_id: 'ver-1',
+    owner_user_id: 'user-test'
+  }
+  await page.route(/\/api\/v1\/capsules\/cap-partial$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(capsuleView)
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-partial\/versions$/, (route) => {
+    if (route.request().method() === 'POST') {
+      partialVersion = route.request().postDataJSON()
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ version: '1.0.0', status: 'draft' })
       })
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ capsules: [] })
+      body: JSON.stringify(partialVersion ? [{ id: 'ver-1', version: '1.0.0', status: 'active' }] : [])
     })
   })
+  await page.route(/\/api\/v1\/capsules\/cap-partial\/versions\/1\.0\.0\/activate$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ version: '1.0.0', status: 'active' })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-partial\/versions\/1\.0\.0\/assets$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ bindings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-partial\/versions\/1\.0\.0\/manifest$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      capsuleId: 'cap-partial',
+      version: '1.0.0',
+      handle: 'snake-eyes',
+      actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }],
+      ui: { componentTag: 'x-magic-8-ball', source: previewSource }
+    })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-partial$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ...BOT_META,
+      botId: 'bot-partial',
+      capsuleId: 'cap-partial',
+      displayName: 'Snake Eyes',
+      handle: 'snake-eyes',
+      capabilities: ['read_commands', 'post_message'],
+      surfaces: [],
+      actions: []
+    })
+  }))
+  await page.route(/\/api\/v1\/bots\/bot-partial\/(health|activity|tokens|operators)$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(route.request().url().endsWith('/tokens') || route.request().url().endsWith('/operators') ? [] : {})
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-partial\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules\/cap-partial\/settings$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ settings: [] })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bots\/bot-partial\/preferences$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ botId: 'bot-partial', allowDirectMessages: false, blocked: false, muted: false })
+  }))
   await page.route(/\/api\/v1\/capsules\/build\/match$/, (route) => {
-    matchBodies.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON()
+    matchBodies.push(body)
+    if (body.intent.includes('coffee')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ kind: 'refusal', candidates: [] })
+      })
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        kind: 'match',
-        recipeId: 'magic-8-ball',
-        confidence: 0.92,
-        recipe: {
-          id: 'magic-8-ball',
-          label: 'Magic 8-Ball',
-          description: 'Answers questions',
-          capabilities: ['read_commands']
-        }
+        kind: 'ambiguous',
+        candidates: [
+          { recipeId: 'magic-8-ball', label: 'Magic 8-Ball', description: 'Fortune teller' },
+          { recipeId: 'helper', label: 'Ask a person', description: 'Human helper' }
+        ]
       })
     })
   })
   await page.route(/\/api\/v1\/capsules\/build\/compose$/, (route) => {
-    composeBodies.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON()
+    composeBodies.push(body)
+    if (!body.slots?.opening) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          kind: 'needs_slots',
+          slots: [
+            { name: 'opening', type: 'string', question: 'Opening line', required: true },
+            { name: 'count', type: 'number', question: 'Count', required: false }
+          ]
+        })
+      })
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         kind: 'composition',
-        draftId: 'draft-1',
+        draftId: 'draft-2',
         recipeId: 'magic-8-ball',
         recipeVersion: '1.0.0',
         recipe: {
           label: 'Magic 8-Ball',
-          description: 'Answers questions',
+          description: 'Fortune teller',
           capabilities: ['read_commands']
         },
         capabilities: ['read_commands'],
-        slots: {},
+        slots: body.slots,
         provenance: { mode: 'recipe', engineVersion: '0.1.0' }
       })
     })
   })
-  await page.route(/\/api\/v1\/capsules\/build\/preview$/, (route) => {
-    previewBody = route.request().postDataJSON()
+  await page.route(/\/api\/v1\/capsules\/build\/preview$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      kind: 'preview',
+      synthetic: true,
+      sideEffects: false,
+      trigger: 'shake',
+      result: { type: 'text' },
+      effects: [],
+      stateDiffs: []
+    })
+  }))
+  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => {
+    const body = route.request().postDataJSON()
+    compileBodies.push(body)
+    if (body.preview) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          kind: 'preview',
+          ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+          manifest: {
+            capsuleId: 'cap-partial',
+            version: '0.1.0',
+            name: body.name,
+            handle: body.handle || 'magic-8-ball',
+            actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+          }
+        })
+      })
+    }
+    nonPreviewCompiles += 1
+    if (nonPreviewCompiles === 1) {
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'engine_unavailable' } })
+      })
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        kind: 'preview',
-        synthetic: true,
-        sideEffects: false,
-        trigger: 'shake',
-        result: { type: 'text' },
-        effects: [{ type: 'reply-local' }],
-        stateDiffs: []
+        kind: 'compiled',
+        ui: { componentTag: 'x-magic-8-ball', source: previewSource },
+        manifest: {
+          schemaVersion: '1.0',
+          capsuleId: 'cap-partial',
+          version: '1.0.0',
+          name: body.name ?? 'Snake Eyes',
+          handle: body.handle || 'snake-eyes',
+          actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
+        }
       })
-    })
-  })
-  await page.route(/\/api\/v1\/capsules\/cap-new$/, (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      id: 'cap-new',
-      bot_id: 'bot-new',
-      name: 'Magic 8-Ball',
-      handle: 'magic-8-ball',
-      status: 'provisioning',
-      bot_status: 'active'
-    })
-  }))
-  await page.route(/\/api\/v1\/capsules\/cap-new\/versions$/, (route) => {
-    createdVersion = route.request().postDataJSON()
-    return route.fulfill({
-      status: 201,
-      contentType: 'application/json',
-      body: JSON.stringify({ version: '1.0.0', status: 'draft' })
-    })
-  })
-  await page.route(/\/api\/v1\/capsules\/cap-new\/versions\/1\.0\.0\/activate$/, (route) => {
-    activatedVersion = '1.0.0'
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ version: '1.0.0', status: 'active' })
-    })
-  })
-  await page.route(/\/api\/v1\/capsules\/build\/compile$/, (route) => {
-    const body = route.request().postDataJSON()
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(body.preview
-        ? {
-            kind: 'preview',
-            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
-            manifest: {
-              capsuleId: 'cap-new',
-              version: '0.1.0',
-              handle: 'magic-8-ball',
-              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
-            }
-          }
-        : {
-            kind: 'compiled',
-            ui: { componentTag: 'x-magic-8-ball', source: previewSource },
-            manifest: {
-              schemaVersion: '1.0',
-              capsuleId: 'cap-new',
-              version: '1.0.0',
-              name: 'Magic 8-Ball',
-              handle: 'magic-8-ball',
-              actions: [{ name: 'shake', argsSchema: { type: 'object', properties: {} } }]
-            }
-          })
     })
   })
 
   await openApp(page, '/app/?rail=core.bots&list=bots')
-  await expect(page.locator('bots-list-view')).toBeVisible()
   await page.locator('[data-action="new-capsule"]').click()
-  const builder = page.locator('bots-builder-modal')
+  const builder = page.locator('bots-app-builder')
   await expect(builder).toBeVisible()
 
-  await builder.locator('textarea').first().fill('magic 8 ball')
-  await builder.getByRole('button', { name: 'Find a template' }).click()
-  await expect(builder.locator('.bots-builder__status').first()).toContainText('Match complete.')
-  await expect(builder.locator('.bots-builder__section').filter({ hasText: 'Matched template' })).toContainText('Magic 8-Ball')
-  expect(matchBodies).toEqual([{ intent: 'magic 8 ball' }])
+  // Refusal keeps the purpose step open with starters.
+  await builder.locator('.app-builder__input').fill('make coffee')
+  await builder.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(builder.locator('.app-builder__row--assistant').filter({ hasText: "I can't build that yet." })).toBeVisible()
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(3)
 
-  await builder.getByRole('button', { name: 'Build draft', exact: true }).click()
-  await expect(builder.locator('.bots-builder__status').first()).toContainText('Draft ready.')
-  expect(composeBodies[0].intent).toBe('magic 8 ball')
-  expect(composeBodies[0].recipeId).toBe('magic-8-ball')
+  // Ambiguous match asks for a candidate.
+  await builder.locator('.app-builder__input').fill('fortune app')
+  await builder.getByRole('button', { name: 'Send', exact: true }).click()
+  const candidate = builder.locator('[data-candidate="magic-8-ball"]')
+  await expect(candidate).toBeVisible()
+  await expect(builder.locator('[data-candidate="helper"]')).toBeVisible()
+  await candidate.click()
+  await expect(builder.locator('.app-builder__option-field')).toHaveCount(2)
 
-  await builder.getByRole('button', { name: 'Preview', exact: true }).click()
-  await expect(builder.locator('.bots-builder__status').first()).toContainText('Preview ready.')
-  expect(previewBody).toEqual({ draftId: 'draft-1' })
+  // Required/number validation and slot summary bubble.
+  await builder.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(builder.locator('.app-builder__field-error').first()).toHaveText('This field is required.')
+  await builder.locator('[data-slot-field="opening"]').fill('Hi there')
+  await builder.locator('[data-slot-field="count"]').evaluate((element) => {
+    element.type = 'text'
+    element.value = 'abc'
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await builder.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(builder.locator('.app-builder__field-error').filter({ hasText: 'Enter a number.' })).toBeVisible()
+  await builder.locator('[data-slot-field="count"]').fill('3')
+  await builder.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(builder.locator('.app-builder__draft-title')).toHaveText('Magic 8-Ball')
+  await expect(builder.locator('.app-builder__row--user').filter({ hasText: 'Opening line: Hi there · Count: 3' })).toBeVisible()
+  expect(composeBodies.at(-1)?.slots).toEqual({ opening: 'Hi there', count: 3 })
 
-  await builder.locator('[data-action="preview-builder-ui"]').click()
-  await expect(builder.locator('.bots-builder__ui-preview .magic-8-ball')).toBeVisible()
-  await expect(builder.locator('.bots-builder__ui-preview')).toContainText('Ask the Magic 8-Ball')
-  await audit(page, 'capsule builder preview')
+  // Editing options refreshes the draft with the new values.
+  await builder.locator('.app-builder__row--user').filter({ hasText: 'Opening line: Hi there' }).locator('.app-builder__edit-btn').click()
+  await expect(builder.locator('[data-slot-field="opening"]')).toHaveValue('Hi there')
+  await builder.locator('[data-slot-field="opening"]').fill('Hello')
+  await builder.locator('[data-slot-field="count"]').fill('4')
+  await builder.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(builder.locator('.app-builder__draft-title')).toBeVisible()
+  await expect(builder.locator('.app-builder__row--assistant').filter({ hasText: 'Updated — the preview and next steps were refreshed.' })).toBeVisible()
+  expect(composeBodies.at(-1)?.slots).toEqual({ opening: 'Hello', count: 4 })
 
-  await builder.getByLabel('Bot name').fill('Magic 8-Ball')
-  await builder.getByLabel('I approve this bot and its permissions').check()
-  await builder.getByRole('button', { name: 'Create bot' }).click()
+  // Advanced menu: privacy default ephemeral, technical details and handle override.
+  await builder.getByRole('button', { name: 'Advanced', exact: true }).click()
+  const advanced = page.locator('ui-modal', { hasText: 'Technical details' })
+  await expect(advanced).toBeVisible()
+  const tierSelect = advanced.locator('select.c-input')
+  await expect(tierSelect).toHaveValue('ephemeral')
+  await expect(advanced.getByText("It's okay to save this to improve suggestions.")).toBeHidden()
+  await expect(advanced).toContainText('Draft ID')
+  await expect(advanced).toContainText('draft-2')
+  await advanced.locator('input[placeholder="my-app"]').fill('snake-eyes')
+  await tierSelect.selectOption('match_only')
+  await expect(advanced.getByText("It's okay to save this to improve suggestions.")).toBeVisible()
+  await advanced.locator('label.app-builder__check').filter({ hasText: "It's okay to save this to improve suggestions." }).locator('input').check()
+  await advanced.locator('[data-modal-confirm]').click()
+  await expect(advanced).toHaveCount(0)
+
+  await builder.locator('.app-builder__input').fill('Snake Eyes')
+  await builder.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(builder.locator('.app-builder__review')).toContainText('Ready to create Snake Eyes?')
+  const previewCompile = compileBodies.filter((entry) => entry.preview).at(-1)
+  expect(previewCompile).toMatchObject({ name: 'Snake Eyes', handle: 'snake-eyes', telemetryTier: 'match_only', telemetryConsent: true })
+
+  // Partial failure keeps the created app and retries setup idempotently.
+  await builder.getByRole('button', { name: 'Approve and create app' }).click()
+  const partialCard = builder.locator('.app-builder__row--assistant').filter({ hasText: "The app was created, but setup didn't finish." })
+  await expect(partialCard).toBeVisible()
+  await expect(partialCard.getByRole('button', { name: 'Retry setup' })).toBeVisible()
+  await expect(partialCard.getByRole('button', { name: 'View app' })).toBeVisible()
+  expect(deployBody?.name).toBe('Snake Eyes')
+  expect(deployBody?.handle).toBe('snake-eyes')
+  expect(partialVersion).toBeNull()
+  await audit(page, 'app builder partial setup')
+  await partialCard.getByRole('button', { name: 'Retry setup' }).click()
+  const doneCard = builder.locator('.app-builder__row--assistant').filter({ hasText: 'Snake Eyes is ready.' })
+  await expect(doneCard).toBeVisible()
+  expect(nonPreviewCompiles).toBe(2)
+  expect(partialVersion?.capsuleId).toBe('cap-partial')
+  expect(partialVersion?.version).toBe('1.0.0')
+
+  await doneCard.getByRole('button', { name: 'View app' }).click()
   await expect(builder).toHaveCount(0)
-  expect(deployBody?.name).toBe('Magic 8-Ball')
-  expect(deployBody?.draft_id).toBe('draft-1')
-  expect(deployBody?.approved_composition?.kind).toBe('composition')
-  expect(createdVersion?.capsuleId).toBe('cap-new')
-  expect(createdVersion?.version).toBe('1.0.0')
-  expect(activatedVersion).toBe('1.0.0')
+  await expect(page.locator('bots-detail-view')).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('detail')).toBe('bot-detail')
+  expect(new URL(page.url()).searchParams.get('id')).toBe('cap-partial')
+})
+
+test('app builder voice input supports press-hold, hands-free, cancel, local transcription and retries @chat @a11y', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-app-builder')
+  await expect(builder).toBeVisible()
+  const mic = builder.locator('.app-builder__mic')
+  await expect(mic).toBeVisible()
+  const micBox = await mic.boundingBox()
+  expect(micBox?.width).toBeGreaterThanOrEqual(44)
+  expect(micBox?.height).toBeGreaterThanOrEqual(44)
+
+  await page.evaluate(() => {
+    const builder = document.querySelector('bots-app-builder')
+    const transcription = builder._resolvedClientContext.transcription
+    window.__sttCalls = []
+    window.__sttBlobs = []
+    window.__sttAttempt = 0
+    window.__sttMode = 'success'
+    transcription.transcribe = async (blob, options) => {
+      window.__sttCalls.push({ language: options.language, durationMs: options.durationMs, mode: options.mode })
+      window.__sttBlobs.push(blob)
+      window.__sttAttempt += 1
+      options.onProgress?.({ stage: 'downloading', loadedBytes: 50, totalBytes: 100 })
+      if (window.__sttMode === 'errorOnce' && window.__sttAttempt === 1) {
+        throw new Error('transcription_manifest_unavailable:offline')
+      }
+      if (window.__sttMode === 'error') {
+        throw new Error('transcription_model_unavailable:tinyasr')
+      }
+      if (window.__sttMode === 'errorOnce') {
+        return { text: 'Recovered transcript', mode: 'fast' }
+      }
+      return await new Promise((resolve, reject) => {
+        window.__sttResolve = resolve
+        options.signal?.addEventListener('abort', () => {
+          reject(Object.assign(new Error('transcription_aborted'), { name: 'AbortError' }))
+        }, { once: true })
+      })
+    }
+  })
+
+  // Slide-left cancel discards the recording without transcribing.
+  const box = await mic.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2)
+  await expect(builder.locator('.app-builder__voice-hint')).toHaveText('Release to cancel')
+  await page.mouse.up()
+  await expect(builder.locator('[data-action="stop-voice"]')).toHaveCount(0)
+  await expect(builder.locator('.app-builder__voice-status')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__sttCalls.length)).toBe(0)
+
+  // Quick tap is hands-free; explicit Stop transcribes while typing stays available.
+  await mic.click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await expect(builder.locator('.app-builder__voice-hint')).toHaveText('Tap to stop')
+  await page.waitForTimeout(650)
+  await builder.locator('[data-action="stop-voice"]').click()
+  await expect(builder.locator('.app-builder__voice-status')).toContainText('Preparing speech model… 50%')
+  const input = builder.locator('.app-builder__input')
+  await expect(input).toBeEnabled()
+  await input.fill('Hi brave world')
+  await input.evaluate((element) => element.setSelectionRange(3, 8))
+  await page.evaluate(() => { window.__sttResolve({ text: 'magic', mode: 'fast' }) })
+  await expect(input).toHaveValue('Hi magic world')
+  await expect(builder.locator('.app-builder__voice-status')).toHaveCount(0)
+  await expect(builder.locator('.app-builder__hint')).toHaveText('Transcribed on this device — edit before sending.')
+  expect(await page.evaluate(() => window.__sttCalls.length)).toBe(1)
+  expect(await page.evaluate(() => window.__sttCalls[0].mode)).toBe('fast')
+
+  // Transcription failure offers retry on the same recording and all recovery actions.
+  await page.evaluate(() => { window.__sttMode = 'errorOnce'; window.__sttAttempt = 0 })
+  await mic.click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(650)
+  await builder.locator('[data-action="stop-voice"]').click()
+  await expect(builder.locator('.app-builder__voice-status')).toContainText("Couldn't load the transcription models.")
+  for (const action of ['retry-transcription', 'record-again', 'discard-recording', 'open-transcription-settings']) {
+    await expect(builder.locator(`[data-action="${action}"]`)).toBeVisible()
+  }
+  await builder.locator('[data-action="retry-transcription"]').click()
+  await expect(builder.locator('.app-builder__voice-status')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__sttCalls.length)).toBe(3)
+  expect(await page.evaluate(() => window.__sttBlobs.length === 3 && window.__sttBlobs[1] === window.__sttBlobs[2])).toBe(true)
+  await expect(input).toHaveValue(/Recovered transcript/)
+
+  // Discard drops the failed recording and restores the idle composer.
+  await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
+  await mic.click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(650)
+  await builder.locator('[data-action="stop-voice"]').click()
+  await expect(builder.locator('[data-action="discard-recording"]')).toBeVisible()
+  await builder.locator('[data-action="discard-recording"]').click()
+  await expect(builder.locator('.app-builder__voice-status')).toHaveCount(0)
+  await expect(builder.locator('.app-builder__voice')).toBeHidden()
+
+  // Record again starts a fresh capture from the failure state.
+  await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
+  await mic.click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(650)
+  await builder.locator('[data-action="stop-voice"]').click()
+  await expect(builder.locator('[data-action="record-again"]')).toBeVisible()
+  await builder.locator('[data-action="record-again"]').click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await builder.locator('[data-action="cancel-voice"]').click()
+  await expect(builder.locator('.app-builder__voice')).toBeHidden()
+
+  // Model errors link to Settings → Transcription.
+  await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
+  await mic.click()
+  await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(650)
+  await builder.locator('[data-action="stop-voice"]').click()
+  await expect(builder.locator('[data-action="open-transcription-settings"]')).toBeVisible()
+  await builder.locator('[data-action="open-transcription-settings"]').click()
+  await expect(builder).toHaveCount(0)
+  await expect(page).toHaveURL(/detail=settings-section/)
+  await expect(page).toHaveURL(/id=transcription/)
+})
+
+test('app builder close and back discarding follows progress rules @chat', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  const builder = page.locator('bots-app-builder')
+  const open = async () => {
+    await page.locator('[data-action="new-capsule"]').click()
+    await expect(builder).toBeVisible()
+  }
+
+  await open()
+  await builder.locator('.app-builder__header [aria-label="Close"]').click()
+  await expect(builder).toHaveCount(0)
+
+  await open()
+  await builder.locator('.app-builder__input').fill('hello')
+  await builder.locator('.app-builder__header [aria-label="Close"]').click()
+  const discard = page.locator('ui-modal', { hasText: 'Discard this app?' })
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(discard).toHaveCount(0)
+  await expect(builder).toBeVisible()
+  await expect(builder.locator('.app-builder__input')).toHaveValue('hello')
+
+  await builder.locator('.app-builder__header [aria-label="Back"]').click()
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(builder).toHaveCount(0)
+
+  await open()
+  await builder.locator('.app-builder__header [aria-label="Back"]').click()
+  await expect(builder).toHaveCount(0)
+})
+
+test('app builder hides the mic when recording is unsupported @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: undefined })
+  })
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-app-builder')
+  await expect(builder).toBeVisible()
+  await expect(builder.locator('.app-builder__mic')).toBeHidden()
 })
 
 test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @responsive', async ({ page }) => {

@@ -756,7 +756,7 @@
           return {
             id,
             isBot,
-            name: String(aliases.get(id) ?? member.display_name ?? member.handle ?? member.user_id ?? member.bot_id ?? member.id ?? (isBot ? 'Bot' : 'Member'))
+            name: String(aliases.get(id) ?? member.display_name ?? member.handle ?? member.user_id ?? member.bot_id ?? member.id ?? (isBot ? 'App' : 'Member'))
           }
         })
         .filter((user) => user.id !== self && user.id !== 'You' && user.name)

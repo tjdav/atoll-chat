@@ -1,0 +1,2456 @@
+<template id="bots-app-builder">
+  <div class="app-builder__scrim" ref="scrimEl">
+    <section class="app-builder__shell" ref="shellEl" role="dialog" aria-modal="true" aria-labelledby="app-builder-heading">
+      <header class="app-builder__header">
+        <button type="button" class="c-btn--icon app-builder__icon-btn" ref="backBtn" aria-label="{{ backLabel }}">
+          <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
+        </button>
+        <div class="app-builder__identity">
+          <img class="app-builder__avatar" src="/atoll-logo.svg" alt="" aria-hidden="true" width="28" height="28">
+          <div class="app-builder__heading">
+            <h1 class="app-builder__title" id="app-builder-heading">{{ title }}</h1>
+            <p class="app-builder__subtitle">{{ subtitle }}</p>
+          </div>
+        </div>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm app-builder__advanced-btn" ref="advancedBtn">{{ advancedLabel }}</button>
+        <button type="button" class="c-btn--icon app-builder__icon-btn" ref="closeBtn" aria-label="{{ closeLabel }}">
+          <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+        </button>
+      </header>
+      <div class="app-builder__transcript" ref="transcriptEl" role="log" aria-live="polite" aria-relevant="additions text" aria-label="{{ transcriptLabel }}" tabindex="0"></div>
+      <div class="app-builder__footer" ref="footerEl">
+        <div class="app-builder__voice" ref="voiceEl" hidden></div>
+        <p class="app-builder__voice-error" ref="voiceErrorEl" role="alert" hidden></p>
+        <form class="app-builder__composer" ref="composerForm">
+          <div class="app-builder__field">
+            <button type="button" class="app-builder__mic" ref="micBtn" aria-label="{{ recordLabel }}">
+              <ui-icon name="microphone" size="sm" aria-hidden="true"></ui-icon>
+            </button>
+            <textarea class="app-builder__input" ref="inputEl" rows="1" placeholder="{{ inputPlaceholder }}" aria-label="{{ inputLabel }}"></textarea>
+          </div>
+          <button type="submit" class="app-builder__send" ref="sendBtn" aria-label="{{ sendLabel }}">
+            <ui-icon name="send-square" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon>
+          </button>
+        </form>
+        <p class="app-builder__hint" ref="hintEl" hidden></p>
+      </div>
+      <section class="app-builder__sheet" ref="previewSheetEl" hidden role="dialog" aria-modal="true" aria-label="{{ previewSheetTitle }}">
+        <header class="app-builder__sheet-header">
+          <button type="button" class="c-btn--icon app-builder__icon-btn" ref="previewBackBtn" aria-label="{{ backLabel }}">
+            <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
+          </button>
+          <h2 class="app-builder__sheet-title">{{ previewSheetTitle }}</h2>
+          <button type="button" class="c-btn--icon app-builder__icon-btn" ref="previewCloseBtn" aria-label="{{ closeLabel }}">
+            <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+          </button>
+        </header>
+        <div class="app-builder__sheet-body" ref="previewSheetBody"></div>
+      </section>
+    </section>
+  </div>
+</template>
+
+<style>
+  :host { display: block; position: fixed; inset: 0; }
+  [hidden] { display: none !important; }
+  .app-builder__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-scrim);
+  }
+  .app-builder__shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(680px, 100%);
+    height: min(760px, 88dvh);
+    max-height: 88dvh;
+    overflow: hidden;
+    border-radius: var(--radius-modal);
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-modal);
+  }
+  .app-builder__header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--header-height);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-divider) 60%, transparent);
+    background: var(--color-surface-1);
+    box-shadow: var(--shadow-float);
+    z-index: 2;
+  }
+  .app-builder__icon-btn {
+    flex: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-lg);
+  }
+  .app-builder__icon-btn:hover { color: var(--color-text-primary); }
+  .app-builder__identity {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .app-builder__avatar {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: contain;
+    background: var(--color-accent-tint);
+  }
+  .app-builder__heading { min-width: 0; display: flex; flex-direction: column; }
+  .app-builder__title {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+  }
+  .app-builder__subtitle {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+  .app-builder__advanced-btn { flex: none; }
+  .app-builder__transcript {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    background: var(--color-surface-1);
+    outline: none;
+  }
+  .app-builder__row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    width: 100%;
+  }
+  .app-builder__row--user { justify-content: flex-end; }
+  .app-builder__row-avatar {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: contain;
+    background: var(--color-accent-tint);
+  }
+  .app-builder__stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    max-width: min(84%, 600px);
+    min-width: 0;
+  }
+  .app-builder__stack--user { align-items: flex-end; }
+  .app-builder__bubble {
+    max-width: 100%;
+    padding: var(--space-3);
+    border-radius: var(--radius-bubble);
+    border-bottom-left-radius: var(--radius-bubble-inner);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-panel);
+    font-size: var(--font-size-base);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+  }
+  .app-builder__row--user .app-builder__bubble {
+    border-bottom-left-radius: var(--radius-bubble);
+    border-bottom-right-radius: var(--radius-bubble-inner);
+    background: var(--color-accent-contrast);
+    color: var(--color-text-inverse);
+    box-shadow: var(--shadow-panel);
+  }
+  .app-builder__row--user .app-builder__stack { max-width: min(82%, 560px); }
+  .app-builder__row--card .app-builder__stack { max-width: min(94%, 620px); width: 100%; }
+  .app-builder__bubble--card { width: 100%; }
+  .app-builder__sender {
+    margin: 0 0 2px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+  }
+  .app-builder__message { margin: 0; white-space: pre-wrap; }
+  .app-builder__draft-title { margin: var(--space-1) 0 0; font-weight: var(--font-weight-semibold); }
+  .app-builder__draft-desc { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .app-builder__edit-btn {
+    border: 0;
+    background: transparent;
+    color: var(--color-accent-text);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    padding: var(--space-1) 0;
+    min-height: 32px;
+    cursor: pointer;
+  }
+  .app-builder__edit-btn:hover { text-decoration: underline; }
+  .app-builder__edit-btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-control); }
+  .app-builder__starters { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+  .app-builder__starter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .app-builder__starter:hover { border-color: var(--color-accent-500); }
+  .app-builder__starter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .app-builder__starter-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .app-builder__starter-desc { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .app-builder__working { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .app-builder__working ui-spinner { flex: none; }
+  .app-builder__card-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .app-builder__card-text { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .app-builder__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  .app-builder__form { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
+  .app-builder__option-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .app-builder__field-label { font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .app-builder__field-hint { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .app-builder__field-error { margin: 0; color: var(--color-danger-text); font-size: var(--font-size-xs); }
+  .app-builder__check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--font-size-sm); color: var(--color-text-primary); cursor: pointer; }
+  .app-builder__check input { width: 22px; height: 22px; flex: none; }
+  .app-builder__review { display: flex; flex-direction: column; gap: var(--space-3); }
+  .app-builder__section-label { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: 0.02em; }
+  .app-builder__preview-card { position: relative; min-height: 120px; max-height: 260px; overflow: auto; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); }
+  .app-builder__preview-mount { min-width: 0; }
+  .app-builder__preview-status { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .app-builder__preview-status[data-error="true"] { color: var(--color-danger-text); }
+  .app-builder__permissions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+  .app-builder__permission { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .app-builder__permission ui-icon { flex: none; color: var(--color-success); margin-top: 2px; }
+  .app-builder__error { margin: 0; color: var(--color-danger-text); font-size: var(--font-size-sm); }
+  .app-builder__footer {
+    position: relative;
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4) max(var(--space-3), var(--safe-area-inset-bottom));
+    border-top: 1px solid var(--color-divider);
+    background: var(--color-surface-1);
+    z-index: 2;
+  }
+  .app-builder__composer { display: flex; align-items: flex-end; gap: var(--space-2); }
+  .app-builder__field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-1);
+    min-height: 48px;
+    padding: var(--space-1) var(--space-2);
+    border-radius: 24px;
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-float);
+  }
+  .app-builder__field:has(.app-builder__input:focus) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .app-builder__mic {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .app-builder__mic:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .app-builder__mic[data-recording="true"] { background: var(--color-danger); color: var(--color-text-inverse); }
+  .app-builder__mic:disabled { opacity: 0.45; cursor: default; }
+  .app-builder__input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 132px;
+    padding: var(--space-2) 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    line-height: var(--line-height-body);
+    resize: none;
+  }
+  .app-builder__input:focus, .app-builder__input:focus-visible { outline: none !important; }
+  .app-builder__send {
+    width: 44px;
+    height: 44px;
+    margin-block: var(--space-1);
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--color-accent-contrast);
+    color: var(--color-text-inverse);
+    cursor: pointer;
+  }
+  .app-builder__send:disabled { opacity: 0.45; cursor: not-allowed; }
+  .app-builder__hint { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .app-builder__hint[data-error="true"] { color: var(--color-danger-text); }
+  .app-builder__voice-error { margin: var(--space-2) 0 0; color: var(--color-danger-text); font-size: var(--font-size-xs); }
+  .app-builder__voice {
+    position: absolute;
+    inset-inline: var(--space-4);
+    bottom: calc(100% - var(--space-2));
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-float);
+    font-size: var(--font-size-xs);
+  }
+  .app-builder__voice-timer { font-family: var(--font-mono); font-weight: var(--font-weight-semibold); min-width: 4ch; }
+  .app-builder__voice-live { flex: 1; min-width: 60px; display: flex; align-items: center; gap: 2px; height: 24px; overflow: hidden; }
+  .app-builder__voice-live span { width: 3px; border-radius: 2px; background: var(--color-accent-500); min-height: 2px; }
+  .app-builder__voice-hint { color: var(--color-text-muted); }
+  .app-builder__voice-hint[data-cancel="true"] { color: var(--color-danger-text); font-weight: var(--font-weight-semibold); }
+  .app-builder__voice-status { flex: 1; min-width: 120px; color: var(--color-text-muted); }
+  .app-builder__voice-actions { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+  .app-builder__sheet {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+  }
+  .app-builder__sheet-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--header-height);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-divider);
+    background: var(--color-surface-1);
+    box-shadow: var(--shadow-float);
+  }
+  .app-builder__sheet-title { flex: 1; margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+  .app-builder__sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .app-builder__sheet-body .app-builder__preview-card { max-height: none; min-height: 200px; flex: 1; }
+  .app-builder__advanced-panel { display: flex; flex-direction: column; gap: var(--space-4); text-align: start; }
+  .app-builder__advanced-panel .c-field { display: flex; flex-direction: column; gap: var(--space-1); }
+  .app-builder__tech { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .app-builder__tech-row { display: flex; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
+  @media (max-width: 767px) {
+    .app-builder__scrim { display: block; padding: 0; background: var(--color-surface-1); }
+    .app-builder__shell {
+      width: 100%;
+      height: 100dvh;
+      max-height: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .app-builder__header { padding-top: calc(var(--space-2) + var(--safe-area-inset-top)); }
+    .app-builder__sheet-header { padding-top: calc(var(--space-2) + var(--safe-area-inset-top)); }
+    .app-builder__footer { padding-bottom: max(var(--space-3), var(--safe-area-inset-bottom)); }
+    .app-builder__advanced-btn { padding-inline: var(--space-2); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app-builder__starter, .app-builder__mic, .app-builder__send { transition: none; }
+  }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    title: ({ i18n }) => i18n.t('bots.appBuilderTitle'),
+    subtitle: ({ i18n }) => i18n.t('bots.appBuilderSubtitle'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    advancedLabel: ({ i18n }) => i18n.t('bots.appBuilderAdvanced'),
+    recordLabel: ({ i18n }) => i18n.t('bots.appBuilderRecordVoice'),
+    inputPlaceholder: ({ i18n }) => i18n.t('bots.appBuilderInputPurpose'),
+    inputLabel: ({ i18n }) => i18n.t('bots.appBuilderInputLabel'),
+    sendLabel: ({ i18n }) => i18n.t('bots.appBuilderSend'),
+    transcriptLabel: ({ i18n }) => i18n.t('bots.appBuilderTranscriptLabel'),
+    previewSheetTitle: ({ i18n }) => i18n.t('bots.appBuilderPreviewSheetTitle')
+  }
+
+  export async function client ({ refs, router, bot, capsule, chat, transcription, settings, i18n, signal }) {
+    const {
+      buildComposeRequest,
+      buildDeployRequest,
+      buildInitialCompileRequest,
+      buildPreviewRequest,
+      buildTelemetryPayload,
+      buildUiPreviewCompileRequest,
+      collectSlotValues,
+      normalizeMatch,
+      slotQuestions,
+      summarizeComposition,
+      summarizePreview,
+      validateTelemetrySelection
+    } = await import('../../../lib/bot/builder.js')
+    const {
+      STARTER_TEMPLATES,
+      formatSlotAnswerSummary,
+      formatTranscriptionProgress,
+      nextStageAfterCompose,
+      permissionItems,
+      resolveMatchAction,
+      suggestAppName,
+      validateAppName
+    } = await import('../../../lib/bot/app-builder.js')
+    const { friendlyBotError } = await import('../../../lib/bot/error-copy.js')
+    const { loadCapsulePrimitiveComponents } = await import('../../../lib/bot/capsule-primitives.js')
+    const { classifyTranscriptionError } = await import('../../../lib/transcription/errors.js')
+    const {
+      createVoiceRecorder,
+      formatDuration,
+      isVoiceRecordingSupported
+    } = await import('../../../lib/media/recorder.js')
+
+    const scrimEl = refs('scrimEl')
+    const shellEl = refs('shellEl')
+    const backBtn = refs('backBtn')
+    const advancedBtn = refs('advancedBtn')
+    const closeBtn = refs('closeBtn')
+    const transcriptEl = refs('transcriptEl')
+    const footerEl = refs('footerEl')
+    const voiceEl = refs('voiceEl')
+    const voiceErrorEl = refs('voiceErrorEl')
+    const composerForm = refs('composerForm')
+    const micBtn = refs('micBtn')
+    const inputEl = refs('inputEl')
+    const sendBtn = refs('sendBtn')
+    const hintEl = refs('hintEl')
+    const previewSheetEl = refs('previewSheetEl')
+    const previewSheetBody = refs('previewSheetBody')
+    const previewBackBtn = refs('previewBackBtn')
+    const previewCloseBtn = refs('previewCloseBtn')
+
+    const t = (key, vars) => i18n.t(key, vars)
+    const locale = () => (i18n.locale === 'fr' ? 'fr' : (i18n.locale || undefined))
+
+    const createElement = (tag, className = '', text = '') => {
+      const node = document.createElement(tag)
+      if (className) node.className = className
+      if (text !== '') node.textContent = text
+      return node
+    }
+    const createIcon = (name, size = 'sm') => {
+      const icon = document.createElement('ui-icon')
+      icon.setAttribute('name', name)
+      icon.setAttribute('size', size)
+      icon.setAttribute('aria-hidden', 'true')
+      return icon
+    }
+    const createGuideAvatar = () => {
+      const img = document.createElement('img')
+      img.className = 'app-builder__row-avatar'
+      img.src = '/atoll-logo.svg'
+      img.alt = ''
+      img.setAttribute('aria-hidden', 'true')
+      img.width = 28
+      img.height = 28
+      return img
+    }
+
+    let history = []
+    let nextId = 1
+    let stage = 'purpose'
+    let busy = false
+    let creating = false
+    let intent = ''
+    let selectedRecipeId = null
+    let match = null
+    let compose = null
+    let summary = null
+    let preview = null
+    let previewUi = null
+    let previewError = ''
+    let previewHandle = null
+    let previewOpen = false
+    let previewGen = 0
+    let renderGen = 0
+    let questions = []
+    let slotValues = {}
+    let optionDraft = {}
+    let optionErrors = {}
+    let appName = ''
+    let handleOverride = ''
+    let telemetryState = { tier: 'ephemeral', consent: false, previewAcknowledged: false }
+    let deployed = null
+    let createdCapsule = null
+    let workingText = ''
+    let workingTextEl = null
+    let errorText = ''
+    let errorRetry = null
+    let reviewError = ''
+    let setupError = ''
+    let editingPurpose = false
+    let composerHint = { text: '', error: false }
+    let nestedDialogs = new Set()
+    let previewStatusEl = null
+    let pendingRefreshNotice = false
+
+    // Voice / STT state
+    let voiceMode = 'idle'
+    let voiceSeq = 0
+    let handsFree = false
+    let pendingRelease = null
+    let recorder = null
+    let voiceAbort = null
+    let lastRecording = null
+    let voiceError = ''
+    let voiceErrorIsModel = false
+    let voiceElapsed = 0
+    let pressStartedAt = 0
+    let pressStartX = 0
+    let recordingAtPress = false
+    let cancelling = false
+    let voiceTimerEl = null
+    let voiceLiveEl = null
+    let voiceStatusEl = null
+    let voiceHintEl = null
+    let transcriptSelection = null
+
+    const sttSupported = (() => {
+      if (!isVoiceRecordingSupported()) return false
+      const modes = transcription.modes()
+      return Array.isArray(modes) && modes.includes('fast')
+    })()
+
+    const addHistory = (entry) => {
+      const item = { id: nextId++, ...entry }
+      history.push(item)
+      return item
+    }
+
+    const hasProgress = () => Boolean(
+      history.some((entry) => entry.role === 'user') ||
+      (stage === 'purpose' || stage === 'name') && inputEl.value.trim() ||
+      match || compose || preview || previewUi || questions.length ||
+      deployed || createdCapsule
+    )
+
+    const clearDraft = ({ keepMatch = false, keepName = false } = {}) => {
+      compose = null
+      summary = null
+      preview = null
+      previewUi = null
+      previewError = ''
+      questions = []
+      slotValues = {}
+      optionDraft = {}
+      optionErrors = {}
+      reviewError = ''
+      setupError = ''
+      errorText = ''
+      errorRetry = null
+      deployed = null
+      createdCapsule = null
+      creating = false
+      if (!keepMatch) {
+        match = null
+        selectedRecipeId = null
+        intent = ''
+      }
+      if (!keepName) {
+        appName = ''
+      }
+    }
+
+    const setComposerHint = (text, error = false) => {
+      composerHint = { text: text || '', error: Boolean(error) }
+      renderComposerHint()
+    }
+
+    const renderComposerHint = () => {
+      hintEl.hidden = !composerHint.text
+      hintEl.textContent = composerHint.text
+      if (composerHint.error) hintEl.dataset.error = 'true'
+      else delete hintEl.dataset.error
+    }
+
+    const destroyPreview = () => {
+      previewGen += 1
+      try { previewHandle?.destroy?.() } catch {}
+      previewHandle = null
+      previewStatusEl = null
+    }
+
+    const previewSourceFrom = (compiled) => {
+      if (compiled?.kind !== 'preview' || !compiled?.ui?.source) return null
+      const manifest = compiled.manifest ?? null
+      const tag = compiled.ui.componentTag || `x-${String(manifest?.handle ?? 'app').replace(/[^a-z0-9-]/gi, '-').toLowerCase()}`
+      return { source: compiled.ui.source, tag, manifest }
+    }
+
+    const mountPreviewInto = async (container, statusEl = null) => {
+      if (!previewUi) return false
+      destroyPreview()
+      previewStatusEl = statusEl
+      const generation = ++previewGen
+      try {
+        const validation = capsule.validateSource(previewUi.source, previewUi.tag, { manifest: previewUi.manifest })
+        if (!validation.valid) throw new Error('preview_validation_failed')
+        await loadCapsulePrimitiveComponents(validation.ast)
+        if (signal.aborted || generation !== previewGen) return false
+        container.querySelector?.(':scope > .app-builder__preview-mount')?.remove()
+        const mount = createElement('div', 'app-builder__preview-mount')
+        if (statusEl && statusEl.parentNode === container) container.insertBefore(mount, statusEl)
+        else container.appendChild(mount)
+        const handle = capsule.mount({
+          container: mount,
+          tag: previewUi.tag,
+          source: previewUi.source,
+          manifest: previewUi.manifest,
+          state: {},
+          actions: {},
+          onAction: (event) => {
+            if (statusEl) {
+              statusEl.textContent = t('bots.builderPreviewUiAction', { action: event?.action ?? '' })
+              delete statusEl.dataset.error
+            }
+          },
+          onError: (failure) => {
+            if (statusEl) {
+              statusEl.dataset.error = 'true'
+              statusEl.textContent = failure?.error ?? failure?.errors?.[0]?.message ?? t('bots.builderPreviewUiFailed')
+            }
+          }
+        })
+        if (!handle?.mounted) throw new Error(handle?.error ?? 'preview_mount_failed')
+        if (generation !== previewGen) {
+          try { handle.destroy?.() } catch {}
+          return false
+        }
+        previewHandle = handle
+        if (statusEl) {
+          statusEl.textContent = t('bots.builderPreviewUiReady')
+          delete statusEl.dataset.error
+        }
+        return true
+      } catch (err) {
+        if (statusEl) {
+          statusEl.dataset.error = 'true'
+          statusEl.textContent = friendlyBotError(i18n, err, 'bots.builderPreviewUiFailed')
+        }
+        return false
+      }
+    }
+
+    const sheetBackground = () => [
+      shellEl.querySelector('.app-builder__header'),
+      transcriptEl,
+      footerEl
+    ].filter(Boolean)
+
+    const closePreviewSheet = () => {
+      if (!previewOpen) return
+      previewOpen = false
+      destroyPreview()
+      previewSheetEl.hidden = true
+      previewSheetBody.replaceChildren()
+      for (const element of sheetBackground()) element.inert = false
+      renderAll({ forceScroll: false })
+      requestAnimationFrame(() => {
+        if (signal.aborted) return
+        transcriptEl.querySelector('[data-action="open-preview"]')?.focus?.({ preventScroll: true })
+      })
+    }
+
+    const openPreviewSheet = async () => {
+      if (!previewUi || previewOpen) return
+      previewOpen = true
+      previewSheetEl.hidden = false
+      for (const element of sheetBackground()) element.inert = true
+      previewSheetBody.replaceChildren()
+      const card = createElement('div', 'app-builder__preview-card')
+      const status = createElement('p', 'app-builder__preview-status')
+      status.setAttribute('role', 'status')
+      card.appendChild(status)
+      previewSheetBody.appendChild(card)
+      await mountPreviewInto(card, status)
+      previewBackBtn.focus({ preventScroll: true })
+    }
+
+    const renderUserEntry = (entry, index) => {
+      const row = createElement('div', 'app-builder__row app-builder__row--user')
+      const stack = createElement('div', 'app-builder__stack app-builder__stack--user')
+      const bubble = createElement('div', 'app-builder__bubble')
+      const text = createElement('p', 'app-builder__message', entry.text)
+      bubble.appendChild(text)
+      stack.appendChild(bubble)
+      const editable = entry.stage && !busy && !creating && !deployed && !createdCapsule && stage !== 'done' && stage !== 'partial_error'
+      if (editable) {
+        const editBtn = createElement('button', 'app-builder__edit-btn', t('bots.appBuilderEdit'))
+        editBtn.type = 'button'
+        editBtn.dataset.action = 'edit-answer'
+        editBtn.setAttribute('aria-label', t('bots.appBuilderEditAnswer'))
+        editBtn.addEventListener('click', () => {
+          if (busy || creating) return
+          editEntry(index)
+        }, { signal })
+        stack.appendChild(editBtn)
+      }
+      row.appendChild(stack)
+      return row
+    }
+
+    const renderAssistantBubble = (child, { card = false } = {}) => {
+      const row = createElement('div', card ? 'app-builder__row app-builder__row--assistant app-builder__row--card' : 'app-builder__row app-builder__row--assistant')
+      row.appendChild(createGuideAvatar())
+      const stack = createElement('div', 'app-builder__stack')
+      const bubble = createElement('div', `app-builder__bubble${card ? ' app-builder__bubble--card' : ''}`)
+      const sender = createElement('p', 'app-builder__sender', t('bots.appBuilderGuide'))
+      bubble.appendChild(sender)
+      if (child) bubble.appendChild(child)
+      stack.appendChild(bubble)
+      row.appendChild(stack)
+      return row
+    }
+
+    const renderHistoryEntry = (entry, index) => {
+      if (entry.role === 'user') return renderUserEntry(entry, index)
+      if (entry.kind === 'draft') {
+        const wrap = createElement('div')
+        wrap.appendChild(createElement('p', 'app-builder__message', entry.text || t('bots.appBuilderDraftHeading')))
+        if (entry.label) wrap.appendChild(createElement('p', 'app-builder__draft-title', entry.label))
+        if (entry.description) wrap.appendChild(createElement('p', 'app-builder__draft-desc', entry.description))
+        return renderAssistantBubble(wrap)
+      }
+      return renderAssistantBubble(createElement('p', 'app-builder__message', entry.text || ''))
+    }
+
+    const renderStarters = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderStartersLabel')))
+      const list = createElement('div', 'app-builder__starters')
+      for (const starter of STARTER_TEMPLATES) {
+        const btn = createElement('button', 'app-builder__starter')
+        btn.type = 'button'
+        btn.dataset.starter = starter.intent
+        btn.disabled = Boolean(busy)
+        btn.appendChild(createElement('span', 'app-builder__starter-title', t(starter.key)))
+        btn.appendChild(createElement('span', 'app-builder__starter-desc', t(starter.descKey)))
+        btn.addEventListener('click', () => {
+          if (busy) return
+          void submitPurpose({ text: t(starter.key), rawIntent: starter.intent })
+        }, { signal })
+        list.appendChild(btn)
+      }
+      wrap.appendChild(list)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderChooseTemplate = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderChooseTemplate')))
+      wrap.appendChild(createElement('p', 'app-builder__card-text', t('bots.appBuilderChooseTemplateHint')))
+      const list = createElement('div', 'app-builder__starters')
+      for (const candidate of match?.candidates ?? []) {
+        const btn = createElement('button', 'app-builder__starter')
+        btn.type = 'button'
+        btn.disabled = Boolean(busy)
+        btn.dataset.candidate = candidate.recipeId
+        btn.appendChild(createElement('span', 'app-builder__starter-title', candidate.label || candidate.recipeId))
+        if (candidate.description) btn.appendChild(createElement('span', 'app-builder__starter-desc', candidate.description))
+        btn.addEventListener('click', () => {
+          if (busy) return
+          void chooseCandidate(candidate)
+        }, { signal })
+        list.appendChild(btn)
+      }
+      wrap.appendChild(list)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderOptions = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderOptionsHeading')))
+      const form = createElement('form', 'app-builder__form')
+      form.noValidate = true
+      const controls = new Map()
+      for (const question of questions) {
+        const field = createElement(question.type === 'boolean' ? 'div' : 'label', 'app-builder__option-field')
+        if (question.type !== 'boolean') {
+          const label = createElement('span', 'app-builder__field-label', question.question || question.name)
+          field.appendChild(label)
+        }
+        let control = null
+        if (question.type === 'select') {
+          control = document.createElement('select')
+          control.className = 'c-input'
+          for (const choice of question.options ?? []) {
+            const opt = document.createElement('option')
+            opt.value = String(choice)
+            opt.textContent = String(choice)
+            control.appendChild(opt)
+          }
+          control.value = String(optionDraft[question.name] ?? question.default ?? question.options?.[0] ?? '')
+        } else if (question.type === 'boolean') {
+          const check = createElement('label', 'app-builder__check')
+          control = document.createElement('input')
+          control.type = 'checkbox'
+          control.checked = Boolean(optionDraft[question.name] ?? question.default)
+          check.append(control, createElement('span', '', question.question || question.name))
+          field.replaceChildren(check)
+        } else {
+          control = document.createElement('input')
+          control.className = 'c-input'
+          control.type = question.type === 'number' ? 'number' : 'text'
+          control.value = optionDraft[question.name] ?? question.default ?? ''
+        }
+        if (control) {
+          control.name = question.name
+          control.dataset.slotField = question.name
+          if (question.required) control.setAttribute('required', '')
+          else control.removeAttribute('required')
+          if (optionErrors[question.name]) control.setAttribute('aria-invalid', 'true')
+          const update = () => {
+            if (question.type === 'boolean') optionDraft[question.name] = Boolean(control.checked)
+            else optionDraft[question.name] = control.value
+          }
+          control.addEventListener('input', update, { signal })
+          control.addEventListener('change', update, { signal })
+          controls.set(question.name, control)
+          if (question.type !== 'boolean') field.appendChild(control)
+        }
+        if (question.hint) field.appendChild(createElement('p', 'app-builder__field-hint', question.hint))
+        const errorEl = createElement('p', 'app-builder__field-error', optionErrors[question.name] ? t(optionErrors[question.name]) : '')
+        errorEl.hidden = !optionErrors[question.name]
+        field.appendChild(errorEl)
+        form.appendChild(field)
+      }
+      const actions = createElement('div', 'app-builder__actions')
+      const continueBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderOptionsContinue'))
+      continueBtn.type = 'submit'
+      continueBtn.dataset.action = 'continue-options'
+      continueBtn.disabled = Boolean(busy)
+      actions.appendChild(continueBtn)
+      form.appendChild(actions)
+      form.addEventListener('submit', (event) => {
+        event.preventDefault()
+        if (busy) return
+        const result = collectSlotValues(questions, optionDraft)
+        if (!result.valid) {
+          optionErrors = {}
+          for (const [name, code] of Object.entries(result.errors)) {
+            optionErrors[name] = code === 'number' ? 'bots.appBuilderInvalidNumber' : 'bots.appBuilderRequiredField'
+          }
+          renderAll({ forceScroll: false })
+          return
+        }
+        void submitOptions(result.values)
+      }, { signal })
+      wrap.appendChild(form)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderWorking = () => {
+      const wrap = createElement('div', 'app-builder__working')
+      const spinner = document.createElement('ui-spinner')
+      spinner.setAttribute('size', 'sm')
+      spinner.setAttribute('aria-hidden', 'true')
+      const text = createElement('span', '', workingText || t('bots.appBuilderWorkingDraft'))
+      workingTextEl = text
+      wrap.append(spinner, text)
+      return renderAssistantBubble(wrap)
+    }
+
+    const renderErrorStage = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__message', errorText || t('bots.appBuilderErrorGeneric')))
+      const actions = createElement('div', 'app-builder__actions')
+      if (typeof errorRetry === 'function') {
+        const retryBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderRetry'))
+        retryBtn.type = 'button'
+        retryBtn.dataset.action = 'retry'
+        retryBtn.disabled = Boolean(busy)
+        retryBtn.addEventListener('click', () => {
+          if (busy) return
+          const retry = errorRetry
+          errorRetry = null
+          errorText = ''
+          retry()
+        }, { signal })
+        actions.appendChild(retryBtn)
+      }
+      wrap.appendChild(actions)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const permissionListView = (capabilities) => {
+      const items = permissionItems(capabilities)
+      if (items.length === 0) return createElement('p', 'app-builder__card-text', t('bots.appBuilderNoPermissions'))
+      const list = createElement('ul', 'app-builder__permissions')
+      for (const item of items) {
+        const li = createElement('li', 'app-builder__permission')
+        li.appendChild(createIcon('check-circle'))
+        const text = createElement('span', '', item.key ? t(item.key) : item.code)
+        li.appendChild(text)
+        list.appendChild(li)
+      }
+      return list
+    }
+
+    const renderReview = (generation) => {
+      const wrap = createElement('div', 'app-builder__review')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderReviewHeading', { name: appName || t('bots.builderNamePlaceholder') })))
+      wrap.appendChild(createElement('p', 'app-builder__card-text', t('bots.appBuilderReviewIntro')))
+
+      wrap.appendChild(createElement('p', 'app-builder__section-label', t('bots.appBuilderPreviewHeading')))
+      const previewCard = createElement('div', 'app-builder__preview-card')
+      const previewStatus = createElement('p', 'app-builder__preview-status')
+      previewStatus.setAttribute('role', 'status')
+      previewCard.appendChild(previewStatus)
+      wrap.appendChild(previewCard)
+      if (previewUi) {
+        void mountPreviewInto(previewCard, previewStatus).then((ok) => {
+          if (!ok && generation === renderGen) previewStatus.textContent = t('bots.appBuilderPreviewFailed')
+        })
+      } else {
+        previewStatus.dataset.error = 'true'
+        previewStatus.textContent = previewError || t('bots.appBuilderPreviewFailed')
+      }
+      if (preview) {
+        const dryRun = []
+        if (preview.trigger) dryRun.push(`${t('bots.builderPreviewTrigger')}: ${preview.trigger}`)
+        dryRun.push(preview.sideEffects ? t('bots.builderSideEffects') : t('bots.builderNoSideEffects'))
+        if (preview.result !== undefined && preview.result !== null && preview.result !== '') {
+          let resultText = ''
+          try { resultText = typeof preview.result === 'string' ? preview.result : JSON.stringify(preview.result) } catch { resultText = String(preview.result) }
+          if (resultText) dryRun.push(`${t('bots.builderResult')}: ${resultText}`)
+        }
+        wrap.appendChild(createElement('p', 'app-builder__preview-status', dryRun.join(' · ')))
+      }
+      const previewActions = createElement('div', 'app-builder__actions')
+      if (previewUi) {
+        const openBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderOpenPreview'))
+        openBtn.type = 'button'
+        openBtn.dataset.action = 'open-preview'
+        openBtn.addEventListener('click', () => { void openPreviewSheet() }, { signal })
+        previewActions.appendChild(openBtn)
+      } else {
+        const retryBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderRetryPreview'))
+        retryBtn.type = 'button'
+        retryBtn.dataset.action = 'retry-preview'
+        retryBtn.disabled = Boolean(busy)
+        retryBtn.addEventListener('click', () => { void retryReviewPreview() }, { signal })
+        previewActions.appendChild(retryBtn)
+      }
+      wrap.appendChild(previewActions)
+
+      wrap.appendChild(createElement('p', 'app-builder__section-label', t('bots.appBuilderPermissionsHeading')))
+      wrap.appendChild(permissionListView(summary?.capabilities ?? []))
+      if (reviewError) {
+        const err = createElement('p', 'app-builder__error', reviewError)
+        err.setAttribute('role', 'alert')
+        wrap.appendChild(err)
+      }
+      const actions = createElement('div', 'app-builder__actions')
+      const approveBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderApproveCreate'))
+      approveBtn.type = 'button'
+      approveBtn.dataset.action = 'approve-create-app'
+      approveBtn.disabled = Boolean(busy || creating)
+      approveBtn.addEventListener('click', () => { void approveCreate() }, { signal })
+      actions.appendChild(approveBtn)
+      wrap.appendChild(actions)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderPartialError = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderSetupIncomplete')))
+      if (setupError) wrap.appendChild(createElement('p', 'app-builder__error', setupError))
+      const actions = createElement('div', 'app-builder__actions')
+      const retryBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderRetrySetup'))
+      retryBtn.type = 'button'
+      retryBtn.dataset.action = 'retry-setup'
+      retryBtn.disabled = Boolean(busy)
+      retryBtn.addEventListener('click', () => { void retrySetup() }, { signal })
+      const viewBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderViewApp'))
+      viewBtn.type = 'button'
+      viewBtn.dataset.action = 'view-app'
+      viewBtn.addEventListener('click', () => { viewCreatedApp() }, { signal })
+      actions.append(retryBtn, viewBtn)
+      wrap.appendChild(actions)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderDone = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderCreatedHeading', { name: createdCapsule?.name ?? appName })))
+      wrap.appendChild(createElement('p', 'app-builder__card-text', t('bots.appBuilderCreatedBody')))
+      const actions = createElement('div', 'app-builder__actions')
+      const addBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderAddToChat'))
+      addBtn.type = 'button'
+      addBtn.dataset.action = 'add-created-app'
+      addBtn.addEventListener('click', () => { void openAddToChat() }, { signal })
+      const viewBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderViewApp'))
+      viewBtn.type = 'button'
+      viewBtn.dataset.action = 'view-app'
+      viewBtn.addEventListener('click', () => { viewCreatedApp() }, { signal })
+      const closeAction = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderDoneClose'))
+      closeAction.type = 'button'
+      closeAction.addEventListener('click', () => { router.dismiss() }, { signal })
+      actions.append(addBtn, viewBtn, closeAction)
+      wrap.appendChild(actions)
+      return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const renderNamePrompt = () => {
+      const wrap = createElement('div')
+      wrap.appendChild(createElement('p', 'app-builder__message', t('bots.appBuilderAskName')))
+      wrap.appendChild(createElement('p', 'app-builder__field-hint', t('bots.appBuilderNameHint')))
+      return renderAssistantBubble(wrap)
+    }
+
+    const renderActiveStage = (generation) => {
+      if (stage === 'purpose') {
+        transcriptEl.appendChild(renderStarters())
+      } else if (stage === 'choose_template') {
+        transcriptEl.appendChild(renderChooseTemplate())
+      } else if (stage === 'options') {
+        transcriptEl.appendChild(renderOptions())
+      } else if (stage === 'working') {
+        transcriptEl.appendChild(renderWorking())
+      } else if (stage === 'error') {
+        transcriptEl.appendChild(renderErrorStage())
+      } else if (stage === 'name') {
+        transcriptEl.appendChild(renderNamePrompt())
+      } else if (stage === 'review') {
+        transcriptEl.appendChild(renderReview(generation))
+      } else if (stage === 'partial_error') {
+        transcriptEl.appendChild(renderPartialError())
+      } else if (stage === 'done') {
+        transcriptEl.appendChild(renderDone())
+      }
+    }
+
+    const updateHeader = () => {
+      const locked = Boolean(busy || creating)
+      backBtn.disabled = locked || stage === 'done' || stage === 'partial_error' || stage === 'working'
+      backBtn.hidden = stage === 'done' || stage === 'partial_error'
+      advancedBtn.disabled = Boolean(busy || creating)
+      closeBtn.disabled = Boolean(creating)
+    }
+
+    const updateFooter = () => {
+      const composerVisible = stage === 'purpose' || stage === 'name'
+      footerEl.hidden = !composerVisible
+      if (!composerVisible) return
+      const nameStage = stage === 'name'
+      const recording = voiceMode === 'recording'
+      inputEl.placeholder = nameStage ? t('bots.appBuilderInputName') : t('bots.appBuilderInputPurpose')
+      inputEl.setAttribute('aria-label', nameStage ? t('bots.appBuilderInputName') : t('bots.appBuilderInputLabel'))
+      inputEl.disabled = Boolean(busy || creating || recording)
+      const showMic = !nameStage && sttSupported && voiceMode !== 'transcribing' && voiceMode !== 'error' && !busy && !creating
+      micBtn.hidden = !showMic
+      micBtn.disabled = Boolean(busy || creating)
+      micBtn.dataset.recording = recording ? 'true' : 'false'
+      micBtn.setAttribute('aria-label', recording ? t('bots.appBuilderStopVoice') : t('bots.appBuilderRecordVoice'))
+      sendBtn.disabled = Boolean(busy || creating || recording || !inputEl.value.trim())
+      renderComposerHint()
+      renderVoiceUI()
+    }
+
+    const renderTranscript = ({ forceScroll = false } = {}) => {
+      const nearBottom = transcriptEl.scrollHeight - transcriptEl.scrollTop - transcriptEl.clientHeight < 90
+      const generation = ++renderGen
+      destroyPreview()
+      transcriptEl.replaceChildren()
+      for (let index = 0; index < history.length; index += 1) {
+        transcriptEl.appendChild(renderHistoryEntry(history[index], index))
+      }
+      renderActiveStage(generation)
+      updateFooter()
+      updateHeader()
+      if (forceScroll || nearBottom) {
+        requestAnimationFrame(() => {
+          if (generation !== renderGen) return
+          transcriptEl.scrollTop = transcriptEl.scrollHeight
+        })
+      }
+    }
+
+    const renderAll = ({ forceScroll = false } = {}) => {
+      renderTranscript({ forceScroll })
+    }
+
+    const focusComposer = () => {
+      if (footerEl.hidden) return
+      requestAnimationFrame(() => {
+        if (signal.aborted) return
+        inputEl.focus({ preventScroll: true })
+      })
+    }
+
+    const focusFirstInActive = () => {
+      requestAnimationFrame(() => {
+        if (signal.aborted) return
+        const target = transcriptEl.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
+        target?.focus?.({ preventScroll: true })
+      })
+    }
+
+    const resizeInput = () => {
+      inputEl.style.height = 'auto'
+      inputEl.style.height = `${Math.min(132, Math.max(44, inputEl.scrollHeight))}px`
+    }
+
+    const updateWorkingText = (text) => {
+      workingText = text
+      if (workingTextEl?.isConnected) workingTextEl.textContent = text
+      else renderAll({ forceScroll: true })
+    }
+
+    const beginWorking = (text) => {
+      stage = 'working'
+      busy = true
+      workingText = text
+      renderAll({ forceScroll: true })
+    }
+
+    const setErrorStage = (error, retry, fallbackKey = 'bots.appBuilderErrorGeneric') => {
+      busy = false
+      creating = false
+      stage = 'error'
+      errorText = friendlyBotError(i18n, error, fallbackKey)
+      errorRetry = retry
+      renderAll({ forceScroll: true })
+    }
+
+    const submitPurpose = async ({ text, rawIntent }) => {
+      if (busy || creating) return
+      const display = String(text ?? '').trim()
+      const intentText = String(rawIntent ?? display).trim()
+      if (!display) {
+        setComposerHint(t('bots.builderIntentRequired'), true)
+        return
+      }
+      if (stage === 'purpose' && voiceMode !== 'idle') cancelVoiceWork()
+      history.push({ id: nextId++, role: 'user', text: display, stage: 'purpose', rawIntent: intentText })
+      inputEl.value = ''
+      resizeInput()
+      setComposerHint('')
+      editingPurpose = false
+      selectedRecipeId = null
+      clearDraft({ keepName: false })
+      intent = intentText
+      beginWorking(t('bots.appBuilderWorkingMatch'))
+      try {
+        await runMatch(intentText)
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryPurpose(intentText) }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const retryPurpose = async (intentText) => {
+      if (busy) return
+      beginWorking(t('bots.appBuilderWorkingMatch'))
+      try {
+        await runMatch(intentText)
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryPurpose(intentText) }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const runMatch = async (intentText) => {
+      const result = await bot.buildMatch(intentText, locale(), buildTelemetryPayload(telemetryState))
+      if (signal.aborted) return
+      match = normalizeMatch(result)
+      const action = resolveMatchAction(match)
+      if (action === 'refusal') {
+        addHistory({ role: 'assistant', kind: 'text', text: t('bots.appBuilderRefusal') })
+        busy = false
+        stage = 'purpose'
+        renderAll({ forceScroll: true })
+        focusComposer()
+        return
+      }
+      if (action === 'choose') {
+        busy = false
+        stage = 'choose_template'
+        renderAll({ forceScroll: true })
+        focusFirstInActive()
+        return
+      }
+      selectedRecipeId = match.recipeId
+      await composeDraft()
+    }
+
+    const chooseCandidate = async (candidate) => {
+      if (busy || !candidate?.recipeId) return
+      history.push({ id: nextId++, role: 'user', text: candidate.label || candidate.recipeId, stage: 'template', recipeId: candidate.recipeId })
+      selectedRecipeId = candidate.recipeId
+      clearDraft({ keepMatch: true, keepName: false })
+      match = { ...match }
+      beginWorking(t('bots.appBuilderWorkingDraft'))
+      try {
+        await composeDraft()
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryComposeDraft() }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const retryComposeDraft = async () => {
+      if (busy) return
+      beginWorking(t('bots.appBuilderWorkingDraft'))
+      try {
+        await composeDraft()
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryComposeDraft() }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const composeDraft = async () => {
+      updateWorkingText(t('bots.appBuilderWorkingDraft'))
+      const request = buildComposeRequest({
+        intent,
+        locale: locale(),
+        recipeId: selectedRecipeId,
+        telemetry: buildTelemetryPayload(telemetryState)
+      })
+      const result = await bot.buildCompose(request)
+      if (signal.aborted) return
+      const next = nextStageAfterCompose(result)
+      if (next === 'options') {
+        questions = slotQuestions(result)
+        slotValues = {}
+        optionDraft = {}
+        optionErrors = {}
+        for (const question of questions) {
+          if (question.type === 'boolean') optionDraft[question.name] = Boolean(question.default)
+          else if (question.default !== undefined && question.default !== null) optionDraft[question.name] = question.default
+          else if (question.type === 'select' && question.options?.length) optionDraft[question.name] = question.options[0]
+        }
+        busy = false
+        stage = 'options'
+        renderAll({ forceScroll: true })
+        focusFirstInActive()
+        return
+      }
+      if (next !== 'draft') {
+        throw Object.assign(new Error(result?.refusal?.code ?? 'compose_failed'), { code: result?.refusal?.code ?? 'compose_failed' })
+      }
+      await finishDraft(result)
+    }
+
+    const finishDraft = async (compositionResult) => {
+      updateWorkingText(t('bots.appBuilderWorkingDraft'))
+      compose = compositionResult
+      summary = summarizeComposition(compose)
+      if (!summary) throw new Error('composition_invalid')
+      preview = summarizePreview(await bot.buildPreview(buildPreviewRequest({
+        draftId: compose.draftId,
+        locale: locale(),
+        telemetry: buildTelemetryPayload(telemetryState)
+      })))
+      if (signal.aborted) return
+      if (!preview || preview.kind !== 'preview') throw new Error('preview_invalid')
+      addHistory({
+        role: 'assistant',
+        kind: 'draft',
+        text: t('bots.appBuilderDraftHeading'),
+        label: summary.label || match?.label || '',
+        description: summary.description || match?.description || t('bots.appBuilderDraftFallback')
+      })
+      if (pendingRefreshNotice) {
+        addHistory({ role: 'assistant', kind: 'text', text: t('bots.appBuilderRefreshNotice') })
+        pendingRefreshNotice = false
+      }
+      appName = suggestAppName({ summary, match }) || ''
+      previewUi = null
+      previewError = ''
+      reviewError = ''
+      busy = false
+      stage = 'name'
+      renderAll({ forceScroll: true })
+      inputEl.value = appName
+      resizeInput()
+      setComposerHint(t('bots.appBuilderNameHint'))
+      requestAnimationFrame(() => {
+        if (signal.aborted) return
+        inputEl.focus({ preventScroll: true })
+        inputEl.setSelectionRange(0, inputEl.value.length)
+      })
+    }
+
+    const submitOptions = async (values) => {
+      if (busy) return
+      slotValues = values
+      optionErrors = {}
+      history.push({
+        id: nextId++,
+        role: 'user',
+        text: formatSlotAnswerSummary(questions, values) || t('bots.appBuilderOptionsContinue'),
+        stage: 'options',
+        questions: questions.map((question) => ({ ...question })),
+        values: { ...values }
+      })
+      beginWorking(t('bots.appBuilderWorkingDraft'))
+      try {
+        updateWorkingText(t('bots.appBuilderWorkingDraft'))
+        const request = buildComposeRequest({
+          intent,
+          locale: locale(),
+          recipeId: selectedRecipeId,
+          slots: values,
+          telemetry: buildTelemetryPayload(telemetryState)
+        })
+        const result = await bot.buildCompose(request)
+        if (signal.aborted) return
+        if (nextStageAfterCompose(result) !== 'draft') {
+          throw Object.assign(new Error(result?.refusal?.code ?? 'compose_failed'), { code: result?.refusal?.code ?? 'compose_failed' })
+        }
+        await finishDraft(result)
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryOptionsCompose() }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const retryOptionsCompose = async () => {
+      if (busy) return
+      beginWorking(t('bots.appBuilderWorkingDraft'))
+      try {
+        const request = buildComposeRequest({
+          intent,
+          locale: locale(),
+          recipeId: selectedRecipeId,
+          slots: slotValues,
+          telemetry: buildTelemetryPayload(telemetryState)
+        })
+        const result = await bot.buildCompose(request)
+        if (signal.aborted) return
+        if (nextStageAfterCompose(result) !== 'draft') {
+          throw Object.assign(new Error(result?.refusal?.code ?? 'compose_failed'), { code: result?.refusal?.code ?? 'compose_failed' })
+        }
+        await finishDraft(result)
+      } catch (error) {
+        if (signal.aborted) return
+        setErrorStage(error, () => { void retryOptionsCompose() }, 'bots.appBuilderErrorGeneric')
+      }
+    }
+
+    const submitName = async () => {
+      if (busy || creating) return
+      const name = inputEl.value.trim()
+      if (validateAppName(name)) {
+        setComposerHint(t('bots.appBuilderNameRequired'), true)
+        inputEl.focus({ preventScroll: true })
+        return
+      }
+      if (stage === 'name' && voiceMode !== 'idle') cancelVoiceWork()
+      history.push({ id: nextId++, role: 'user', text: name, stage: 'name' })
+      appName = name
+      inputEl.value = ''
+      resizeInput()
+      setComposerHint('')
+      previewUi = null
+      previewError = ''
+      reviewError = ''
+      beginWorking(t('bots.appBuilderWorkingPreview'))
+      await prepareReviewPreview()
+    }
+
+    const prepareReviewPreview = async () => {
+      try {
+        updateWorkingText(t('bots.appBuilderWorkingPreview'))
+        await bot.ensureUserEncryptionKey()
+        if (signal.aborted) return
+        const compiled = await bot.buildCompile(buildUiPreviewCompileRequest({
+          composition: compose,
+          intent,
+          recipeId: selectedRecipeId ?? compose?.recipeId ?? null,
+          name: appName,
+          handle: handleOverride.trim(),
+          locale: locale(),
+          telemetry: buildTelemetryPayload(telemetryState)
+        }))
+        if (signal.aborted) return
+        const previewSource = previewSourceFrom(compiled)
+        if (!previewSource) throw new Error(compiled?.refusal?.message ?? 'preview_compile_failed')
+        previewUi = previewSource
+        previewError = ''
+        if (pendingRefreshNotice) {
+          addHistory({ role: 'assistant', kind: 'text', text: t('bots.appBuilderRefreshNotice') })
+          pendingRefreshNotice = false
+        }
+        busy = false
+        creating = false
+        stage = 'review'
+        reviewError = ''
+        renderAll({ forceScroll: true })
+      } catch (error) {
+        if (signal.aborted) return
+        previewUi = null
+        previewError = friendlyBotError(i18n, error, 'bots.appBuilderPreviewFailed')
+        busy = false
+        creating = false
+        stage = 'review'
+        renderAll({ forceScroll: true })
+      }
+    }
+
+    const retryReviewPreview = async () => {
+      if (busy || creating) return
+      previewError = ''
+      stage = 'working'
+      busy = true
+      renderAll({ forceScroll: true })
+      await prepareReviewPreview()
+    }
+
+    const viewCreatedApp = () => {
+      const id = createdCapsule?.id ?? deployed?.id
+      if (!id) return
+      router.navigate({ rail: 'core.bots', list: 'bots', detail: 'bot-detail', id })
+    }
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    const finalizeDeployedApp = async (deployment) => {
+      updateWorkingText(t('bots.appBuilderProvisioning'))
+      let capsule = await bot.getCapsule(deployment.id)
+      let provisioned = (capsule?.bot_status ?? capsule?.botStatus) === 'active'
+      for (let attempt = 0; attempt < 120 && !provisioned; attempt += 1) {
+        if (signal.aborted) throw new Error('aborted')
+        await sleep(250)
+        capsule = await bot.getCapsule(deployment.id)
+        provisioned = (capsule?.bot_status ?? capsule?.botStatus) === 'active'
+      }
+      if (signal.aborted) throw new Error('aborted')
+      if (!provisioned) throw new Error('bot_provisioning_timeout')
+      updateWorkingText(t('bots.appBuilderWorkingReview'))
+      const compiled = await bot.buildCompile(buildInitialCompileRequest({
+        capsuleId: deployment.id,
+        name: deployment.name ?? appName,
+        handle: deployment.handle ?? handleOverride.trim(),
+        composition: compose,
+        intent,
+        recipeId: selectedRecipeId ?? compose?.recipeId ?? null,
+        locale: locale(),
+        telemetry: buildTelemetryPayload(telemetryState)
+      }))
+      if (compiled?.kind !== 'compiled' || !compiled.manifest) {
+        throw Object.assign(new Error(compiled?.refusal?.message ?? 'compile_failed'), { code: compiled?.refusal?.code ?? 'compile_failed' })
+      }
+      const version = compiled.manifest.version
+      if (!version) throw new Error('compile_version_missing')
+      const versions = await bot.listVersions(deployment.id)
+      if (signal.aborted) throw new Error('aborted')
+      const exists = (Array.isArray(versions) ? versions : []).some((entry) => entry?.version === version)
+      if (!exists) await bot.createVersion(deployment.id, compiled.manifest)
+      await bot.activateVersion(deployment.id, version)
+      if (signal.aborted) throw new Error('aborted')
+      createdCapsule = {
+        id: deployment.id,
+        botId: deployment.bot_id ?? deployment.botId ?? null,
+        name: deployment.name ?? appName,
+        handle: deployment.handle ?? handleOverride.trim(),
+        version
+      }
+    }
+
+    const approveCreate = async () => {
+      if (busy || creating) return
+      busy = true
+      creating = true
+      reviewError = ''
+      setupError = ''
+      errorText = ''
+      deployed = null
+      createdCapsule = null
+      stage = 'working'
+      workingText = t('bots.appBuilderCreating')
+      renderAll({ forceScroll: true })
+      try {
+        const request = buildDeployRequest({
+          composition: compose,
+          preview,
+          approved: true,
+          name: appName,
+          handle: handleOverride.trim()
+        })
+        deployed = await bot.deployCapsule(request)
+        if (!deployed?.id) throw new Error('deploy_failed')
+        await finalizeDeployedApp(deployed)
+        busy = false
+        creating = false
+        stage = 'done'
+        renderAll({ forceScroll: true })
+      } catch (error) {
+        if (signal.aborted) return
+        if (deployed?.id) {
+          busy = false
+          creating = false
+          stage = 'partial_error'
+          setupError = friendlyBotError(i18n, error, 'bots.appBuilderSetupIncomplete')
+          renderAll({ forceScroll: true })
+        } else {
+          busy = false
+          creating = false
+          stage = 'review'
+          reviewError = friendlyBotError(i18n, error, 'bots.builderDeployFailed')
+          renderAll({ forceScroll: false })
+        }
+      }
+    }
+
+    const retrySetup = async () => {
+      if (busy || creating || !deployed?.id) return
+      busy = true
+      creating = true
+      setupError = ''
+      stage = 'working'
+      workingText = t('bots.appBuilderProvisioning')
+      renderAll({ forceScroll: true })
+      try {
+        await finalizeDeployedApp(deployed)
+        busy = false
+        creating = false
+        stage = 'done'
+        renderAll({ forceScroll: true })
+      } catch (error) {
+        if (signal.aborted) return
+        busy = false
+        creating = false
+        stage = 'partial_error'
+        setupError = friendlyBotError(i18n, error, 'bots.appBuilderSetupIncomplete')
+        renderAll({ forceScroll: false })
+      }
+    }
+
+    const editEntry = (index) => {
+      const entry = history[index]
+      if (!entry || entry.role !== 'user' || !entry.stage) return
+      if (busy || creating) return
+      if (voiceMode !== 'idle') cancelVoiceWork()
+      history = history.slice(0, index)
+      pendingRefreshNotice = true
+      if (entry.stage === 'purpose') {
+        clearDraft({ keepMatch: false, keepName: false })
+        stage = 'purpose'
+        editingPurpose = true
+        intent = ''
+        setComposerHint(t('bots.appBuilderEditPurposeNotice'))
+        inputEl.value = entry.rawIntent ?? entry.text ?? ''
+        resizeInput()
+        renderAll({ forceScroll: true })
+        requestAnimationFrame(() => {
+          if (signal.aborted) return
+          inputEl.focus({ preventScroll: true })
+          inputEl.setSelectionRange(0, inputEl.value.length)
+        })
+      } else if (entry.stage === 'template') {
+        clearDraft({ keepMatch: true, keepName: false })
+        selectedRecipeId = null
+        stage = 'choose_template'
+        setComposerHint('')
+        renderAll({ forceScroll: true })
+        focusFirstInActive()
+      } else if (entry.stage === 'options') {
+        const recipeId = selectedRecipeId ?? compose?.recipeId ?? match?.recipeId ?? null
+        clearDraft({ keepMatch: true, keepName: false })
+        questions = Array.isArray(entry.questions) ? entry.questions.map((question) => ({ ...question })) : questions
+        optionDraft = { ...(entry.values ?? {}) }
+        optionErrors = {}
+        selectedRecipeId = recipeId
+        stage = 'options'
+        setComposerHint('')
+        renderAll({ forceScroll: true })
+        focusFirstInActive()
+      } else if (entry.stage === 'name') {
+        previewUi = null
+        previewError = ''
+        reviewError = ''
+        setupError = ''
+        errorText = ''
+        deployed = null
+        createdCapsule = null
+        busy = false
+        creating = false
+        stage = 'name'
+        appName = entry.text ?? ''
+        inputEl.value = appName
+        resizeInput()
+        setComposerHint(t('bots.appBuilderNameHint'))
+        renderAll({ forceScroll: true })
+        requestAnimationFrame(() => {
+          if (signal.aborted) return
+          inputEl.focus({ preventScroll: true })
+          inputEl.setSelectionRange(0, inputEl.value.length)
+        })
+      }
+    }
+
+    const lastEditableUserIndex = () => {
+      for (let index = history.length - 1; index >= 0; index -= 1) {
+        if (history[index].role === 'user' && history[index].stage) return index
+      }
+      return -1
+    }
+
+    const showDiscardConfirm = () => {
+      const modal = document.createElement('ui-modal')
+      modal.setAttribute('title', t('bots.appBuilderDiscardTitle'))
+      modal.setAttribute('variant', 'confirm')
+      modal.setAttribute('confirm-label', t('bots.appBuilderDiscardConfirm'))
+      modal.setAttribute('cancel-label', t('bots.appBuilderKeepEditing'))
+      modal.setAttribute('close-label', t('common.close'))
+      const body = createElement('p', '', t('bots.appBuilderDiscardBody'))
+      modal.appendChild(body)
+      const cleanup = () => {
+        nestedDialogs.delete(modal)
+        modal.remove()
+      }
+      modal.addEventListener('modal-confirm', () => {
+        cleanup()
+        router.dismiss()
+      }, { signal })
+      modal.addEventListener('modal-cancel', cleanup, { signal })
+      signal.addEventListener('abort', cleanup, { once: true })
+      nestedDialogs.add(modal)
+      document.body.appendChild(modal)
+    }
+
+    const requestClose = () => {
+      if (creating) return
+      if (voiceMode === 'recording') void cancelRecording()
+      else if (voiceMode === 'transcribing') cancelTranscription()
+      if (stage === 'done' || stage === 'partial_error' || deployed || createdCapsule) {
+        router.dismiss()
+        return
+      }
+      if (!hasProgress()) {
+        router.dismiss()
+        return
+      }
+      showDiscardConfirm()
+    }
+
+    const handleBack = () => {
+      if (creating || busy && stage === 'working') return
+      if (previewOpen) {
+        closePreviewSheet()
+        return
+      }
+      if (stage === 'done' || stage === 'partial_error') {
+        requestClose()
+        return
+      }
+      if (stage === 'purpose') {
+        requestClose()
+        return
+      }
+      const index = lastEditableUserIndex()
+      if (index >= 0) editEntry(index)
+      else requestClose()
+    }
+
+    const openAdvanced = () => {
+      if (creating || nestedDialogs.size > 0) return
+      const draft = { ...telemetryState }
+      let draftHandle = handleOverride
+      const modal = document.createElement('ui-modal')
+      modal.setAttribute('title', t('bots.appBuilderAdvanced'))
+      modal.setAttribute('variant', 'form')
+      modal.setAttribute('confirm-label', t('common.done'))
+      modal.setAttribute('hide-cancel', '')
+      modal.setAttribute('close-label', t('common.close'))
+      const panel = createElement('div', 'app-builder__advanced-panel')
+
+      panel.appendChild(createElement('p', 'app-builder__section-label', t('bots.appBuilderPrivacyHeading')))
+      const privacyField = createElement('label', 'c-field')
+      privacyField.appendChild(createElement('span', 'c-field__label', t('bots.builderTelemetry')))
+      const tierSelect = document.createElement('select')
+      tierSelect.className = 'c-input'
+      for (const tier of ['ephemeral', 'match_only', 'intent_match']) {
+        const option = document.createElement('option')
+        option.value = tier
+        option.textContent = t(`bots.builderTelemetry_${tier}`)
+        tierSelect.appendChild(option)
+      }
+      tierSelect.value = draft.tier
+      privacyField.appendChild(tierSelect)
+      panel.appendChild(privacyField)
+
+      const consentLabel = createElement('label', 'app-builder__check')
+      const consentInput = document.createElement('input')
+      consentInput.type = 'checkbox'
+      consentInput.checked = Boolean(draft.consent)
+      consentLabel.append(consentInput, createElement('span', '', t('bots.builderTelemetryConsent')))
+      panel.appendChild(consentLabel)
+
+      const previewLabel = createElement('label', 'app-builder__check')
+      const previewInput = document.createElement('input')
+      previewInput.type = 'checkbox'
+      previewInput.checked = Boolean(draft.previewAcknowledged)
+      previewLabel.append(previewInput, createElement('span', '', t('bots.builderTelemetryPreview')))
+      panel.appendChild(previewLabel)
+
+      const syncTelemetryFields = () => {
+        consentLabel.hidden = draft.tier === 'ephemeral'
+        previewLabel.hidden = draft.tier !== 'intent_match'
+        consentInput.disabled = draft.tier === 'ephemeral'
+        previewInput.disabled = draft.tier !== 'intent_match'
+        if (draft.tier === 'ephemeral') consentInput.checked = false
+        if (draft.tier !== 'intent_match') previewInput.checked = false
+        draft.consent = consentInput.checked
+        draft.previewAcknowledged = previewInput.checked
+      }
+      tierSelect.addEventListener('change', () => {
+        draft.tier = tierSelect.value
+        syncTelemetryFields()
+      }, { signal })
+      consentInput.addEventListener('change', () => { draft.consent = consentInput.checked }, { signal })
+      previewInput.addEventListener('change', () => { draft.previewAcknowledged = previewInput.checked }, { signal })
+      syncTelemetryFields()
+
+      const handleField = createElement('label', 'c-field')
+      handleField.appendChild(createElement('span', 'c-field__label', t('bots.handle')))
+      const handleInput = document.createElement('input')
+      handleInput.className = 'c-input'
+      handleInput.type = 'text'
+      handleInput.autocomplete = 'off'
+      handleInput.placeholder = t('bots.builderHandlePlaceholder')
+      handleInput.value = draftHandle
+      handleField.appendChild(handleInput)
+      handleField.appendChild(createElement('p', 'app-builder__field-hint', t('bots.appBuilderHandleHint')))
+      panel.appendChild(handleField)
+
+      if (summary) {
+        panel.appendChild(createElement('p', 'app-builder__section-label', t('bots.appBuilderTechnicalHeading')))
+        const tech = createElement('div', 'app-builder__tech')
+        const addRow = (label, value) => {
+          if (!value) return
+          const row = createElement('div', 'app-builder__tech-row')
+          row.append(createElement('span', '', label), createElement('span', '', String(value)))
+          tech.appendChild(row)
+        }
+        addRow(t('bots.appBuilderTemplateLabel'), summary.label ? `${summary.label}${summary.recipeId ? ` (${summary.recipeId})` : ''}` : '')
+        addRow(t('bots.appBuilderVersionLabel'), summary.version)
+        addRow(t('bots.appBuilderDraftIdLabel'), compose?.draftId)
+        panel.appendChild(tech)
+      }
+
+      const errorEl = createElement('p', 'app-builder__error')
+      errorEl.setAttribute('role', 'alert')
+      errorEl.hidden = true
+      panel.appendChild(errorEl)
+      modal.appendChild(panel)
+
+      const cleanup = () => {
+        nestedDialogs.delete(modal)
+        modal.remove()
+      }
+      modal.addEventListener('modal-confirm', () => {
+        const code = validateTelemetrySelection(draft)
+        if (code) {
+          errorEl.textContent = code === 'telemetry_preview_not_acknowledged'
+            ? t('bots.builderTelemetryPreviewRequired')
+            : t('bots.builderTelemetryConsentRequired')
+          errorEl.hidden = false
+          return
+        }
+        const previousHandle = handleOverride
+        telemetryState = { ...draft, tier: draft.tier || 'ephemeral' }
+        handleOverride = handleInput.value.trim()
+        cleanup()
+        if (handleOverride !== previousHandle && stage === 'review' && compose) {
+          pendingRefreshNotice = true
+          busy = true
+          creating = false
+          stage = 'working'
+          workingText = t('bots.appBuilderWorkingPreview')
+          renderAll({ forceScroll: true })
+          void prepareReviewPreview()
+        }
+      }, { signal })
+      modal.addEventListener('modal-cancel', cleanup, { signal })
+      signal.addEventListener('abort', cleanup, { once: true })
+      nestedDialogs.add(modal)
+      document.body.appendChild(modal)
+    }
+
+    const showNestedError = (title, message) => {
+      const modal = document.createElement('ui-modal')
+      modal.setAttribute('title', title)
+      modal.setAttribute('variant', 'info')
+      modal.setAttribute('confirm-label', t('common.close'))
+      modal.setAttribute('hide-cancel', '')
+      modal.setAttribute('close-label', t('common.close'))
+      modal.appendChild(createElement('p', '', message))
+      const cleanup = () => {
+        nestedDialogs.delete(modal)
+        modal.remove()
+      }
+      modal.addEventListener('modal-confirm', cleanup, { signal })
+      modal.addEventListener('modal-cancel', cleanup, { signal })
+      signal.addEventListener('abort', cleanup, { once: true })
+      nestedDialogs.add(modal)
+      document.body.appendChild(modal)
+    }
+
+    const openAddToChat = async () => {
+      if (!createdCapsule?.id || nestedDialogs.size > 0) return
+      let roomsRaw
+      try {
+        roomsRaw = await chat.listRooms()
+      } catch (error) {
+        if (signal.aborted) return
+        showNestedError(t('bots.addToChatTitle', { name: createdCapsule.name }), friendlyBotError(i18n, error, 'bots.appBuilderErrorGeneric'))
+        return
+      }
+      if (signal.aborted) return
+      const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
+      const manageable = rooms.filter((room) => {
+        const role = room.current_user_role ?? room.currentUserRole ?? chat.roomRole(room.id) ?? null
+        return role === 'owner' || role === 'admin'
+      })
+      const modal = document.createElement('ui-modal')
+      modal.setAttribute('title', t('bots.addToChatTitle', { name: createdCapsule.name }))
+      modal.setAttribute('variant', manageable.length > 0 ? 'form' : 'info')
+      modal.setAttribute('confirm-label', t('bots.addToChatContinue'))
+      modal.setAttribute('cancel-label', t('common.cancel'))
+      modal.setAttribute('close-label', t('common.close'))
+      const body = createElement('p', '', t(manageable.length > 0 ? 'bots.addToChatBody' : 'bots.addToChatNoRooms'))
+      modal.appendChild(body)
+      let roomSelect = null
+      if (manageable.length > 0) {
+        const label = createElement('label', 'c-field')
+        label.appendChild(createElement('span', 'c-field__label', t('bots.addToChatRoomLabel')))
+        roomSelect = document.createElement('select')
+        roomSelect.className = 'c-input'
+        roomSelect.setAttribute('aria-label', t('bots.addToChatRoomLabel'))
+        for (const room of manageable) {
+          const option = document.createElement('option')
+          option.value = room.id
+          option.textContent = room.name || room.id
+          roomSelect.appendChild(option)
+        }
+        label.appendChild(roomSelect)
+        modal.appendChild(label)
+      } else {
+        modal.setAttribute('hide-confirm', '')
+      }
+      const cleanup = () => {
+        nestedDialogs.delete(modal)
+        modal.remove()
+      }
+      modal.addEventListener('modal-confirm', () => {
+        const roomId = roomSelect?.value || ''
+        cleanup()
+        if (!roomId) return
+        router.present({
+          route: 'bots-room-grants',
+          id: roomId,
+          params: { roomId, capsuleId: createdCapsule.id }
+        })
+      }, { signal })
+      modal.addEventListener('modal-cancel', cleanup, { signal })
+      signal.addEventListener('abort', cleanup, { once: true })
+      nestedDialogs.add(modal)
+      document.body.appendChild(modal)
+    }
+
+    // ---- Voice input ----
+    const setVoiceError = (message, isModel = false) => {
+      voiceError = message || ''
+      voiceErrorIsModel = Boolean(isModel)
+      voiceErrorEl.hidden = !voiceError
+      voiceErrorEl.textContent = voiceError
+    }
+
+    const clearVoiceError = () => {
+      voiceError = ''
+      voiceErrorIsModel = false
+      voiceErrorEl.hidden = true
+      voiceErrorEl.textContent = ''
+    }
+
+    let voiceStatusText = ''
+    let voiceErrorMessage = ''
+
+    const updateVoiceHint = () => {
+      if (!voiceHintEl) return
+      const key = cancelling
+        ? 'bots.appBuilderReleaseCancel'
+        : handsFree
+          ? 'bots.appBuilderHandsFreeHint'
+          : 'bots.appBuilderReleaseToCancel'
+      voiceHintEl.textContent = t(key)
+      voiceHintEl.dataset.cancel = cancelling ? 'true' : 'false'
+    }
+
+    const renderVoiceUI = () => {
+      const active = voiceMode !== 'idle'
+      voiceEl.hidden = !active
+      voiceEl.replaceChildren()
+      if (active) {
+        voiceEl.setAttribute('role', 'group')
+        voiceEl.setAttribute('aria-label', t('bots.appBuilderRecording'))
+      } else {
+        voiceEl.removeAttribute('role')
+        voiceEl.removeAttribute('aria-label')
+      }
+      voiceTimerEl = null
+      voiceLiveEl = null
+      voiceStatusEl = null
+      voiceHintEl = null
+      if (!active) return
+      if (voiceMode === 'recording') {
+        voiceTimerEl = createElement('span', 'app-builder__voice-timer', formatDuration(voiceElapsed))
+        voiceLiveEl = createElement('div', 'app-builder__voice-live')
+        voiceLiveEl.setAttribute('aria-hidden', 'true')
+        voiceHintEl = createElement('span', 'app-builder__voice-hint', t(cancelling
+          ? 'bots.appBuilderReleaseCancel'
+          : handsFree
+            ? 'bots.appBuilderHandsFreeHint'
+            : 'bots.appBuilderReleaseToCancel'))
+        voiceHintEl.dataset.cancel = cancelling ? 'true' : 'false'
+        const actions = createElement('div', 'app-builder__voice-actions')
+        const cancelBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('common.cancel'))
+        cancelBtn.type = 'button'
+        cancelBtn.dataset.action = 'cancel-voice'
+        cancelBtn.addEventListener('click', () => { void cancelRecording() }, { signal })
+        const stopBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderStopVoice'))
+        stopBtn.type = 'button'
+        stopBtn.dataset.action = 'stop-voice'
+        stopBtn.addEventListener('click', () => { void stopRecordingAndTranscribe() }, { signal })
+        actions.append(cancelBtn, stopBtn)
+        voiceEl.append(voiceTimerEl, voiceLiveEl, voiceHintEl, actions)
+      } else if (voiceMode === 'transcribing') {
+        const spinner = document.createElement('ui-spinner')
+        spinner.setAttribute('size', 'sm')
+        spinner.setAttribute('aria-hidden', 'true')
+        voiceStatusEl = createElement('span', 'app-builder__voice-status', voiceStatusText || t('bots.appBuilderTranscribing'))
+        voiceStatusEl.setAttribute('role', 'status')
+        const actions = createElement('div', 'app-builder__voice-actions')
+        const cancelBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('common.cancel'))
+        cancelBtn.type = 'button'
+        cancelBtn.dataset.action = 'cancel-transcription'
+        cancelBtn.addEventListener('click', () => { cancelTranscription() }, { signal })
+        actions.appendChild(cancelBtn)
+        voiceEl.append(spinner, voiceStatusEl, actions)
+      } else if (voiceMode === 'error') {
+        voiceStatusEl = createElement('span', 'app-builder__voice-status', voiceErrorMessage || t('bots.appBuilderTranscribeFailed'))
+        voiceStatusEl.setAttribute('role', 'alert')
+        const actions = createElement('div', 'app-builder__voice-actions')
+        if (lastRecording) {
+          const retryBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderRetryTranscription'))
+          retryBtn.type = 'button'
+          retryBtn.dataset.action = 'retry-transcription'
+          retryBtn.addEventListener('click', () => { void retryTranscription() }, { signal })
+          actions.appendChild(retryBtn)
+        }
+        const againBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderRecordAgain'))
+        againBtn.type = 'button'
+        againBtn.dataset.action = 'record-again'
+        againBtn.addEventListener('click', () => {
+          voiceSeq += 1
+          lastRecording = null
+          voiceMode = 'idle'
+          voiceErrorMessage = ''
+          voiceErrorIsModel = false
+          handsFree = false
+          cancelling = false
+          clearVoiceError()
+          renderAll({ forceScroll: false })
+          void startRecording()
+        }, { signal })
+        const discardBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderDiscardRecording'))
+        discardBtn.type = 'button'
+        discardBtn.dataset.action = 'discard-recording'
+        discardBtn.addEventListener('click', () => {
+          voiceSeq += 1
+          lastRecording = null
+          voiceMode = 'idle'
+          voiceErrorMessage = ''
+          voiceErrorIsModel = false
+          handsFree = false
+          cancelling = false
+          clearVoiceError()
+          renderAll({ forceScroll: false })
+          focusComposer()
+        }, { signal })
+        actions.append(againBtn, discardBtn)
+        if (voiceErrorIsModel) {
+          const settingsBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderTranscriptionSettings'))
+          settingsBtn.type = 'button'
+          settingsBtn.dataset.action = 'open-transcription-settings'
+          settingsBtn.addEventListener('click', () => {
+            router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'transcription' })
+          }, { signal })
+          actions.appendChild(settingsBtn)
+        }
+        voiceEl.append(voiceStatusEl, actions)
+        if (voiceErrorIsModel) voiceEl.appendChild(createElement('span', 'app-builder__voice-hint', t('bots.appBuilderModelHelp')))
+      }
+    }
+
+    const updateVoiceTimer = () => {
+      if (voiceTimerEl) voiceTimerEl.textContent = formatDuration(voiceElapsed)
+    }
+
+    const appendVoiceLevel = (level) => {
+      if (!voiceLiveEl) return
+      const bar = document.createElement('span')
+      bar.style.height = `${Math.max(2, Math.round(level * 22))}px`
+      voiceLiveEl.appendChild(bar)
+      while (voiceLiveEl.childElementCount > 40) voiceLiveEl.firstElementChild.remove()
+    }
+
+    const startRecording = async ({ handsFree: startHandsFree = false } = {}) => {
+      if (!sttSupported || stage !== 'purpose' || busy || creating) return
+      if (voiceMode === 'recording' || voiceMode === 'transcribing') return
+      clearVoiceError()
+      voiceErrorMessage = ''
+      voiceErrorIsModel = false
+      lastRecording = null
+      cancelling = false
+      handsFree = false
+      pendingRelease = null
+      voiceElapsed = 0
+      const seq = ++voiceSeq
+      transcriptSelection = {
+        start: typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : inputEl.value.length,
+        end: typeof inputEl.selectionEnd === 'number' ? inputEl.selectionEnd : inputEl.value.length
+      }
+      try {
+        recorder = createVoiceRecorder({
+          onLevel: appendVoiceLevel,
+          onElapsed: (ms) => {
+            voiceElapsed = ms
+            updateVoiceTimer()
+          },
+          onLimit: () => { void stopRecordingAndTranscribe() }
+        })
+        await recorder.start()
+        if (seq !== voiceSeq || signal.aborted) {
+          const active = recorder
+          recorder = null
+          if (active) {
+            try { await active.cancel() } catch {}
+          }
+          return
+        }
+        const release = pendingRelease
+        pendingRelease = null
+        voiceMode = 'recording'
+        voiceElapsed = 0
+        if (release === 'cancel') {
+          cancelling = true
+          await cancelRecording()
+          return
+        }
+        if (release === 'stop') {
+          renderAll({ forceScroll: false })
+          void stopRecordingAndTranscribe()
+          return
+        }
+        if (release === 'handsFree' || startHandsFree) handsFree = true
+        renderAll({ forceScroll: false })
+      } catch (error) {
+        if (seq !== voiceSeq) return
+        recorder = null
+        voiceMode = 'idle'
+        lastRecording = null
+        handsFree = false
+        const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
+        setVoiceError(denied ? t('bots.appBuilderVoiceDenied') : t('bots.appBuilderVoiceError'))
+        renderAll({ forceScroll: false })
+      }
+    }
+
+    const stopRecordingAndTranscribe = async () => {
+      if (!recorder || voiceMode !== 'recording') return
+      const active = recorder
+      recorder = null
+      const seq = voiceSeq
+      let result = null
+      try {
+        result = await active.stop()
+      } catch {
+        result = null
+      }
+      if (seq !== voiceSeq) return
+      if (!result) {
+        voiceMode = 'idle'
+        lastRecording = null
+        handsFree = false
+        setVoiceError(t('bots.appBuilderVoiceTooShort'))
+        renderAll({ forceScroll: false })
+        focusComposer()
+        return
+      }
+      lastRecording = result
+      cancelling = false
+      handsFree = false
+      cancelRecordingScratch()
+      await startTranscription(result)
+    }
+
+    const cancelRecordingScratch = () => {
+      cancelling = false
+      if (voiceTimerEl) voiceTimerEl.textContent = '0:00'
+    }
+
+    const cancelRecording = async () => {
+      const active = recorder
+      recorder = null
+      voiceSeq += 1
+      if (active) {
+        try { await active.cancel() } catch {}
+      }
+      voiceMode = 'idle'
+      voiceElapsed = 0
+      cancelling = false
+      handsFree = false
+      pendingRelease = null
+      lastRecording = null
+      renderAll({ forceScroll: false })
+      focusComposer()
+    }
+
+    const startTranscription = async (recording) => {
+      if (!recording?.blob) return
+      const seq = ++voiceSeq
+      const controller = new AbortController()
+      voiceAbort = controller
+      voiceMode = 'transcribing'
+      voiceStatusText = t('bots.appBuilderTranscribing')
+      voiceErrorMessage = ''
+      voiceErrorIsModel = false
+      renderAll({ forceScroll: false })
+      try {
+        const result = await transcription.transcribe(recording.blob, {
+          mode: 'fast',
+          variant: null,
+          language: settings.get('transcriptionLanguage') ?? 'auto',
+          durationMs: recording.durationMs,
+          contextTitle: t('bots.appBuilderGuide'),
+          signal: controller.signal,
+          onProgress: (event) => {
+            if (signal.aborted || seq !== voiceSeq) return
+            const label = formatTranscriptionProgress(event, t)
+            if (label) voiceStatusText = label
+            if (voiceStatusEl) voiceStatusEl.textContent = voiceStatusText
+          }
+        })
+        if (signal.aborted || seq !== voiceSeq || voiceMode !== 'transcribing') return
+        const text = String(result?.text ?? '').trim()
+        if (!text) {
+          voiceErrorMessage = t('voice.noSpeechDetected')
+          voiceMode = 'error'
+          renderAll({ forceScroll: false })
+          return
+        }
+        insertTranscriptText(text)
+        lastRecording = null
+        voiceAbort = null
+        voiceMode = 'idle'
+        voiceStatusText = ''
+        voiceErrorMessage = ''
+        renderAll({ forceScroll: false })
+        setComposerHint(t('bots.appBuilderTranscribedHint'))
+        focusComposer()
+      } catch (error) {
+        if (signal.aborted || seq !== voiceSeq || error?.name === 'AbortError' || /transcription_aborted/.test(String(error?.message ?? ''))) return
+        const classified = classifyTranscriptionError(error)
+        const modelError = ['unavailable', 'manifest', 'download'].includes(classified.code)
+        voiceErrorMessage = modelError ? t(classified.messageKey) : t('bots.appBuilderTranscribeFailed')
+        voiceErrorIsModel = modelError
+        voiceMode = 'error'
+        renderAll({ forceScroll: false })
+      } finally {
+        if (voiceAbort === controller) voiceAbort = null
+      }
+    }
+
+    const retryTranscription = async () => {
+      if (!lastRecording || voiceMode !== 'error') return
+      await startTranscription(lastRecording)
+    }
+
+    const cancelTranscription = () => {
+      voiceSeq += 1
+      if (voiceAbort) {
+        try { voiceAbort.abort() } catch {}
+      }
+      voiceAbort = null
+      lastRecording = null
+      voiceMode = 'idle'
+      voiceStatusText = ''
+      voiceErrorMessage = ''
+      voiceErrorIsModel = false
+      handsFree = false
+      cancelling = false
+      clearVoiceError()
+      renderAll({ forceScroll: false })
+      focusComposer()
+    }
+
+    const insertTranscriptText = (text) => {
+      const value = inputEl.value ?? ''
+      const hasSelection = typeof inputEl.selectionStart === 'number'
+      const start = Math.min(Math.max(0, hasSelection ? inputEl.selectionStart : transcriptSelection?.start ?? value.length), value.length)
+      const rawEnd = hasSelection ? (typeof inputEl.selectionEnd === 'number' ? inputEl.selectionEnd : start) : (transcriptSelection?.end ?? start)
+      const end = Math.min(Math.max(start, rawEnd), value.length)
+      const next = `${value.slice(0, start)}${text}${value.slice(end)}`
+      inputEl.value = next
+      const caret = start + text.length
+      transcriptSelection = { start: caret, end: caret }
+      resizeInput()
+      if (stage === 'purpose' || stage === 'name') {
+        sendBtn.disabled = Boolean(busy || creating || voiceMode === 'recording' || !next.trim())
+      }
+      requestAnimationFrame(() => {
+        if (signal.aborted) return
+        try { inputEl.setSelectionRange(caret, caret) } catch {}
+      })
+    }
+
+    const cancelVoiceWork = () => {
+      const active = recorder
+      recorder = null
+      voiceSeq += 1
+      pendingRelease = null
+      if (active) void active.cancel().catch(() => {})
+      if (voiceAbort) {
+        try { voiceAbort.abort() } catch {}
+      }
+      voiceAbort = null
+      lastRecording = null
+      voiceMode = 'idle'
+      voiceElapsed = 0
+      cancelling = false
+      handsFree = false
+      voiceStatusText = ''
+      voiceErrorMessage = ''
+      voiceErrorIsModel = false
+      clearVoiceError()
+    }
+
+    // ---- Input events ----
+    inputEl.addEventListener('input', () => {
+      resizeInput()
+      if (composerHint.text && composerHint.error) setComposerHint('')
+      else if (!composerHint.error && composerHint.text === t('bots.appBuilderTranscribedHint')) setComposerHint('')
+      if (stage === 'purpose' || stage === 'name') {
+        sendBtn.disabled = Boolean(busy || creating || voiceMode === 'recording' || !inputEl.value.trim())
+      }
+    }, { signal })
+
+    composerForm.addEventListener('submit', (event) => {
+      event.preventDefault()
+      if (busy || creating) return
+      if (stage === 'purpose') void submitPurpose({ text: inputEl.value, rawIntent: inputEl.value })
+      else if (stage === 'name') void submitName()
+    }, { signal })
+
+    inputEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey) return
+      event.preventDefault()
+      if (stage === 'purpose') void submitPurpose({ text: inputEl.value, rawIntent: inputEl.value })
+      else if (stage === 'name') void submitName()
+    }, { signal })
+
+    backBtn.addEventListener('click', () => { handleBack() }, { signal })
+    closeBtn.addEventListener('click', () => { requestClose() }, { signal })
+    advancedBtn.addEventListener('click', () => { openAdvanced() }, { signal })
+    previewBackBtn.addEventListener('click', () => { closePreviewSheet() }, { signal })
+    previewCloseBtn.addEventListener('click', () => { closePreviewSheet() }, { signal })
+    scrimEl.addEventListener('click', (event) => {
+      if (event.target === scrimEl) requestClose()
+    }, { signal })
+
+    micBtn.addEventListener('pointerdown', (event) => {
+      if (!sttSupported || stage !== 'purpose' || busy || creating) return
+      if (voiceMode === 'transcribing' || voiceMode === 'error') return
+      pressStartedAt = performance.now()
+      pressStartX = event.clientX
+      recordingAtPress = voiceMode === 'recording'
+      pendingRelease = null
+      cancelling = false
+      try { micBtn.setPointerCapture?.(event.pointerId) } catch {}
+      if (!recordingAtPress) void startRecording()
+    }, { signal })
+
+    micBtn.addEventListener('pointermove', (event) => {
+      if (!recorder || recordingAtPress) return
+      const next = event.clientX - pressStartX < -100
+      if (next !== cancelling) {
+        cancelling = next
+        updateVoiceHint()
+      }
+    }, { signal })
+
+    const releaseMicPointer = (event) => {
+      try { micBtn.releasePointerCapture?.(event.pointerId) } catch {}
+    }
+    micBtn.addEventListener('pointerup', (event) => {
+      releaseMicPointer(event)
+      if (!recorder && voiceMode !== 'recording') return
+      const held = performance.now() - pressStartedAt
+      if (recordingAtPress) {
+        if (voiceMode === 'recording' || recorder) void stopRecordingAndTranscribe()
+        return
+      }
+      if (voiceMode === 'recording') {
+        if (cancelling) {
+          void cancelRecording()
+          return
+        }
+        if (held >= 500) {
+          void stopRecordingAndTranscribe()
+          return
+        }
+        handsFree = true
+        cancelling = false
+        updateVoiceHint()
+        return
+      }
+      if (recorder) {
+        pendingRelease = cancelling ? 'cancel' : held < 500 ? 'handsFree' : 'stop'
+      }
+    }, { signal })
+
+    micBtn.addEventListener('pointercancel', (event) => {
+      releaseMicPointer(event)
+      if (voiceMode === 'recording') {
+        void cancelRecording()
+        return
+      }
+      if (recorder) pendingRelease = 'cancel'
+    }, { signal })
+
+    micBtn.addEventListener('click', (event) => {
+      if (event.detail !== 0) return
+      if (!sttSupported || stage !== 'purpose' || busy || creating) return
+      if (voiceMode === 'recording') void stopRecordingAndTranscribe()
+      else if (voiceMode === 'idle') void startRecording({ handsFree: true })
+    }, { signal })
+
+    // Keyboard / escape / native back handling.
+    const onKeydown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (nestedDialogs.size > 0) return
+      event.preventDefault()
+      if (previewOpen) {
+        closePreviewSheet()
+        return
+      }
+      if (stage === 'working' || creating) return
+      handleBack()
+    }
+    window.addEventListener('keydown', onKeydown, { signal })
+
+    const onPopState = () => {
+      if (signal.aborted) return
+      if (nestedDialogs.size > 0) return
+    }
+    window.addEventListener('popstate', onPopState, { signal })
+
+    let nativeBackHandle = null
+    if (globalThis.Capacitor?.isNativePlatform?.()) {
+      void import('@capacitor/app').then(async ({ App }) => {
+        if (signal.aborted) return
+        nativeBackHandle = await App.addListener('backButton', () => {
+          if (signal.aborted || creating) return
+          if (nestedDialogs.size > 0) {
+            const top = [...nestedDialogs].at(-1)
+            top?.querySelector?.('[data-modal-cancel]')?.click?.()
+            return
+          }
+          if (previewOpen) {
+            closePreviewSheet()
+            return
+          }
+          if (stage === 'working') return
+          handleBack()
+        })
+      }).catch(() => {})
+    }
+
+    const previousFocus = document.activeElement
+    shellEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return
+      const focusables = [...shellEl.querySelectorAll('button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])')]
+        .filter((element) => !element.disabled && !element.closest('[hidden]') && !element.closest('[inert]'))
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    })
+
+    // Initial greeting.
+    addHistory({ role: 'assistant', kind: 'text', text: t('bots.appBuilderGreeting') })
+    renderAll({ forceScroll: false })
+    requestAnimationFrame(() => {
+      if (signal.aborted) return
+      inputEl.focus({ preventScroll: true })
+    })
+
+    signal.addEventListener('abort', () => {
+      destroyPreview()
+      cancelVoiceWork()
+      if (nativeBackHandle) {
+        try { void nativeBackHandle.remove?.() } catch {}
+        nativeBackHandle = null
+      }
+      for (const modal of nestedDialogs) modal.remove()
+      nestedDialogs.clear()
+      if (previousFocus instanceof HTMLElement) previousFocus.focus?.({ preventScroll: true })
+    }, { once: true })
+
+    return { overlayReady: true }
+  }
+</script>
