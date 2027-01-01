@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "1.0",
+  "id": "notes",
+  "version": "1.0.0",
+  "label": "Notes",
+  "description": "A shared scratchpad for the room. Save short notes under a name and recall them later.",
+  "category": "utility",
+  "tags": [
+    "notes",
+    "scratchpad",
+    "memory",
+    "productivity"
+  ],
+  "intents": [
+    "save a note",
+    "take a note",
+    "remember this",
+    "write down a note",
+    "recall a note",
+    "read a saved note",
+    "room notes"
+  ],
+  "translations": {
+    "en": {
+      "label": "Notes",
+      "description": "A shared scratchpad for the room. Save short notes under a name and recall them later.",
+      "intents": [
+        "save a note",
+        "take a note",
+        "remember this",
+        "write down a note",
+        "recall a note",
+        "read a saved note",
+        "room notes"
+      ]
+    },
+    "fr": {
+      "label": "Bloc-notes",
+      "description": "Un bloc-notes partagé pour le salon. Enregistrez de courtes notes sous un nom et retrouvez-les plus tard.",
+      "intents": [
+        "enregistrer une note",
+        "prendre une note",
+        "noter ceci",
+        "écrire une note",
+        "retrouver une note",
+        "lire une note enregistrée",
+        "bloc-notes du salon"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "save": {
+      "type": "expose-command",
+      "config": {
+        "name": "save",
+        "description": "Save a named note for this room",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "name",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "save-note",
+          "type": "keyed-store",
+          "config": {
+            "op": "put",
+            "scope": "room",
+            "namespace": "notes",
+            "key": "note:{{ctx.command.args.name}}",
+            "value": {
+              "name": "{{ctx.command.args.name}}",
+              "value": "{{ctx.command.args.value}}"
+            }
+          }
+        },
+        {
+          "id": "save-reply",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Saved \"{{ctx.command.args.name}}\" to the room notes."
+          }
+        }
+      ]
+    },
+    "recall": {
+      "type": "expose-command",
+      "config": {
+        "name": "recall",
+        "description": "Recall a note saved in this room",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "load-note",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "notes",
+            "key": "note:{{ctx.command.args.name}}",
+            "as": "note"
+          }
+        },
+        {
+          "id": "note-found",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "left": "{{ctx.vars.note}}"
+                },
+                "port": "found"
+              }
+            ],
+            "elsePort": "missing"
+          },
+          "ports": {
+            "found": [
+              {
+                "id": "found-reply",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "{{ctx.vars.note.name}} = {{ctx.vars.note.value}}"
+                }
+              }
+            ],
+            "missing": [
+              {
+                "id": "missing-reply",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No note named \"{{ctx.command.args.name}}\" was saved in this room."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The pad is shared across the room. Every member reads and writes the same set of names.",
+    "Recalling a name that was never saved replies privately with a not-saved message.",
+    "Values are stored as text. They are not parsed, evaluated, or type-checked."
+  ]
+}
