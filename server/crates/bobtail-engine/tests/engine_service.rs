@@ -222,6 +222,154 @@ async fn service_auth_catalog_match_and_compose() {
 }
 
 #[tokio::test]
+async fn notes_recipe_matches_localizes_compiles_and_previews() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let notes_meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "notes")
+        .expect("notes recipe in catalog");
+    assert_eq!(notes_meta["label"], "Bloc-notes");
+    assert!(notes_meta["intents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i == "enregistrer une note"));
+
+    for intent in ["save a note for standup", "enregistrer une note"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "notes", "intent={intent} result={matched}");
+    }
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "notes",
+            "capsuleId": "cap_notes_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "notes",
+            "name": "Notes"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let manifest = &compiled["manifest"];
+    let commands: Vec<&str> = manifest["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert!(commands.contains(&"save"));
+    assert!(commands.contains(&"recall"));
+    let caps: Vec<&str> = manifest["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert!(caps.contains(&"read_commands"));
+    assert!(caps.contains(&"manage_state"));
+
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(manifest["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    let nodes = bundle["ast"]["nodes"].as_array().unwrap();
+    let save = nodes
+        .iter()
+        .find(|n| n["config"]["name"] == "save")
+        .expect("save command in compiled AST");
+    assert_eq!(save["children"][0]["type"], "keyed-store");
+    assert_eq!(save["children"][0]["config"]["op"], "put");
+    assert_eq!(save["children"][0]["config"]["scope"], "room");
+    assert_eq!(save["children"][0]["config"]["namespace"], "notes");
+    let recall = nodes
+        .iter()
+        .find(|n| n["config"]["name"] == "recall")
+        .expect("recall command in compiled AST");
+    assert!(recall["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["type"] == "branch"));
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "ast": compiled["ast"],
+            "command": "save",
+            "args": {"name": "deploy-url", "value": "https://deploy.example.com"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["synthetic"], true);
+    let state_diffs = preview["stateDiffs"].as_array().unwrap();
+    assert!(state_diffs.iter().any(|diff| {
+        diff["op"] == "put"
+            && diff["key"] == "room/preview_room/notes/note:deploy-url"
+            && diff["value"]["value"] == "https://deploy.example.com"
+    }));
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "command_result"
+            && effect["payload"]["body"] == "Saved \"deploy-url\" to the room notes."
+    }));
+
+    let (status, missing) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "ast": compiled["ast"],
+            "command": "recall",
+            "args": {"name": "deploy-url"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{missing}");
+    assert!(missing["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "command_result"
+            && effect["payload"]["body"]
+                == "No note named \"deploy-url\" was saved in this room."
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
