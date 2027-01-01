@@ -873,6 +873,76 @@ test('app builder chats through preview, permissions and add-to-chat @chat @a11y
   await audit(page, 'app builder add to chat')
 })
 
+test('app builder loads starter cards from the engine catalog @chat', async ({ page }) => {
+  await seedSession(page)
+  const matchBodies = []
+  let catalogQuery = null
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/capsules\/build\/catalog/, (route) => {
+    catalogQuery = new URL(route.request().url()).searchParams.get('locale')
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        catalogVersion: '1.0',
+        recipes: [
+          {
+            id: 'magic-8-ball',
+            label: 'Boule magique',
+            description: 'Répond aux questions par oui ou non.',
+            intents: ['boule magique', 'boule magique 8']
+          },
+          {
+            id: 'echo-command',
+            label: 'Echo catalog',
+            description: 'Catalog echo copy.',
+            intents: ['echo a message']
+          }
+        ]
+      })
+    })
+  })
+  await page.route(/\/api\/v1\/capsules\/build\/match$/, (route) => {
+    matchBodies.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ kind: 'refusal', refusal: { code: 'no_match' }, candidates: [] })
+    })
+  })
+
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-app-builder')
+  await expect(builder).toBeVisible()
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(2)
+  await expect(builder.locator('.app-builder__starter-title').first()).toHaveText('Boule magique')
+  await expect(builder.locator('.app-builder__starter-desc').first()).toHaveText('Répond aux questions par oui ou non.')
+  expect(catalogQuery).toBe('en')
+  await builder.locator('[data-starter="boule magique"]').click()
+  await expect(builder.locator('.app-builder__row--user .app-builder__message').first()).toHaveText('Boule magique')
+  expect(matchBodies[0]).toEqual({ intent: 'boule magique', locale: 'en' })
+})
+
 test('app builder handles refusals, candidates, template options, advanced settings and partial setup @chat @a11y', async ({ page }) => {
   await seedSession(page)
   const matchBodies = []

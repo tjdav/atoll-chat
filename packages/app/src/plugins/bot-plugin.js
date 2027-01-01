@@ -529,6 +529,7 @@ export default definePlugin({
           crypto,
           surfaceState,
           token: getSessionToken,
+          getBuildCatalog: guarded('getBuildCatalog', requireCapsules),
           buildMatch: guarded('buildMatch', requireCapsules),
           buildCompose: guarded('buildCompose', requireCapsules),
           buildPreview: guarded('buildPreview', requireCapsules),

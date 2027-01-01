@@ -262,7 +262,7 @@ pub async fn compose_with_provider(
             feedback = last_reason.clone();
             continue;
         }
-        match compose_recipe_with_mode(recipe, slots, "composed") {
+        match compose_recipe_with_mode(recipe, slots, "composed", locale) {
             Ok(mut composition) => {
                 if let Some(obj) = composition.as_object_mut() {
                     obj.insert(

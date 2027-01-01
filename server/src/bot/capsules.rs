@@ -53,10 +53,80 @@ pub struct BuildPreviewRequest {
     pub telemetry_preview_acknowledged: Option<bool>,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BuildCatalogQuery {
+    pub capabilities: Option<String>,
+    pub kind: Option<String>,
+    pub locale: Option<String>,
+}
+
+fn sanitize_catalog_value(
+    value: &str,
+    allowed: impl Fn(char) -> bool,
+    field: &str,
+) -> Result<String, ApiError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.len() > 256 || !trimmed.chars().all(|c| allowed(c)) {
+        return Err(ApiError::BadRequest(format!("invalid_catalog_{field}")));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub async fn build_catalog(
+    state: &crate::AppState,
+    query: BuildCatalogQuery,
+) -> Result<Value, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let capabilities = query.capabilities.as_deref().map(|value| {
+        sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '_' || c == ',', "capabilities")
+    }).transpose()?;
+    let kind = query.kind.as_deref().map(|value| {
+        sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '-', "kind")
+    }).transpose()?;
+    let locale = query.locale.as_deref().map(|value| {
+        sanitize_catalog_value(value, |c| c.is_ascii_alphanumeric() || c == '-' || c == '_', "locale")
+    }).transpose()?;
+    let mut params: Vec<String> = Vec::new();
+    if let Some(value) = capabilities.filter(|v| !v.is_empty()) {
+        params.push(format!("capabilities={value}"));
+    }
+    if let Some(value) = kind.filter(|v| !v.is_empty()) {
+        params.push(format!("kind={value}"));
+    }
+    if let Some(value) = locale.filter(|v| !v.is_empty()) {
+        params.push(format!("locale={value}"));
+    }
+    let suffix = if params.is_empty() {
+        "/v1/catalog".to_string()
+    } else {
+        format!("/v1/catalog?{}", params.join("&"))
+    };
+    call_engine_get(state, &suffix).await
+}
+
 pub async fn call_engine(
     state: &crate::AppState,
     path_suffix: &str,
     body: &Value,
+) -> Result<Value, ApiError> {
+    call_engine_request(state, reqwest::Method::POST, path_suffix, Some(body)).await
+}
+
+pub async fn call_engine_get(
+    state: &crate::AppState,
+    path_suffix: &str,
+) -> Result<Value, ApiError> {
+    call_engine_request(state, reqwest::Method::GET, path_suffix, None).await
+}
+
+async fn call_engine_request(
+    state: &crate::AppState,
+    method: reqwest::Method,
+    path_suffix: &str,
+    body: Option<&Value>,
 ) -> Result<Value, ApiError> {
     if !state.config.bot.engine_available {
         return Err(ApiError::InternalCustom(
@@ -83,7 +153,10 @@ pub async fn call_engine(
         ))
         .build()
         .map_err(|e| ApiError::Internal(e.into()))?;
-    let mut req = client.post(&url).json(body);
+    let mut req = client.request(method, &url);
+    if let Some(body) = body {
+        req = req.json(body);
+    }
     if let Some(token) = state.config.bot.engine_service_token.as_deref() {
         req = req.header("x-bot-engine-token", token);
     }

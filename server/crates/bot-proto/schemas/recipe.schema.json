@@ -155,9 +155,32 @@
       "type": "array",
       "items": { "type": "string" },
       "description": "Human-readable constraints/limitations surfaced in build flow and documentation."
+    },
+    "translations": {
+      "type": "object",
+      "description": "Optional localized overrides keyed by locale tag. Matching indexes all locales; clients render the active locale. Recipe logic and capabilities stay shared across locales.",
+      "additionalProperties": { "$ref": "#/$defs/RecipeTranslation" }
     }
   },
   "$defs": {
+    "RecipeTranslation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 64 },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 48 },
+          "uniqueItems": true
+        },
+        "intents": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 280 }
+        }
+      }
+    },
     "Slot": {
       "type": "object",
       "additionalProperties": false,

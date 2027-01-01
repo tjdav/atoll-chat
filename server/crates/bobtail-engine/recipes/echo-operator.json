@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "id": "echo-operator",
+  "version": "1.0.0",
+  "label": "Echo Operator",
+  "description": "Routes a question to bound human operators and returns the first response.",
+  "category": "support",
+  "tags": [
+    "operator",
+    "human",
+    "support"
+  ],
+  "intents": [
+    "talk to a human operator",
+    "ask support for help",
+    "escalate to a person",
+    "human help please"
+  ],
+  "translations": {
+    "en": {
+      "label": "Ask a person",
+      "description": "Sends a question to a person who can help.",
+      "intents": [
+        "talk to a human operator",
+        "ask support for help",
+        "escalate to a person",
+        "human help please"
+      ]
+    },
+    "fr": {
+      "label": "Demander à une personne",
+      "description": "Envoie une question à une personne qui pourra vous aider.",
+      "intents": [
+        "parler à une personne",
+        "demander de l'aide à une personne",
+        "contacter un opérateur",
+        "aide humaine"
+      ]
+    }
+  },
+  "kind": "operated",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "use_operator_queue"
+  ],
+  "operatorPolicy": {
+    "timeout": "never",
+    "routing": "shared"
+  },
+  "handlers": {
+    "ask": {
+      "type": "expose-command",
+      "config": {
+        "name": "ask",
+        "description": "Ask a human operator",
+        "argsSchema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "type": "queue-for-operator",
+          "config": {
+            "payload": {
+              "question": "{{ctx.command.args.question}}"
+            },
+            "timeout": "never"
+          },
+          "ports": {
+            "on_response": [
+              {
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "{{ctx.vars.operator_response.body}}"
+                }
+              }
+            ],
+            "on_timeout": [
+              {
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No operator responded in time."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  }
+}

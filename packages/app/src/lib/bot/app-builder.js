@@ -9,6 +9,23 @@ export const STARTER_TEMPLATES = Object.freeze([
   Object.freeze({ key: 'bots.templateHelper', descKey: 'bots.templateHelperDesc', intent: 'ask a person for help' })
 ])
 
+
+export function starterTemplatesFromRecipes (recipes = []) {
+  if (!Array.isArray(recipes)) return []
+  return recipes
+    .map((recipe) => {
+      const id = String(recipe?.id ?? '').trim()
+      const intents = Array.isArray(recipe?.intents)
+        ? recipe.intents.map((intent) => String(intent ?? '').trim()).filter(Boolean)
+        : []
+      const intent = intents[0] ?? id.replace(/-/g, ' ').trim()
+      const label = String(recipe?.label ?? id).trim()
+      const description = String(recipe?.description ?? '').trim()
+      return { id, intent, label, description }
+    })
+    .filter((entry) => entry.id && entry.intent && entry.label)
+}
+
 export const CAPABILITY_KEYS = Object.freeze({
   read_commands: 'bots.capability.read_commands',
   read_metadata: 'bots.capability.read_metadata',

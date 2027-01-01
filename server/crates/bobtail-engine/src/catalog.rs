@@ -63,130 +63,47 @@ pub const PRIMITIVES: &[PrimitiveEntry] = &[
     PrimitiveEntry { id: "device-telemetry", kind: "integration", label: "Device telemetry", description: "Deferred IoT device telemetry primitive.", capabilities: &[], status: "deferred", rationale: Some("Device actor/ownership/scope model is reserved; outside v1 domain.") },
 ];
 
+const RECIPE_SOURCES: &[&str] = &[
+    include_str!("../recipes/magic-8-ball.json"),
+    include_str!("../recipes/echo-command.json"),
+    include_str!("../recipes/echo-operator.json"),
+];
+
+/// Parse embedded recipe JSON assets. Recipe files are compiled into the
+/// engine and validated by `validate_reference_catalog` in startup/tests.
 pub fn recipe_library() -> Vec<Value> {
-    vec![magic_8_ball(), echo_command(), echo_operator()]
+    RECIPE_SOURCES
+        .iter()
+        .map(|source| serde_json::from_str::<Value>(source).expect("embedded recipe JSON must parse"))
+        .collect()
 }
 
-pub fn magic_8_ball() -> Value {
-    json!({
-        "schemaVersion": "1.0",
-        "id": "magic-8-ball",
-        "version": "1.0.0",
-        "label": "Magic 8-Ball",
-        "description": "Answers yes/no and fortune questions with a classic Magic 8-Ball response.",
-        "category": "fun",
-        "tags": ["fortune", "decision", "fun"],
-        "intents": [
-            "magic 8 ball",
-            "should i do this",
-            "will it rain tomorrow",
-            "ask the fortune teller",
-            "yes or no answer"
-        ],
-        "kind": "pure",
-        "target": "capsule",
-        "minRuntimeVersion": "0.1.0",
-        "minCatalogVersion": "1.0",
-        "capabilities": ["read_commands"],
-        "slots": [
-            { "name": "openingLine", "type": "string", "question": "Optional opening line before the answer", "required": false, "default": "" }
-        ],
-        "handlers": {
-            "shake": {
-                "type": "expose-command",
-                "config": { "name": "shake", "description": "Ask the Magic 8-Ball a question", "argsSchema": { "type": "object", "properties": { "question": { "type": "string" } } } },
-                "children": [
-                    {
-                        "type": "reply-local",
-                        "config": {
-                            "resultType": "text",
-                            "body": "Magic 8-Ball says: It is certain."
-                        }
-                    }
-                ]
-            }
-        },
-        "ui": {
-            "mode": "generated",
-            "surfaces": [{ "id": "main", "kind": "modal", "scope": "room", "slot": "main", "label": "Magic 8-Ball" }],
-            "prompt": "A compact Magic 8-Ball panel with an Ask button that emits the shake action."
-        },
-        "constraints": ["Classic Magic 8-Ball answers only; no network or LLM calls."]
-    })
+fn normalized_locale(locale: &str) -> String {
+    locale
+        .trim()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
-pub fn echo_command() -> Value {
-    json!({
-        "schemaVersion": "1.0",
-        "id": "echo-command",
-        "version": "1.0.0",
-        "label": "Echo Command",
-        "description": "Repeats the text supplied to its slash command.",
-        "category": "utility",
-        "tags": ["echo", "utility"],
-        "intents": ["echo a message", "repeat after me", "say this back to me", "copy my text"],
-        "kind": "pure",
-        "target": "capsule",
-        "minRuntimeVersion": "0.1.0",
-        "minCatalogVersion": "1.0",
-        "capabilities": ["read_commands"],
-        "handlers": {
-            "echo": {
-                "type": "expose-command",
-                "config": { "name": "echo", "description": "Echo text", "argsSchema": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string" } } } },
-                "children": [
-                    {
-                        "type": "reply-local",
-                        "config": { "resultType": "text", "body": "{{ctx.command.args.text}}" }
-                    }
-                ]
-            }
-        },
-        "ui": { "mode": "none" }
-    })
+fn translation_for<'a>(recipe: &'a Value, locale: &str) -> Option<&'a Value> {
+    let key = normalized_locale(locale);
+    if key.is_empty() {
+        return None;
+    }
+    recipe
+        .get("translations")
+        .and_then(|translations| translations.get(key))
+        .filter(|value| value.is_object())
 }
 
-pub fn echo_operator() -> Value {
-    json!({
-        "schemaVersion": "1.0",
-        "id": "echo-operator",
-        "version": "1.0.0",
-        "label": "Echo Operator",
-        "description": "Routes a question to bound human operators and returns the first response.",
-        "category": "support",
-        "tags": ["operator", "human", "support"],
-        "intents": ["talk to a human operator", "ask support for help", "escalate to a person", "human help please"],
-        "kind": "operated",
-        "target": "capsule",
-        "minRuntimeVersion": "0.1.0",
-        "minCatalogVersion": "1.0",
-        "capabilities": ["read_commands", "use_operator_queue"],
-        "operatorPolicy": { "timeout": "never", "routing": "shared" },
-        "handlers": {
-            "ask": {
-                "type": "expose-command",
-                "config": { "name": "ask", "description": "Ask a human operator", "argsSchema": { "type": "object", "properties": { "question": { "type": "string" } } } },
-                "children": [
-                    {
-                        "type": "queue-for-operator",
-                        "config": { "payload": { "question": "{{ctx.command.args.question}}" }, "timeout": "never" },
-                        "ports": {
-                            "on_response": [
-                                {
-                                    "type": "reply-local",
-                                    "config": { "resultType": "text", "body": "{{ctx.vars.operator_response.body}}" }
-                                }
-                            ],
-                            "on_timeout": [
-                                { "type": "reply-local", "config": { "resultType": "text", "body": "No operator responded in time." } }
-                            ]
-                        }
-                    }
-                ]
-            }
-        },
-        "ui": { "mode": "none" }
-    })
+fn localized_recipe_value(recipe: &Value, locale: Option<&str>, field: &str) -> Value {
+    locale
+        .and_then(|loc| translation_for(recipe, loc))
+        .and_then(|translation| translation.get(field))
+        .cloned()
+        .unwrap_or_else(|| recipe.get(field).cloned().unwrap_or(Value::Null))
 }
 
 pub fn primitive_entries() -> Vec<Value> {
@@ -216,14 +133,13 @@ pub fn primitive_entries() -> Vec<Value> {
 pub fn catalog_json(
     version: &str,
     engine_version: &str,
+    locale: Option<&str>,
     capabilities_filter: Option<&[String]>,
     kind_filter: Option<&str>,
 ) -> Value {
     let primitives: Vec<Value> = primitive_entries()
         .into_iter()
-        .filter(|p| {
-            kind_filter.map(|k| p["kind"] == k).unwrap_or(true)
-        })
+        .filter(|p| kind_filter.map(|k| p["kind"] == k).unwrap_or(true))
         .filter(|p| {
             capabilities_filter
                 .map(|caps| {
@@ -237,7 +153,7 @@ pub fn catalog_json(
         .collect();
     let recipes: Vec<Value> = recipe_library()
         .into_iter()
-        .map(recipe_metadata)
+        .map(|recipe| recipe_metadata_for(recipe, locale))
         .filter(|r| {
             capabilities_filter
                 .map(|caps| {
@@ -258,14 +174,24 @@ pub fn catalog_json(
 }
 
 pub fn recipe_metadata(recipe: Value) -> Value {
+    recipe_metadata_for(recipe, None)
+}
+
+pub fn recipe_metadata_for(recipe: Value, locale: Option<&str>) -> Value {
+    let label = localized_recipe_value(&recipe, locale, "label");
+    let description = localized_recipe_value(&recipe, locale, "description");
+    let category = localized_recipe_value(&recipe, locale, "category");
+    let tags = localized_recipe_value(&recipe, locale, "tags");
+    let intents = localized_recipe_value(&recipe, locale, "intents");
     json!({
         "id": recipe["id"],
         "version": recipe["version"],
-        "label": recipe["label"],
-        "description": recipe["description"],
+        "label": label,
+        "description": description,
         "kind": recipe["kind"],
-        "category": recipe["category"],
-        "tags": recipe["tags"],
+        "category": category,
+        "tags": tags,
+        "intents": intents,
         "capabilities": recipe["capabilities"],
         "slots": recipe["slots"],
         "operatorPolicy": recipe["operatorPolicy"],

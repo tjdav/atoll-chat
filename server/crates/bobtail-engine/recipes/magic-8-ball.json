@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.0",
+  "id": "magic-8-ball",
+  "version": "1.0.0",
+  "label": "Magic 8-Ball",
+  "description": "Answers yes/no questions with a fortune.",
+  "category": "fun",
+  "tags": [
+    "fortune",
+    "decision",
+    "fun"
+  ],
+  "intents": [
+    "magic 8 ball",
+    "should i do this",
+    "will it rain tomorrow",
+    "ask the fortune teller",
+    "yes or no answer"
+  ],
+  "translations": {
+    "en": {
+      "label": "Magic 8-Ball",
+      "description": "Answers yes/no questions with a fortune.",
+      "intents": [
+        "magic 8 ball",
+        "should i do this",
+        "will it rain tomorrow",
+        "ask the fortune teller",
+        "yes or no answer"
+      ]
+    },
+    "fr": {
+      "label": "Boule magique",
+      "description": "Répond aux questions par oui ou non.",
+      "intents": [
+        "boule magique",
+        "boule magique 8",
+        "poser une question par oui ou non",
+        "demander à la boule magique",
+        "dire la bonne aventure"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "slots": [
+    {
+      "name": "openingLine",
+      "type": "string",
+      "question": "Optional opening line before the answer",
+      "required": false,
+      "default": ""
+    }
+  ],
+  "handlers": {
+    "shake": {
+      "type": "expose-command",
+      "config": {
+        "name": "shake",
+        "description": "Ask the Magic 8-Ball a question",
+        "argsSchema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Magic 8-Ball says: It is certain."
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "generated",
+    "surfaces": [
+      {
+        "id": "main",
+        "kind": "modal",
+        "scope": "room",
+        "slot": "main",
+        "label": "Magic 8-Ball"
+      }
+    ],
+    "prompt": "A compact Magic 8-Ball panel with an Ask button that emits the shake action."
+  },
+  "constraints": [
+    "Classic Magic 8-Ball answers only; no network or LLM calls."
+  ]
+}

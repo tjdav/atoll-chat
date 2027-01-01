@@ -68,6 +68,41 @@ async fn service_auth_catalog_match_and_compose() {
     assert_eq!(catalog["catalogVersion"], "1.0");
     assert!(catalog["primitives"].as_array().unwrap().len() >= 37);
     assert!(catalog["recipes"].as_array().unwrap().len() >= 3);
+    let magic = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "magic-8-ball")
+        .unwrap();
+    assert_eq!(magic["label"], "Magic 8-Ball");
+    assert_eq!(magic["intents"][0], "magic 8 ball");
+    let (status, localized) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{localized}");
+    let magic_fr = localized["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "magic-8-ball")
+        .unwrap();
+    assert_eq!(magic_fr["label"], "Boule magique");
+    assert_eq!(magic_fr["intents"][0], "boule magique");
+    let (status, matched_fr) = call(
+        &app,
+        Method::POST,
+        "/v1/match",
+        Some("engine-secret"),
+        Some(json!({"intent": "boule magique", "locale": "fr-FR"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{matched_fr}");
+    assert_eq!(matched_fr["recipeId"], "magic-8-ball");
     let reserved = catalog["primitives"]
         .as_array()
         .unwrap()

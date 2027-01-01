@@ -22,6 +22,15 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
   }
   const api = {
     request,
+    getBuildCatalog: ({ capabilities = null, kind = null, locale = null } = {}) => {
+      const params = new URLSearchParams()
+      if (Array.isArray(capabilities) && capabilities.length > 0) params.set('capabilities', capabilities.join(','))
+      else if (typeof capabilities === 'string' && capabilities) params.set('capabilities', capabilities)
+      if (kind) params.set('kind', kind)
+      if (locale) params.set('locale', locale)
+      const query = params.toString()
+      return request(`/api/v1/capsules/build/catalog${query ? `?${query}` : ''}`)
+    },
     buildMatch: (intent, locale, telemetry = null) => request('/api/v1/capsules/build/match', { method: 'POST', body: { intent, ...(locale ? { locale } : {}), ...(telemetry ?? {}) } }),
     buildCompose: (payload) => request('/api/v1/capsules/build/compose', { method: 'POST', body: payload }),
     buildPreview: (payload) => request('/api/v1/capsules/build/preview', { method: 'POST', body: payload }),
