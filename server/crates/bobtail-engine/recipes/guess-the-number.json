@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "1.0",
+  "id": "guess-the-number",
+  "version": "1.0.0",
+  "label": "Guess the Number",
+  "description": "Starts a number guessing game in the room or user-room scope.",
+  "category": "games",
+  "tags": [
+    "game",
+    "guess",
+    "number",
+    "fun"
+  ],
+  "intents": [
+    "guess the number",
+    "number guessing game",
+    "play a guessing game",
+    "guess my number",
+    "number game"
+  ],
+  "translations": {
+    "en": {
+      "label": "Guess the Number",
+      "description": "Starts a number guessing game in the room or user-room scope.",
+      "intents": [
+        "guess the number",
+        "number guessing game",
+        "play a guessing game",
+        "guess my number",
+        "number game"
+      ]
+    },
+    "fr": {
+      "label": "Devine le nombre",
+      "description": "Lance un jeu de devinette de nombre dans le salon.",
+      "intents": [
+        "devine le nombre",
+        "jeu de devinette",
+        "jouer à deviner",
+        "trouve mon nombre",
+        "jeu de nombre"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "guess": {
+      "type": "expose-command",
+      "config": {
+        "name": "guess",
+        "description": "Start or play the number guessing game",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "boolean"
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "route-guess",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "path": "ctx.command.args.start"
+                },
+                "port": "start"
+              }
+            ],
+            "elsePort": "play"
+          },
+          "ports": {
+            "start": [
+              {
+                "id": "pick-secret",
+                "type": "random",
+                "config": {
+                  "op": "integer",
+                  "min": 1,
+                  "max": 100,
+                  "as": "secret"
+                }
+              },
+              {
+                "id": "save-secret",
+                "type": "keyed-store",
+                "config": {
+                  "op": "put",
+                  "scope": "user-room",
+                  "namespace": "guess",
+                  "key": "secret",
+                  "value": "{{ctx.vars.secret}}"
+                }
+              },
+              {
+                "id": "start-reply",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "I picked a number between 1 and 100. Guess with /guess <number>."
+                }
+              }
+            ],
+            "play": [
+              {
+                "id": "load-secret",
+                "type": "keyed-store",
+                "config": {
+                  "op": "get",
+                  "scope": "user-room",
+                  "namespace": "guess",
+                  "key": "secret",
+                  "as": "secret"
+                }
+              },
+              {
+                "id": "compare-guess",
+                "type": "branch",
+                "config": {
+                  "cases": [
+                    {
+                      "when": {
+                        "op": "eq",
+                        "left": "{{ctx.command.args.number}}",
+                        "right": "{{ctx.vars.secret}}"
+                      },
+                      "port": "correct"
+                    },
+                    {
+                      "when": {
+                        "op": "lt",
+                        "left": "{{ctx.command.args.number}}",
+                        "right": "{{ctx.vars.secret}}"
+                      },
+                      "port": "low"
+                    },
+                    {
+                      "when": {
+                        "op": "gt",
+                        "left": "{{ctx.command.args.number}}",
+                        "right": "{{ctx.vars.secret}}"
+                      },
+                      "port": "high"
+                    }
+                  ],
+                  "elsePort": "missing"
+                },
+                "ports": {
+                  "correct": [
+                    {
+                      "id": "reply-correct",
+                      "type": "reply-local",
+                      "config": {
+                        "resultType": "text",
+                        "body": "Correct! You got it."
+                      }
+                    }
+                  ],
+                  "low": [
+                    {
+                      "id": "reply-low",
+                      "type": "reply-local",
+                      "config": {
+                        "resultType": "text",
+                        "body": "Too low. Try higher."
+                      }
+                    }
+                  ],
+                  "high": [
+                    {
+                      "id": "reply-high",
+                      "type": "reply-local",
+                      "config": {
+                        "resultType": "text",
+                        "body": "Too high. Try lower."
+                      }
+                    }
+                  ],
+                  "missing": [
+                    {
+                      "id": "reply-missing",
+                      "type": "reply-local",
+                      "config": {
+                        "resultType": "text",
+                        "body": "Start a game first with /guess start."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The secret number is generated with the OS CSPRNG.",
+    "Game state is scoped to the user in the room.",
+    "Only the invoker sees replies."
+  ]
+}

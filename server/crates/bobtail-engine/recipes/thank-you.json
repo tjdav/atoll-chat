@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "thank-you",
+  "version": "1.0.0",
+  "label": "Thank You",
+  "description": "Replies politely when someone says thanks.",
+  "category": "utility",
+  "tags": [
+    "thanks",
+    "polite",
+    "social",
+    "utility"
+  ],
+  "intents": [
+    "thank you",
+    "thanks",
+    "say thanks",
+    "thank the bot",
+    "appreciate it"
+  ],
+  "translations": {
+    "en": {
+      "label": "Thank You",
+      "description": "Replies politely when someone says thanks.",
+      "intents": [
+        "thank you",
+        "thanks",
+        "say thanks",
+        "thank the bot",
+        "appreciate it"
+      ]
+    },
+    "fr": {
+      "label": "Merci",
+      "description": "Répond poliment quand quelqu'un dit merci.",
+      "intents": [
+        "merci",
+        "dire merci",
+        "remercier le bot",
+        "merci beaucoup",
+        "reconnaissance"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "thanks": {
+      "type": "expose-command",
+      "config": {
+        "name": "thanks",
+        "description": "Reply politely to thanks",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-thanks",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "You're welcome!",
+              "Anytime!",
+              "Happy to help!",
+              "No problem!"
+            ],
+            "as": "thanks"
+          }
+        },
+        {
+          "id": "reply-thanks",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.thanks}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Replies come from a fixed local list.",
+    "The reply is private to the invoker."
+  ]
+}

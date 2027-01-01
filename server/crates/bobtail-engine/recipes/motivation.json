@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "motivation",
+  "version": "1.0.0",
+  "label": "Motivation",
+  "description": "Sends a short motivational boost.",
+  "category": "utility",
+  "tags": [
+    "motivation",
+    "encouragement",
+    "quote",
+    "utility"
+  ],
+  "intents": [
+    "motivate me",
+    "motivational boost",
+    "encourage me",
+    "pep talk",
+    "motivation quote"
+  ],
+  "translations": {
+    "en": {
+      "label": "Motivation",
+      "description": "Sends a short motivational boost.",
+      "intents": [
+        "motivate me",
+        "motivational boost",
+        "encourage me",
+        "pep talk",
+        "motivation quote"
+      ]
+    },
+    "fr": {
+      "label": "Motivation",
+      "description": "Envoie une courte dose de motivation.",
+      "intents": [
+        "motive-moi",
+        "boost de motivation",
+        "encourage-moi",
+        "discours d'encouragement",
+        "citation motivante"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "motivate": {
+      "type": "expose-command",
+      "config": {
+        "name": "motivate",
+        "description": "Send a motivational boost",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-motivation",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Small steps add up to big progress.",
+              "You are closer than you think.",
+              "Start where you are, use what you have.",
+              "Progress beats perfection."
+            ],
+            "as": "motivation"
+          }
+        },
+        {
+          "id": "reply-motivation",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.motivation}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Replies come from a fixed local list.",
+    "The reply is private to the invoker."
+  ]
+}

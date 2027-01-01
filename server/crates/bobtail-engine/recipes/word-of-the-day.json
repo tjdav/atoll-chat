@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "1.0",
+  "id": "word-of-the-day",
+  "version": "1.0.0",
+  "label": "Word of the Day",
+  "description": "Posts a vocabulary word and definition on a cron schedule.",
+  "category": "education",
+  "tags": [
+    "word",
+    "vocabulary",
+    "schedule",
+    "education"
+  ],
+  "intents": [
+    "word of the day",
+    "learn a new word daily",
+    "vocabulary word daily",
+    "daily word",
+    "word reminder"
+  ],
+  "translations": {
+    "en": {
+      "label": "Word of the Day",
+      "description": "Posts a vocabulary word and definition on a cron schedule.",
+      "intents": [
+        "word of the day",
+        "learn a new word daily",
+        "vocabulary word daily",
+        "daily word",
+        "word reminder"
+      ]
+    },
+    "fr": {
+      "label": "Mot du jour",
+      "description": "Publie un mot de vocabulaire et sa définition selon une planification cron.",
+      "intents": [
+        "mot du jour",
+        "apprendre un mot par jour",
+        "vocabulaire quotidien",
+        "mot quotidien",
+        "rappel de mot"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_schedules",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "cron",
+      "type": "string",
+      "question": "When should it fire?",
+      "required": false,
+      "default": "0 9 * * *",
+      "hint": "Five-field cron expression."
+    },
+    {
+      "name": "timezone",
+      "type": "string",
+      "question": "Which timezone should the schedule use?",
+      "required": false,
+      "default": "UTC",
+      "hint": "IANA timezone name."
+    }
+  ],
+  "handlers": {
+    "word": {
+      "type": "schedule-task",
+      "config": {
+        "name": "word-of-the-day",
+        "schedule": {
+          "kind": "recurring",
+          "when": "{cron}",
+          "timezone": "{timezone}",
+          "catchup": "skip"
+        },
+        "scope": "room"
+      },
+      "children": [
+        {
+          "id": "pick-word",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Serendipity — finding something good without looking for it.",
+              "Ephemeral — lasting for a very short time.",
+              "Resilient — able to recover quickly from difficulty.",
+              "Illuminate — to light up or make clear."
+            ],
+            "as": "word"
+          }
+        },
+        {
+          "id": "post-word",
+          "type": "post-response",
+          "config": {
+            "text": "📖 Word of the day: {{ctx.vars.word}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Words come from a fixed local list.",
+    "Missed fires are skipped by default.",
+    "The word posts publicly to each granted room."
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "id": "rules",
+  "version": "1.0.0",
+  "label": "Rules",
+  "description": "Shows the community rules.",
+  "category": "support",
+  "tags": [
+    "rules",
+    "community",
+    "guidelines",
+    "support"
+  ],
+  "intents": [
+    "community rules",
+    "what are the rules",
+    "list the rules",
+    "show rules",
+    "server guidelines"
+  ],
+  "translations": {
+    "en": {
+      "label": "Rules",
+      "description": "Shows the community rules.",
+      "intents": [
+        "community rules",
+        "what are the rules",
+        "list the rules",
+        "show rules",
+        "server guidelines"
+      ]
+    },
+    "fr": {
+      "label": "Règles",
+      "description": "Affiche les règles de la communauté.",
+      "intents": [
+        "règles de la communauté",
+        "quelles sont les règles",
+        "liste des règles",
+        "règles du serveur",
+        "consignes du serveur"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "rules": {
+      "type": "expose-command",
+      "config": {
+        "name": "rules",
+        "description": "Show the community rules",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "reply-rules",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "1. Be respectful. 2. Stay on topic. 3. Do not share private information."
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The rules are a fixed local message.",
+    "The reply is private to the invoker."
+  ]
+}
