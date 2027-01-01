@@ -19,6 +19,18 @@ impl UiReviewer for DeterministicReviewer {
     }
 }
 
+/// Policy reviewer for production recipe-only mode. Recipe UI is rendered
+/// deterministically from schema-validated declarative templates, so no
+/// external model is needed; the same static policy checks still fail closed.
+pub struct RecipeOnlyReviewer;
+
+#[async_trait]
+impl UiReviewer for RecipeOnlyReviewer {
+    async fn review(&self, source: &str) -> Result<(), Vec<String>> {
+        deterministic_reviewer_decision(source).map_err(|e| vec![e])
+    }
+}
+
 pub struct ProductionReviewer {
     url: Option<String>,
     provider: Option<String>,
@@ -73,6 +85,9 @@ impl UiReviewer for ProductionReviewer {
 }
 
 pub fn reviewer_for_config(config: &EngineConfig) -> std::sync::Arc<dyn UiReviewer> {
+    if config.recipe_only {
+        return std::sync::Arc::new(RecipeOnlyReviewer);
+    }
     match config.profile {
         ServiceProfile::Test => std::sync::Arc::new(DeterministicReviewer),
         ServiceProfile::Production => {

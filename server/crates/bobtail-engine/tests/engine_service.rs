@@ -7,8 +7,9 @@ use base64::Engine as _;
 use bobtail_engine::config::EngineConfig;
 use bobtail_engine::provider::{LlmProvider, ProviderError};
 use bobtail_engine::ui::{DeterministicReviewer, UiReviewer};
-use bobtail_engine::{router_with_reviewer, router_with_services};
+use bobtail_engine::{router, router_with_reviewer, router_with_services};
 use bot_proto::crypto::{open_json, CASCULE_CONFIG_INFO};
+use bot_proto::test_profile::ServiceProfile;
 use bot_runtime::keys::BotKeys;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
@@ -1859,6 +1860,69 @@ async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+}
+
+#[tokio::test]
+async fn production_recipe_only_mode_works_without_external_ai() {
+    let mut config = config_with_token(Some("engine-secret"));
+    config.profile = ServiceProfile::Production;
+    config.recipe_only = true;
+    config.llm_provider = None;
+    config.reviewer_provider = None;
+    config.llm_url = None;
+    config.reviewer_url = None;
+    let app = router(config);
+
+    let (status, health) = call(&app, Method::GET, "/v1/health", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{health}");
+    assert_eq!(health["profile"], "production");
+    assert_eq!(health["recipeOnly"], true);
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"intent": "magic 8 ball"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(composed["recipeId"], "magic-8-ball");
+    assert_eq!(composed["provenance"]["mode"], "recipe");
+
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"intent": "make me a sandwich"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    assert_eq!(refused["kind"], "refusal");
+    assert_eq!(refused["refusal"]["code"], "no_match");
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "magic-8-ball",
+            "capsuleId": "cap_recipe_only",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["kind"], "compiled");
+    assert!(compiled["manifest"]["ui"]["source"]
+        .as_str()
+        .unwrap()
+        .contains("magic-8-ball"));
 }
 
 #[tokio::test]
