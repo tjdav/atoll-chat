@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "1.0",
+  "id": "daily-fact",
+  "version": "1.0.0",
+  "label": "Daily Fact",
+  "description": "Posts a random interesting fact to the room on a cron schedule.",
+  "category": "education",
+  "tags": [
+    "fact",
+    "schedule",
+    "cron",
+    "education"
+  ],
+  "intents": [
+    "daily fact",
+    "fact of the day",
+    "tell me a fact every day",
+    "daily trivia fact",
+    "send a daily fact"
+  ],
+  "translations": {
+    "en": {
+      "label": "Daily Fact",
+      "description": "Posts a random interesting fact to the room on a cron schedule.",
+      "intents": [
+        "daily fact",
+        "fact of the day",
+        "tell me a fact every day",
+        "daily trivia fact",
+        "send a daily fact"
+      ]
+    },
+    "fr": {
+      "label": "Anecdote du jour",
+      "description": "Publie une anecdote intéressante aléatoire dans le salon selon une planification cron.",
+      "intents": [
+        "anecdote du jour",
+        "fait du jour",
+        "une anecdote chaque jour",
+        "anecdote quotidienne",
+        "envoyer une anecdote"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_schedules",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "cron",
+      "type": "string",
+      "question": "When should it fire?",
+      "required": false,
+      "default": "0 9 * * *",
+      "hint": "Five-field cron expression."
+    },
+    {
+      "name": "timezone",
+      "type": "string",
+      "question": "Which timezone should the schedule use?",
+      "required": false,
+      "default": "UTC",
+      "hint": "IANA timezone name."
+    }
+  ],
+  "handlers": {
+    "fact": {
+      "type": "schedule-task",
+      "config": {
+        "name": "daily-fact",
+        "schedule": {
+          "kind": "recurring",
+          "when": "{cron}",
+          "timezone": "{timezone}",
+          "catchup": "skip"
+        },
+        "scope": "room"
+      },
+      "children": [
+        {
+          "id": "pick-fact",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Octopuses have three hearts and blue blood.",
+              "A day on Venus is longer than a year on Venus.",
+              "Honey never spoils when kept sealed.",
+              "Bananas are berries, but strawberries are not."
+            ],
+            "as": "fact"
+          }
+        },
+        {
+          "id": "post-fact",
+          "type": "post-response",
+          "config": {
+            "text": "💡 Did you know? {{ctx.vars.fact}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Facts come from a fixed local list.",
+    "Missed fires are skipped by default.",
+    "The fact posts publicly to each granted room."
+  ]
+}

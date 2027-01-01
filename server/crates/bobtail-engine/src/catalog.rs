@@ -23,6 +23,14 @@ const RECIPE_SOURCES: &[&str] = &[
     include_str!("../recipes/thank-you.json"),
     include_str!("../recipes/motivation.json"),
     include_str!("../recipes/rules.json"),
+    include_str!("../recipes/rock-paper-scissors.json"),
+    include_str!("../recipes/truth-or-dare.json"),
+    include_str!("../recipes/would-you-rather.json"),
+    include_str!("../recipes/todo-list.json"),
+    include_str!("../recipes/high-score.json"),
+    include_str!("../recipes/daily-fact.json"),
+    include_str!("../recipes/session-welcome.json"),
+    include_str!("../recipes/joke.json"),
 ];
 
 /// Parse embedded recipe JSON assets. Recipe files are compiled into the
