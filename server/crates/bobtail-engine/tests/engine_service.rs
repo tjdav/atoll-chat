@@ -612,6 +612,103 @@ async fn slot_substitution_flows_through_compose_compile_and_preview() {
 }
 
 #[tokio::test]
+async fn sticky_recipe_uses_settings_default_in_preview_and_compile() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "sticky")
+        .expect("sticky recipe in catalog");
+    assert_eq!(meta["label"], "Message épinglé");
+
+    for intent in ["post the sticky message", "publier le message épinglé"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "sticky");
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "sticky"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(
+        composed["recipe"]["settings"][0]["default"],
+        "Sticky is ready."
+    );
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "sticky",
+            "capsuleId": "cap_sticky_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "sticky",
+            "name": "Sticky"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["manifest"]["settings"][0]["default"], "Sticky is ready.");
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(compiled["manifest"]["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(bundle["ast"]["nodes"][0]["type"], "expose-command");
+    assert_eq!(
+        bundle["ast"]["nodes"][0]["children"][0]["type"],
+        "settings-read"
+    );
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["trigger"], "say");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "room_message" && effect["text"] == "Sticky is ready."
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),

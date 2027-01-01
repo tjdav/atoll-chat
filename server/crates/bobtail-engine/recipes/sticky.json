@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1.0",
+  "id": "sticky",
+  "version": "1.0.0",
+  "label": "Sticky",
+  "description": "Posts a message configured in the bot's settings.",
+  "category": "utility",
+  "tags": [
+    "sticky",
+    "settings",
+    "message",
+    "utility"
+  ],
+  "intents": [
+    "sticky message",
+    "post the sticky message",
+    "configured room message",
+    "post a configured message",
+    "persistent message"
+  ],
+  "translations": {
+    "en": {
+      "label": "Sticky",
+      "description": "Posts a message configured in the bot's settings.",
+      "intents": [
+        "sticky message",
+        "post the sticky message",
+        "configured room message",
+        "post a configured message",
+        "persistent message"
+      ]
+    },
+    "fr": {
+      "label": "Message épinglé",
+      "description": "Publie un message configuré dans les paramètres du bot.",
+      "intents": [
+        "message épinglé",
+        "publier le message épinglé",
+        "message configuré du salon",
+        "afficher un message persistant",
+        "envoyer le message configuré"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state",
+    "post_message"
+  ],
+  "settings": [
+    {
+      "key": "message",
+      "type": "text",
+      "scope": "user",
+      "default": "Sticky is ready.",
+      "label": "Message",
+      "description": "The text posted by the say command."
+    }
+  ],
+  "handlers": {
+    "say": {
+      "type": "expose-command",
+      "config": {
+        "name": "say",
+        "description": "Post the configured sticky message to the room",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "read-sticky",
+          "type": "settings-read",
+          "config": {
+            "key": "message",
+            "scope": "user",
+            "as": "stickyMessage"
+          }
+        },
+        {
+          "id": "post-sticky",
+          "type": "post-response",
+          "config": {
+            "text": "{{ctx.vars.stickyMessage}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The message is a user-scoped setting and applies across rooms where the bot is granted.",
+    "The message is posted publicly to the room.",
+    "When the setting has not been saved, the recipe default is used."
+  ]
+}

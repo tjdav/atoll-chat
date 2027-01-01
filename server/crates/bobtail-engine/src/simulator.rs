@@ -11,6 +11,7 @@ struct DryRunHost {
     effects: Mutex<Vec<Value>>,
     state: Mutex<HashMap<String, Value>>,
     state_ops: Mutex<Vec<Value>>,
+    settings: Mutex<HashMap<String, Value>>,
 }
 
 fn host_err(message: &str) -> ExecError {
@@ -70,10 +71,20 @@ impl Host for DryRunHost {
         self.state_ops.lock().unwrap().push(json!({"op":"transaction","ops":ops}));
         Ok(json!({"results": []}))
     }
-    async fn get_setting(&self, key: &str, _sk: &str, _si: &str) -> Result<Value, ExecError> {
-        Ok(json!({"key": key, "value": null}))
+    async fn get_setting(&self, key: &str, scope_kind: &str, _scope_id: &str) -> Result<Value, ExecError> {
+        Ok(self
+            .settings
+            .lock()
+            .unwrap()
+            .get(&format!("{scope_kind}:{key}"))
+            .cloned()
+            .unwrap_or(Value::Null))
     }
-    async fn write_setting(&self, key: &str, _sk: &str, _si: &str, value: Value) -> Result<Value, ExecError> {
+    async fn write_setting(&self, key: &str, scope_kind: &str, _scope_id: &str, value: Value) -> Result<Value, ExecError> {
+        self.settings
+            .lock()
+            .unwrap()
+            .insert(format!("{scope_kind}:{key}"), value.clone());
         self.effects
             .lock()
             .unwrap()
@@ -211,6 +222,21 @@ pub async fn simulate_ast(request: &Value) -> Result<Value, EngineError> {
                     == requested_command.as_deref())
     });
     let host = DryRunHost::default();
+    if let Some(settings) = request
+        .get("composition")
+        .and_then(|composition| composition.get("recipe"))
+        .and_then(|recipe| recipe.get("settings"))
+        .and_then(Value::as_array)
+    {
+        let mut defaults = host.settings.lock().unwrap();
+        for setting in settings {
+            let key = setting.get("key").and_then(Value::as_str);
+            let scope = setting.get("scope").and_then(Value::as_str);
+            if let (Some(key), Some(scope), Some(default)) = (key, scope, setting.get("default")) {
+                defaults.insert(format!("{scope}:{key}"), default.clone());
+            }
+        }
+    }
     let mut ctx = default_context(
         json!({"id":"bot_preview","version":"preview"}),
         if is_command {
