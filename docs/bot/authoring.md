@@ -39,6 +39,12 @@ iframe. It is restricted to the allowlisted primitives and safe event bridge:
 - `atoll://` asset references are resolved by the client asset layer into object URLs, never by
   generated code directly.
 
+Recipes with `ui.mode = "generated"` can declare a deterministic declarative `ui.template`
+(`class`, optional `title`/`initialText`, and a bounded tree of allowlisted structural or `ui-*`
+nodes). The engine renders that tree into the generated Coralite component, validates template
+attributes/actions against the exposed commands, and only then runs the static + reviewer gates.
+Recipes without `ui.template` use the deterministic fallback template.
+
 Client-side validation lives in `packages/app/src/lib/bot/capsule-ui.js` and
 `capsule-host.js`; Worker/runtime-side validation mirrors schemas in `bot-proto` and
 `bobtail-engine`. Before mounting, the host loads the Coralite `ui-*` primitive components used

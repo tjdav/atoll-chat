@@ -95,38 +95,131 @@ pub fn reviewer_for_config(config: &EngineConfig) -> std::sync::Arc<dyn UiReview
     }
 }
 
-pub fn generated_ui_source(recipe_id: &str) -> String {
-    match recipe_id {
-        "magic-8-ball" => concat!(
-            "<template>\n",
-            "  <div class=\"magic-8-ball\">\n",
-            "    <ui-text token=\"result\"></ui-text>\n",
-            "    <ui-button action=\"shake\">Ask</ui-button>\n",
-            "  </div>\n",
-            "</template>\n",
-            "<script type=\"module\">\n",
-            "export const getters = {\n",
-            "  result: ({ state }) => state.result ?? 'Ask the Magic 8-Ball'\n",
-            "}\n",
-            "</script>\n",
-            "<style>\n",
-            ".magic-8-ball { display: flex; flex-direction: column; gap: 8px; }\n",
-            "</style>\n"
-        )
-        .to_string(),
-        _ => concat!(
-            "<template>\n",
-            "  <div class=\"capsule-ui\"><ui-text token=\"title\"></ui-text></div>\n",
-            "</template>\n",
-            "<script type=\"module\">\n",
-            "export const getters = { title: () => 'Capsule' }\n",
-            "</script>\n",
-            "<style>\n",
-            ".capsule-ui { padding: 8px; }\n",
-            "</style>\n"
-        )
-        .to_string(),
+fn escape_html_text(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+fn escape_html_attr(input: &str) -> String {
+    escape_html_text(input).replace('"', "&quot;")
+}
+
+fn render_template_node(node: &Value, indent: usize, out: &mut String) {
+    let pad = " ".repeat(indent);
+    let tag = node["tag"].as_str().unwrap_or("div");
+    out.push_str(&pad);
+    out.push('<');
+    out.push_str(tag);
+    if let Some(attrs) = node.get("attrs").and_then(Value::as_object) {
+        for (name, value) in attrs {
+            match value {
+                Value::Bool(true) => {
+                    out.push(' ');
+                    out.push_str(name);
+                    out.push_str("=\"\"");
+                }
+                Value::Bool(false) | Value::Null => {}
+                Value::String(text) => {
+                    out.push(' ');
+                    out.push_str(name);
+                    out.push_str("=\"");
+                    out.push_str(&escape_html_attr(text));
+                    out.push('"');
+                }
+                other => {
+                    out.push(' ');
+                    out.push_str(name);
+                    out.push_str("=\"");
+                    out.push_str(&escape_html_attr(&other.to_string()));
+                    out.push('"');
+                }
+            }
+        }
     }
+    out.push('>');
+    if let Some(text) = node.get("text").and_then(Value::as_str) {
+        out.push_str(&escape_html_text(text));
+    }
+    let children = node
+        .get("children")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if children.is_empty() {
+        out.push_str("</");
+        out.push_str(tag);
+        out.push_str(">\n");
+        return;
+    }
+    out.push('\n');
+    for child in children {
+        render_template_node(child, indent + 2, out);
+    }
+    out.push_str(&pad);
+    out.push_str("</");
+    out.push_str(tag);
+    out.push_str(">\n");
+}
+
+fn template_class(template: Option<&Value>, fallback: &str) -> String {
+    template
+        .and_then(|t| t.get("class"))
+        .and_then(Value::as_str)
+        .filter(|value| {
+            !value.is_empty()
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+pub fn generated_ui_source(recipe: &Value) -> String {
+    let recipe_id = recipe["id"].as_str().unwrap_or("capsule");
+    let ui = recipe.get("ui");
+    let template = ui.and_then(|value| value.get("template"));
+    let class = template_class(template, if recipe_id == "magic-8-ball" { "magic-8-ball" } else { "capsule-ui" });
+    let mut getters: Vec<String> = Vec::new();
+    let title = template
+        .and_then(|t| t.get("title"))
+        .and_then(Value::as_str)
+        .or_else(|| recipe.get("label").and_then(Value::as_str))
+        .unwrap_or("Capsule");
+    getters.push(format!("  title: () => {}", serde_json::to_string(title).unwrap_or_else(|_| "\"Capsule\"".into())));
+    let initial_text = template
+        .and_then(|t| t.get("initialText"))
+        .and_then(Value::as_str)
+        .unwrap_or(if recipe_id == "magic-8-ball" { "Ask the Magic 8-Ball" } else { "" });
+    if !initial_text.is_empty() {
+        getters.push(format!(
+            "  result: ({{ state }}) => state.result ?? {}",
+            serde_json::to_string(initial_text).unwrap_or_else(|_| "\"\"".into())
+        ));
+    }
+    let mut body = String::new();
+    if let Some(nodes) = template.and_then(|t| t.get("nodes")).and_then(Value::as_array) {
+        for node in nodes {
+            render_template_node(node, 4, &mut body);
+        }
+    } else if recipe_id == "magic-8-ball" {
+        body.push_str("    <ui-text token=\"result\"></ui-text>\n");
+        body.push_str("    <ui-button action=\"shake\">Ask</ui-button>\n");
+    } else {
+        body.push_str("    <ui-text token=\"title\"></ui-text>\n");
+    }
+    let mut style = format!(
+        ".{class} {{ display: flex; flex-direction: column; gap: 8px; padding: 8px; }}\n"
+    );
+    if class == "capsule-ui" {
+        style = ".capsule-ui { padding: 8px; }\n".to_string();
+    }
+    format!(
+        "<template>\n  <div class=\"{class}\">\n{body}  </div>\n</template>\n<script type=\"module\">\nexport const getters = {{\n{}\n}}\n</script>\n<style>\n{style}</style>\n",
+        getters.join(",\n")
+    )
 }
 
 pub struct UiGateOutput {
@@ -136,14 +229,14 @@ pub struct UiGateOutput {
 }
 
 pub async fn validate_and_review_ui(
-    recipe_id: &str,
+    recipe: &Value,
     config: &EngineConfig,
     reviewer: &dyn UiReviewer,
 ) -> Result<UiGateOutput, EngineError> {
     let max_attempts = 3u32;
     let mut last_reasons: Vec<String> = Vec::new();
     for attempt in 1..=max_attempts {
-        let source = generated_ui_source(recipe_id);
+        let source = generated_ui_source(recipe);
         let static_result = validate_ui_source(&source, config.max_ui_source_bytes);
         if !static_result.valid {
             last_reasons = static_result

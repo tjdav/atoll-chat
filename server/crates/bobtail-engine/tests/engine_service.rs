@@ -1696,7 +1696,12 @@ async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let manifest = &compiled["manifest"];
     assert_eq!(manifest["capsuleId"], "cap_compile_1");
     assert_eq!(manifest["ui"]["componentTag"], "x-magic-8-ball");
-    assert!(manifest["ui"]["source"].as_str().unwrap().contains("<template>"));
+    let magic_source = manifest["ui"]["source"].as_str().unwrap();
+    assert!(magic_source.contains("<template>"));
+    assert!(magic_source.contains("<div class=\"magic-8-ball\">"));
+    assert!(magic_source.contains("<ui-text token=\"result\"></ui-text>"));
+    assert!(magic_source.contains("<ui-button action=\"shake\">Ask</ui-button>"));
+    assert!(magic_source.contains("Ask the Magic 8-Ball"));
     assert_eq!(manifest["recipeProvenance"]["recipeId"], "magic-8-ball");
     assert_eq!(compiled["ui"]["validation"]["valid"], true);
 
@@ -1814,6 +1819,121 @@ async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+}
+
+#[tokio::test]
+async fn recipe_declarative_ui_template_drives_compiled_source() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let recipe = json!({
+        "schemaVersion": "1.0",
+        "id": "template-greeter",
+        "version": "1.0.0",
+        "label": "Template Greeter",
+        "description": "Uses a recipe-declared declarative UI template.",
+        "kind": "pure",
+        "target": "capsule",
+        "capabilities": ["read_commands"],
+        "handlers": {
+            "greet": {
+                "type": "expose-command",
+                "config": {
+                    "name": "greet",
+                    "description": "Send a greeting",
+                    "argsSchema": {"type": "object"}
+                },
+                "children": [
+                    {"type": "reply-local", "config": {"resultType": "text", "body": "Hello"}}
+                ]
+            }
+        },
+        "ui": {
+            "mode": "generated",
+            "template": {
+                "class": "greeter-panel",
+                "title": "Greeter",
+                "initialText": "Ready to greet",
+                "nodes": [
+                    {"tag": "ui-text", "attrs": {"token": "result"}},
+                    {"tag": "ui-button", "attrs": {"action": "greet"}, "text": "Greet"}
+                ]
+            }
+        }
+    });
+    let composition = json!({
+        "kind": "composition",
+        "recipeId": "template-greeter",
+        "recipeVersion": "1.0.0",
+        "recipe": recipe,
+        "slots": {},
+        "capabilities": ["read_commands"],
+        "ui": recipe["ui"],
+        "provenance": {"recipeId": "template-greeter", "recipeVersion": "1.0.0", "mode": "recipe"}
+    });
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composition,
+            "capsuleId": "cap_template_ui",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let source = compiled["manifest"]["ui"]["source"].as_str().unwrap();
+    assert!(source.contains("<div class=\"greeter-panel\">"));
+    assert!(source.contains("<ui-text token=\"result\"></ui-text>"));
+    assert!(source.contains("<ui-button action=\"greet\">Greet</ui-button>"));
+    assert!(source.contains("Ready to greet"));
+    assert!(source.contains("Greeter"));
+
+    let mut bad_recipe = compiled["manifest"]["recipeProvenance"].clone();
+    assert_eq!(bad_recipe["recipeId"], "template-greeter");
+    bad_recipe = json!({
+        "schemaVersion": "1.0",
+        "id": "bad-template-greeter",
+        "version": "1.0.0",
+        "label": "Bad Template",
+        "description": "Has an undeclared action.",
+        "kind": "pure",
+        "target": "capsule",
+        "capabilities": ["read_commands"],
+        "handlers": {
+            "greet": {
+                "type": "expose-command",
+                "config": {"name": "greet", "description": "Send a greeting", "argsSchema": {"type": "object"}}
+            }
+        },
+        "ui": {
+            "mode": "generated",
+            "template": {
+                "class": "bad-panel",
+                "nodes": [{"tag": "ui-button", "attrs": {"action": "missing"}, "text": "Bad"}]
+            }
+        }
+    });
+    let (status, validation) = call(
+        &app,
+        Method::POST,
+        "/v1/validate",
+        Some("engine-secret"),
+        Some(json!({"recipe": bad_recipe})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{validation}");
+    assert_eq!(validation["valid"], false);
+    assert!(validation["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|error| error["code"] == "ui_action_undeclared"));
 }
 
 struct FailingReviewer;
