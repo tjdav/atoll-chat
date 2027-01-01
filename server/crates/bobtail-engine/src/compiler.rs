@@ -6,6 +6,43 @@ use crate::validator::{closure, validate_ast, validate_manifest, validate_recipe
 use bot_proto::crypto::{seal_json, CASCULE_CONFIG_INFO};
 use bot_proto::schema::SchemaKind;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+
+fn collect_network_allowlist(nodes: &[Value], hosts: &mut BTreeSet<String>) {
+    for node in nodes {
+        if node.get("type").and_then(Value::as_str) == Some("http-fetch") {
+            if let Some(url) = node
+                .get("config")
+                .and_then(|config| config.get("url"))
+                .and_then(Value::as_str)
+            {
+                if let Ok(parsed) = reqwest::Url::parse(url) {
+                    if matches!(parsed.scheme(), "http" | "https") {
+                        if let Some(host) = parsed.host_str() {
+                            hosts.insert(host.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(children) = node.get("children").and_then(Value::as_array) {
+            collect_network_allowlist(children, hosts);
+        }
+        if let Some(ports) = node.get("ports").and_then(Value::as_object) {
+            for port_nodes in ports.values().filter_map(Value::as_array) {
+                collect_network_allowlist(port_nodes, hosts);
+            }
+        }
+    }
+}
+
+fn network_allowlist(ast: &Value) -> Vec<String> {
+    let mut hosts = BTreeSet::new();
+    if let Some(nodes) = ast.get("nodes").and_then(Value::as_array) {
+        collect_network_allowlist(nodes, &mut hosts);
+    }
+    hosts.into_iter().collect()
+}
 
 fn primitive_instance_to_ast(instance: &Value, path: &str, counter: &mut usize) -> Result<Value, EngineError> {
     let obj = instance
@@ -153,6 +190,7 @@ pub async fn compile(
     }
     let recipe_id = recipe["id"].as_str().unwrap_or("capsule");
     let ast = build_ast(&recipe)?;
+    let network_allowlist = network_allowlist(&ast);
     let ui = validate_and_review_ui(recipe_id, config, reviewer).await?;
     let preview = request.get("preview").and_then(Value::as_bool).unwrap_or(false);
     let recipient_key = if preview {
@@ -249,7 +287,7 @@ pub async fn compile(
         "surfaces": surfaces,
         "actions": actions,
         "assetSlots": asset_slots,
-        "networkAllowlist": [],
+        "networkAllowlist": network_allowlist,
         "recipeProvenance": {
             "recipeId": recipe_id,
             "recipeVersion": recipe["version"],

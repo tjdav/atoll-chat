@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1.0",
+  "id": "quote",
+  "version": "1.0.0",
+  "label": "Quote",
+  "description": "Fetches a random quote from a JSON endpoint and replies privately to the invoker.",
+  "category": "fun",
+  "tags": [
+    "quote",
+    "inspiration",
+    "http",
+    "fun"
+  ],
+  "intents": [
+    "quote",
+    "give me a quote",
+    "random quote",
+    "inspire me",
+    "fetch a quote"
+  ],
+  "translations": {
+    "en": {
+      "label": "Quote",
+      "description": "Fetches a random quote from a JSON endpoint and replies privately to the invoker.",
+      "intents": [
+        "quote",
+        "give me a quote",
+        "random quote",
+        "inspire me",
+        "fetch a quote"
+      ]
+    },
+    "fr": {
+      "label": "Citation",
+      "description": "Récupère une citation aléatoire depuis un service JSON et répond en privé à l'auteur de la commande.",
+      "intents": [
+        "citation",
+        "donne-moi une citation",
+        "citation aléatoire",
+        "inspire-moi",
+        "obtenir une citation"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "network_http"
+  ],
+  "slots": [
+    {
+      "name": "endpoint",
+      "type": "string",
+      "question": "Which JSON endpoint should the bot fetch quotes from?",
+      "required": false,
+      "default": "https://api.quotable.io/random",
+      "hint": "The endpoint must return JSON with content and author string fields."
+    }
+  ],
+  "handlers": {
+    "quote": {
+      "type": "expose-command",
+      "config": {
+        "name": "quote",
+        "description": "Fetch a random quote",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "fetch-quote",
+          "type": "http-fetch",
+          "config": {
+            "url": "{endpoint}",
+            "method": "GET",
+            "responseType": "json",
+            "timeoutMs": 5000,
+            "as": "quote"
+          }
+        },
+        {
+          "id": "reply-quote",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "\"{{ctx.vars.quote.body.content}}\" — {{ctx.vars.quote.body.author}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The endpoint must return JSON with content and author string fields.",
+    "The bot makes one outbound HTTP request per invocation through the server proxy.",
+    "Responses are not cached.",
+    "The reply is private to the invoker."
+  ]
+}
