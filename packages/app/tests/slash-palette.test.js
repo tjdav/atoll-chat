@@ -80,7 +80,7 @@ test('bot commands group by handle with namespaced rows', () => {
   const rows = buildPaletteRows(botCommands, '')
   assert.deepEqual(
     rows.filter((row) => row.type === 'header').map((row) => row.label),
-    ['CORE', 'BOTS · @alpha', 'BOTS · @beta']
+    ['CORE', 'APPS · @alpha', 'APPS · @beta']
   )
   assert.deepEqual(
     rows.filter((row) => row.type === 'command').map((row) => row.rowId),

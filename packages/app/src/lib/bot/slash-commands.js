@@ -81,7 +81,7 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
       }
     }
     if (!api?.sendCommand) {
-      return { type: 'local_message', content: 'Bot commands are unavailable', isError: true }
+      return { type: 'local_message', content: 'App commands are unavailable', isError: true }
     }
     let meta = null
     try {
@@ -91,7 +91,7 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
     }
     const pubkey = meta?.keyBundle?.botCommandPubkey
     if (!pubkey) {
-      return { type: 'local_message', content: 'Bot command key unavailable', isError: true }
+      return { type: 'local_message', content: 'App command key unavailable', isError: true }
     }
     try {
       const sent = await api.sendCommand({
@@ -108,7 +108,7 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
       const waiting = typeof waitingLabel === 'function' ? waitingLabel(botLabel) : null
       return {
         type: 'local_message',
-        content: `Sent /${action} to bot`,
+        content: `Sent /${action} to app`,
         contentType: 'card',
         cardData: {
           kind: 'bot_command_pending',
@@ -117,7 +117,7 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
           roomId: roomId ?? invocation?.roomId ?? '',
           action,
           rows: [
-            { label: 'Bot', value: meta.handle ?? botId },
+            { label: 'App', value: meta.handle ?? botId },
             { label: 'Action', value: action },
             { label: 'Command ID', value: commandId },
             ...(waiting ? [{ label: 'Status', value: waiting }] : [])
@@ -125,7 +125,7 @@ export function createBotSlashHandler ({ api, roomId, botId, action, args: argSp
         }
       }
     } catch (error) {
-      return { type: 'local_message', content: error?.message ?? 'Bot command failed', isError: true }
+      return { type: 'local_message', content: error?.message ?? 'App command failed', isError: true }
     }
   }
 }

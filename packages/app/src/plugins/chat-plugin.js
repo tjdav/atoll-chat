@@ -3671,7 +3671,7 @@ export default definePlugin({
             const entries = []
             for (const member of members.slice(0, 4)) {
               const name = member.isBot
-                ? (member.displayName || 'Bot')
+                ? (member.displayName || 'App')
                 : displayNameFor(member, {
                     nickname: aliases.get(member.userId),
                     peerName: peerNames[member.userId],
@@ -6290,7 +6290,7 @@ export default definePlugin({
                 decodedPayload = await decryptWireText(instanceContext, roomId, wire)
               }
             }
-            const sender = isSelfSender ? 'You' : (isBotMessage ? (botId ?? 'Bot') : (payload.sender ?? payload.sender_id ?? 'Member'))
+            const sender = isSelfSender ? 'You' : (isBotMessage ? (botId ?? 'App') : (payload.sender ?? payload.sender_id ?? 'Member'))
             const routeNotification = (notification) => {
               instanceContext.notificationRouter.route(notification, {
                 appState: instanceContext.lifecycle.isForeground() === false ? 'background' : 'foreground',

@@ -93,6 +93,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/bots/components/bots-list-view.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-detail-view.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-builder-modal.html'),
+  resolve(__dirname, 'src/extensions/bots/components/bots-app-builder.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-room-grants-modal.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-capsule-preview-modal.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-capsule-surfaces-modal.html'),

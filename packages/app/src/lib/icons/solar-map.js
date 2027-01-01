@@ -10,12 +10,13 @@
  */
 import { ChatRoundLineLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-line'
 import { GalleryLineDuotoneIcon } from '@solar-icons/static/line-duotone/gallery'
-import { GalleryAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/gallery-add'
+import { GalleryPlusLineDuotoneIcon } from '@solar-icons/static/line-duotone/gallery-plus'
 import { DocumentTextLineDuotoneIcon } from '@solar-icons/static/line-duotone/document-text'
 import { DocumentAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/document-add'
 import { LinkLineDuotoneIcon } from '@solar-icons/static/line-duotone/link'
 import { PhoneLineDuotoneIcon } from '@solar-icons/static/line-duotone/phone'
 import { SettingsLineDuotoneIcon } from '@solar-icons/static/line-duotone/settings'
+import { SparklesLineDuotoneIcon } from '@solar-icons/static/line-duotone/sparkles'
 import { ShieldKeyholeLineDuotoneIcon } from '@solar-icons/static/line-duotone/shield-keyhole'
 import { MenuDotsLineDuotoneIcon } from '@solar-icons/static/line-duotone/menu-dots'
 import { HeadphonesRoundLineDuotoneIcon } from '@solar-icons/static/line-duotone/headphones-round'
@@ -27,19 +28,19 @@ import { CopyLineDuotoneIcon } from '@solar-icons/static/line-duotone/copy'
 import { EyeLineDuotoneIcon } from '@solar-icons/static/line-duotone/eye'
 import { EyeClosedLineDuotoneIcon } from '@solar-icons/static/line-duotone/eye-closed'
 import { TrashBinMinimalisticLineDuotoneIcon } from '@solar-icons/static/line-duotone/trash-bin-minimalistic'
-import { TrashBinTrashLineDuotoneIcon } from '@solar-icons/static/line-duotone/trash-bin-trash'
-import { CloseCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/close-circle'
+import { TrashBin2LineDuotoneIcon as TrashBinTrashLineDuotoneIcon } from '@solar-icons/static/line-duotone/trash-bin-2'
+import { XCircleLineDuotoneIcon as CloseCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/x-circle'
 import { MicrophoneLineDuotoneIcon } from '@solar-icons/static/line-duotone/microphone'
-import { MutedLineDuotoneIcon } from '@solar-icons/static/line-duotone/muted'
+import { VolumeXLineDuotoneIcon as MutedLineDuotoneIcon } from '@solar-icons/static/line-duotone/volume-x'
 import { VolumeLoudLineDuotoneIcon } from '@solar-icons/static/line-duotone/volume-loud'
-import { VolumeCrossLineDuotoneIcon } from '@solar-icons/static/line-duotone/volume-cross'
+import { VolumeXLineDuotoneIcon as VolumeCrossLineDuotoneIcon } from '@solar-icons/static/line-duotone/volume-x'
 import { PaperclipLineDuotoneIcon } from '@solar-icons/static/line-duotone/paperclip'
 import { CheckCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/check-circle'
 import { DangerTriangleLineDuotoneIcon } from '@solar-icons/static/line-duotone/danger-triangle'
 import { InfoCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/info-circle'
 import { MinimizeLineDuotoneIcon } from '@solar-icons/static/line-duotone/minimize'
 import { MaximizeLineDuotoneIcon } from '@solar-icons/static/line-duotone/maximize'
-import { ChatRoundAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-add'
+import { ChatRoundPlusLineDuotoneIcon as ChatRoundAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-plus'
 import { ChatRoundVideoLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-video'
 import { CameraLineDuotoneIcon } from '@solar-icons/static/line-duotone/camera'
 import { VideocameraLineDuotoneIcon } from '@solar-icons/static/line-duotone/videocamera'
@@ -52,7 +53,7 @@ import { PenLineDuotoneIcon } from '@solar-icons/static/line-duotone/pen'
 import { HistoryLineDuotoneIcon } from '@solar-icons/static/line-duotone/history'
 import { SmileCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/smile-circle'
 import { LikeLineDuotoneIcon } from '@solar-icons/static/line-duotone/like'
-import { AddLineDuotoneIcon } from '@solar-icons/static/line-duotone/add'
+import { PlusLineDuotoneIcon as AddLineDuotoneIcon } from '@solar-icons/static/line-duotone/plus'
 import { EmojiFunnyCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/emoji-funny-circle'
 import { QuestionCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/question-circle'
 import { SunLineDuotoneIcon } from '@solar-icons/static/line-duotone/sun'
@@ -81,12 +82,13 @@ import { MaximizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/
 import { MinimizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/minimize-square'
 import { ChatRoundLineBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-line'
 import { GalleryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery'
-import { GalleryAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery-add'
+import { GalleryPlusBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery-plus'
 import { DocumentTextBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/document-text'
 import { DocumentAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/document-add'
 import { LinkBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/link'
 import { PhoneBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/phone'
 import { SettingsBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/settings'
+import { SparklesBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/sparkles'
 import { ShieldKeyholeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/shield-keyhole'
 import { MenuDotsBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/menu-dots'
 import { HeadphonesRoundBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/headphones-round'
@@ -98,19 +100,19 @@ import { CopyBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/copy'
 import { EyeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/eye'
 import { EyeClosedBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/eye-closed'
 import { TrashBinMinimalisticBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/trash-bin-minimalistic'
-import { TrashBinTrashBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/trash-bin-trash'
-import { CloseCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/close-circle'
+import { TrashBin2BoldDuotoneIcon as TrashBinTrashBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/trash-bin-2'
+import { XCircleBoldDuotoneIcon as CloseCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/x-circle'
 import { MicrophoneBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/microphone'
-import { MutedBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/muted'
+import { VolumeXBoldDuotoneIcon as MutedBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/volume-x'
 import { VolumeLoudBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/volume-loud'
-import { VolumeCrossBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/volume-cross'
+import { VolumeXBoldDuotoneIcon as VolumeCrossBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/volume-x'
 import { PaperclipBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/paperclip'
 import { CheckCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/check-circle'
 import { DangerTriangleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/danger-triangle'
 import { InfoCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/info-circle'
 import { MinimizeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minimize'
 import { MaximizeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/maximize'
-import { ChatRoundAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-add'
+import { ChatRoundPlusBoldDuotoneIcon as ChatRoundAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-plus'
 import { ChatRoundVideoBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-video'
 import { CameraBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/camera'
 import { VideocameraBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/videocamera'
@@ -123,7 +125,7 @@ import { PenBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pen'
 import { HistoryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/history'
 import { SmileCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/smile-circle'
 import { LikeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/like'
-import { AddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/add'
+import { PlusBoldDuotoneIcon as AddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/plus'
 import { EmojiFunnyCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/emoji-funny-circle'
 import { QuestionCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/question-circle'
 import { SunBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/sun'
@@ -155,12 +157,13 @@ export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineLineDuotoneIcon,
   'chat-round-add': ChatRoundAddLineDuotoneIcon,
   gallery: GalleryLineDuotoneIcon,
-  'gallery-add': GalleryAddLineDuotoneIcon,
+  'gallery-add': GalleryPlusLineDuotoneIcon,
   'document-text': DocumentTextLineDuotoneIcon,
   'document-add': DocumentAddLineDuotoneIcon,
   link: LinkLineDuotoneIcon,
   phone: PhoneLineDuotoneIcon,
   settings: SettingsLineDuotoneIcon,
+  sparkles: SparklesLineDuotoneIcon,
   'shield-keyhole': ShieldKeyholeLineDuotoneIcon,
   'menu-dots': MenuDotsLineDuotoneIcon,
   'headphones-round': HeadphonesRoundLineDuotoneIcon,
@@ -230,12 +233,13 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineBoldDuotoneIcon,
   'chat-round-add': ChatRoundAddBoldDuotoneIcon,
   gallery: GalleryBoldDuotoneIcon,
-  'gallery-add': GalleryAddBoldDuotoneIcon,
+  'gallery-add': GalleryPlusBoldDuotoneIcon,
   'document-text': DocumentTextBoldDuotoneIcon,
   'document-add': DocumentAddBoldDuotoneIcon,
   link: LinkBoldDuotoneIcon,
   phone: PhoneBoldDuotoneIcon,
   settings: SettingsBoldDuotoneIcon,
+  sparkles: SparklesBoldDuotoneIcon,
   'shield-keyhole': ShieldKeyholeBoldDuotoneIcon,
   'menu-dots': MenuDotsBoldDuotoneIcon,
   'headphones-round': HeadphonesRoundBoldDuotoneIcon,

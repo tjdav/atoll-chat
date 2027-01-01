@@ -9,7 +9,7 @@
 export const GROUP_ORDER = Object.freeze(['core', 'bot', 'extension', 'session'])
 export const GROUP_TITLES = Object.freeze({
   core: 'CORE',
-  bot: 'BOTS',
+  bot: 'APPS',
   extension: "THIS ROOM'S EXTENSIONS",
   session: 'SESSIONS'
 })

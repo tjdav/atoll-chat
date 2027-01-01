@@ -1911,13 +1911,13 @@ test('the member list groups roles and kicks a member @chat @responsive', async 
   // The loading spinner is visible while the member request is in flight.
   await expect(dialog.locator('ui-spinner')).toBeVisible()
   releaseMembers()
-  await expect(dialog.locator('.members-group')).toHaveText(['Owners', 'Moderators', 'Members', 'Bots'])
+  await expect(dialog.locator('.members-group')).toHaveText(['Owners', 'Moderators', 'Members', 'Apps'])
   await expect(dialog.locator('ui-spinner')).toBeHidden()
 
   // Role chips for owners, moderators and bots; members have no chip.
   await expect(dialog.locator('.member-row', { hasText: 'Alice Owner' })).toContainText('Owner')
   await expect(dialog.locator('.member-row', { hasText: '@u-mod' })).toContainText('Moderator')
-  await expect(dialog.locator('.member-row', { hasText: 'Helper Bot' })).toContainText('Bot')
+  await expect(dialog.locator('.member-row', { hasText: 'Helper Bot' })).toContainText('App')
   await expect(dialog.locator('.member-row', { hasText: '@member' })).not.toContainText('Member')
 
   // The unknown member can be removed; the owner row cannot.
