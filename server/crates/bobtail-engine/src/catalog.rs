@@ -9,6 +9,7 @@ const RECIPE_SOURCES: &[&str] = &[
     include_str!("../recipes/daily-reminder.json"),
     include_str!("../recipes/sticky.json"),
     include_str!("../recipes/room-topic.json"),
+    include_str!("../recipes/quote.json"),
 ];
 
 /// Parse embedded recipe JSON assets. Recipe files are compiled into the

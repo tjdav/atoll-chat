@@ -141,8 +141,13 @@ impl Host for DryRunHost {
         self.effects.lock().unwrap().push(json!({"type":"ledger_append","streamId":stream_id,"entry":entry}));
         Ok(json!({"seq": 1}))
     }
-    async fn http_fetch(&self, _request: Value) -> Result<Value, ExecError> {
-        Err(host_err("network is disabled in dry-run"))
+    async fn http_fetch(&self, request: Value) -> Result<Value, ExecError> {
+        let url = request.get("url").cloned().unwrap_or(Value::Null);
+        self.effects.lock().unwrap().push(json!({
+            "type": "http_fetch_skipped",
+            "url": url
+        }));
+        Ok(json!({"status": 0, "body": {}}))
     }
     async fn llm_complete(&self, _request: Value) -> Result<Value, ExecError> {
         Err(host_err("LLM calls are disabled in dry-run"))

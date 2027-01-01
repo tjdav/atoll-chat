@@ -797,6 +797,102 @@ async fn room_topic_recipe_localizes_and_previews_settings_read_write() {
 }
 
 #[tokio::test]
+async fn quote_recipe_matches_localizes_and_derives_network_allowlist() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "quote")
+        .expect("quote recipe in catalog");
+    assert_eq!(meta["label"], "Citation");
+
+    for intent in ["give me a quote", "donne-moi une citation"] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], "quote");
+    }
+
+    let slots = json!({"endpoint": "https://quotes.example/random"});
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "quote", "slots": slots})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(
+        composed["recipe"]["handlers"]["quote"]["children"][0]["config"]["url"],
+        "https://quotes.example/random"
+    );
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "quote",
+            "slots": slots,
+            "capsuleId": "cap_quote_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "quote",
+            "name": "Quote"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(
+        compiled["manifest"]["networkAllowlist"],
+        json!(["quotes.example"])
+    );
+    assert!(compiled["manifest"]["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|cap| cap == "network_http"));
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "http_fetch_skipped"
+            && effect["url"] == "https://quotes.example/random"
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
