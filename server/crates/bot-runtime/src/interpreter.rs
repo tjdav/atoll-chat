@@ -26,6 +26,8 @@ pub struct ExecutionContext {
     pub result: Value,
     pub request_id: Option<String>,
     pub error: Option<Value>,
+    #[serde(default)]
+    pub granted_capabilities: Option<Vec<String>>,
 }
 
 impl ExecutionContext {
@@ -248,15 +250,13 @@ impl Interpreter {
         let spec = spec_for(&node.kind)
             .ok_or_else(|| ExecError::Validation(format!("unknown primitive {}", node.kind)))?;
         if !child_caps {
-            for cap in spec.capabilities {
-                if !ctx
-                    .actor
-                    .get("roles")
-                    .map(|r| r.is_array())
-                    .unwrap_or(false)
-                    && false
-                {
-                    return Err(ExecError::CapabilityDenied(cap.to_string()));
+            if let Some(granted) = &ctx.granted_capabilities {
+                for cap in spec.capabilities {
+                    if !granted.iter().any(|scope| scope == cap) {
+                        return Err(ExecError::CapabilityDenied(format!(
+                            "{cap} not granted in this room"
+                        )));
+                    }
                 }
             }
         }
@@ -1961,6 +1961,7 @@ pub fn default_context(
         result: Value::Null,
         request_id: None,
         error: None,
+        granted_capabilities: None,
     }
 }
 
@@ -2348,4 +2349,52 @@ mod tests {
         );
         assert!(invalid.is_err());
     }
+    #[tokio::test]
+    async fn enforces_granted_capabilities_before_primitive_execution() {
+        let ast_value = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd",
+                "type": "expose-command",
+                "config": { "name": "save" },
+                "children": [{
+                    "id": "store",
+                    "type": "keyed-store",
+                    "config": {
+                        "op": "put",
+                        "scope": "bot",
+                        "namespace": "kv",
+                        "key": "k",
+                        "value": "v"
+                    }
+                }]
+            }]
+        });
+        let ast = parse_ast(&ast_value, 100, 10).unwrap();
+        let host = TestHost::default();
+        let mut ctx = default_context(
+            json!({}),
+            json!({}),
+            json!({"roles": ["member"]}),
+            "r".into(),
+            None,
+            None,
+            None,
+        );
+        ctx.granted_capabilities = Some(vec!["read_commands".into()]);
+        let mut interp = Interpreter::new(100);
+        let denied = interp
+            .run_nodes(&ast.nodes[0].children, &mut ctx, &host, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(denied, ExecError::CapabilityDenied(_)), "{denied}");
+
+        ctx.granted_capabilities = Some(vec!["read_commands".into(), "manage_state".into()]);
+        interp
+            .run_nodes(&ast.nodes[0].children, &mut ctx, &host, false)
+            .await
+            .unwrap();
+        assert_eq!(host.state.lock().unwrap().get("k"), Some(&json!("v")));
+    }
+
 }
