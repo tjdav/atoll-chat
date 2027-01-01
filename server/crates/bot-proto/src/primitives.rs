@@ -283,7 +283,12 @@ pub fn config_schema_for(id: &str) -> Option<Value> {
             "op": {"type": "string", "enum": ["integer", "float", "boolean", "pick"]},
             "min": number_or_template(),
             "max": number_or_template(),
-            "items": {"type": "array", "minItems": 1}
+            "items": {
+                "oneOf": [
+                    {"type": "array", "minItems": 1},
+                    {"type": "string", "minLength": 1, "maxLength": 2048}
+                ]
+            }
         }), &["op"]),
         "keyed-store" => object_schema(json!({
             "op": {"type": "string", "enum": ["get", "put", "delete", "list", "transaction"]},

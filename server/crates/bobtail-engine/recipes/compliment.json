@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "compliment",
+  "version": "1.0.0",
+  "label": "Compliment",
+  "description": "Sends a short compliment to the invoker.",
+  "category": "fun",
+  "tags": [
+    "compliment",
+    "kindness",
+    "random",
+    "fun"
+  ],
+  "intents": [
+    "give me a compliment",
+    "compliment me",
+    "say something nice",
+    "cheer me up",
+    "random compliment"
+  ],
+  "translations": {
+    "en": {
+      "label": "Compliment",
+      "description": "Sends a short compliment to the invoker.",
+      "intents": [
+        "give me a compliment",
+        "compliment me",
+        "say something nice",
+        "cheer me up",
+        "random compliment"
+      ]
+    },
+    "fr": {
+      "label": "Compliment",
+      "description": "Envoie un petit compliment à la personne qui l'a demandé.",
+      "intents": [
+        "fais-moi un compliment",
+        "un compliment",
+        "dis-moi quelque chose de gentil",
+        "remonte-moi le moral",
+        "compliment aléatoire"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "compliment": {
+      "type": "expose-command",
+      "config": {
+        "name": "compliment",
+        "description": "Send a short compliment",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-compliment",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "You're doing great!",
+              "Nice work!",
+              "Keep it up!",
+              "You've got this!"
+            ],
+            "as": "compliment"
+          }
+        },
+        {
+          "id": "reply-compliment",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.compliment}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The compliment is chosen from a fixed local list.",
+    "The reply is private to the invoker."
+  ]
+}

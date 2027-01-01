@@ -1,0 +1,159 @@
+{
+  "schemaVersion": "1.0",
+  "id": "faq",
+  "version": "1.0.0",
+  "label": "FAQ",
+  "description": "Answers common questions about the community.",
+  "category": "support",
+  "tags": [
+    "faq",
+    "help",
+    "rules",
+    "support"
+  ],
+  "intents": [
+    "faq",
+    "frequently asked questions",
+    "how do I get help",
+    "what are the rules",
+    "community questions"
+  ],
+  "translations": {
+    "en": {
+      "label": "FAQ",
+      "description": "Answers common questions about the community.",
+      "intents": [
+        "faq",
+        "frequently asked questions",
+        "how do I get help",
+        "what are the rules",
+        "community questions"
+      ]
+    },
+    "fr": {
+      "label": "FAQ",
+      "description": "Répond aux questions fréquentes de la communauté.",
+      "intents": [
+        "faq",
+        "questions fréquentes",
+        "comment obtenir de l'aide",
+        "quelles sont les règles",
+        "questions de la communauté"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "faq": {
+      "type": "expose-command",
+      "config": {
+        "name": "faq",
+        "description": "Answer a common question",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "topic"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "topic": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "route-faq",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.command.args.topic}}",
+                  "right": "help"
+                },
+                "port": "help"
+              },
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.command.args.topic}}",
+                  "right": "rules"
+                },
+                "port": "rules"
+              },
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.command.args.topic}}",
+                  "right": "pricing"
+                },
+                "port": "pricing"
+              }
+            ],
+            "elsePort": "default"
+          },
+          "ports": {
+            "help": [
+              {
+                "id": "reply-help",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Ask a room admin or use the help channel for assistance."
+                }
+              }
+            ],
+            "rules": [
+              {
+                "id": "reply-rules",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Be respectful, stay on topic, and avoid sharing private information."
+                }
+              }
+            ],
+            "pricing": [
+              {
+                "id": "reply-pricing",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "This community is free to join."
+                }
+              }
+            ],
+            "default": [
+              {
+                "id": "reply-default",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "I do not have an answer for that topic yet. Try help, rules, or pricing."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Answers come from a fixed local FAQ list.",
+    "Replies are private to the invoker."
+  ]
+}
