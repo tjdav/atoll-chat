@@ -73,33 +73,78 @@ function previewAad({ kind, subscriptionId, targetId, roomId, mode = '' }) {
   )
 }
 
+function reportPreviewDiagnostic(options, reason) {
+  try {
+    options?.onDiagnostic?.(reason)
+  } catch {}
+}
+
 /**
  * Decrypts a preview envelope with a stored private JWK. Returns null on any
  * mismatch or cryptographic failure so callers fail closed to generic text.
+ * Optional diagnostics report only a non-sensitive failure category.
  */
-export async function decryptNotificationPreview(privateJwk, envelopeJson, context) {
+export async function decryptNotificationPreview(privateJwk, envelopeJson, context, options = {}) {
+  if (!privateJwk) {
+    reportPreviewDiagnostic(options, 'missing-key')
+    return null
+  }
+  if (!envelopeJson) {
+    reportPreviewDiagnostic(options, 'missing-envelope')
+    return null
+  }
+  let envelope
   try {
-    if (!privateJwk || !envelopeJson) return null
-    const envelope = typeof envelopeJson === 'string' ? JSON.parse(envelopeJson) : envelopeJson
-    if (envelope?.v !== PREVIEW_VERSION) return null
-    const kind = context.kind
-    if (envelope.kind && envelope.kind !== kind) return null
-    const privateKey = await crypto.subtle.importKey(
+    envelope = typeof envelopeJson === 'string' ? JSON.parse(envelopeJson) : envelopeJson
+  } catch {
+    reportPreviewDiagnostic(options, 'malformed-envelope')
+    return null
+  }
+  if (envelope?.v !== PREVIEW_VERSION) {
+    reportPreviewDiagnostic(options, 'unsupported-envelope')
+    return null
+  }
+  const kind = context.kind
+  if (envelope.kind && envelope.kind !== kind) {
+    reportPreviewDiagnostic(options, 'kind-mismatch')
+    return null
+  }
+  let privateKey
+  try {
+    privateKey = await crypto.subtle.importKey(
       'jwk',
       privateJwk,
       { name: 'ECDH', namedCurve: 'P-256' },
       false,
       ['deriveBits']
     )
-    const epk = await crypto.subtle.importKey(
+  } catch {
+    reportPreviewDiagnostic(options, 'invalid-key')
+    return null
+  }
+  let ephemeralKey
+  try {
+    ephemeralKey = await crypto.subtle.importKey(
       'spki',
       base64UrlToBytes(envelope.epk),
       { name: 'ECDH', namedCurve: 'P-256' },
       false,
       []
     )
-    const key = await deriveKey({ privateKey, publicKey: epk })
-    const plaintext = await crypto.subtle.decrypt(
+  } catch {
+    reportPreviewDiagnostic(options, 'malformed-envelope')
+    return null
+  }
+  let key
+  try {
+    key = await deriveKey({ privateKey, publicKey: ephemeralKey })
+  } catch {
+    reportPreviewDiagnostic(options, 'key-agreement-failed')
+    return null
+  }
+  let plaintext
+  try {
+    plaintext = await crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
         iv: base64UrlToBytes(envelope.iv),
@@ -109,8 +154,14 @@ export async function decryptNotificationPreview(privateJwk, envelopeJson, conte
       key,
       base64UrlToBytes(envelope.ct)
     )
+  } catch {
+    reportPreviewDiagnostic(options, 'decrypt-failed')
+    return null
+  }
+  try {
     return JSON.parse(decoder.decode(plaintext).trim())
   } catch {
+    reportPreviewDiagnostic(options, 'malformed-payload')
     return null
   }
 }

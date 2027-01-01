@@ -22,6 +22,8 @@ const stubFetch = (responses = []) => {
 const withBrowserGlobals = async (run, { existing = false } = {}) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const listeners = new Map()
+  const registerCalls = []
+  const updateCalls = []
   let currentSubscription = null
   let unsubscribed = false
 
@@ -37,6 +39,7 @@ const withBrowserGlobals = async (run, { existing = false } = {}) => {
     }
   }
   const registration = {
+    update: async () => { updateCalls.push(true) },
     pushManager: {
       getSubscription: async () => (existing ? subscription : currentSubscription),
       subscribe: async (options) => {
@@ -52,7 +55,10 @@ const withBrowserGlobals = async (run, { existing = false } = {}) => {
     value: {
       userAgent: 'test-agent',
       serviceWorker: {
-        register: async () => registration,
+        register: async (url, options) => {
+          registerCalls.push({ url: String(url), options })
+          return registration
+        },
         getRegistration: async () => registration,
         ready: Promise.resolve(registration),
         addEventListener: (type, handler) => listeners.set(type, handler),
@@ -64,7 +70,12 @@ const withBrowserGlobals = async (run, { existing = false } = {}) => {
   globalThis.Notification = { permission: 'granted', requestPermission: async () => 'granted' }
 
   try {
-    return await run({ listeners, isUnsubscribed: () => unsubscribed })
+    return await run({
+      listeners,
+      registerCalls,
+      updateCalls,
+      isUnsubscribed: () => unsubscribed
+    })
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor)
     else delete globalThis.navigator
@@ -112,8 +123,8 @@ test('web push subscribe registers the worker and stores the subscription', asyn
   })
 })
 
-test('startup reconciles an existing web subscription key without changing its legacy preview flag', async () => {
-  await withBrowserGlobals(async () => {
+test('startup updates the service worker, preview flag, and repairs local key records', async () => {
+  await withBrowserGlobals(async ({ registerCalls, updateCalls }) => {
     const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
     const values = new Map([['atoll_browser_id', 'browser-test']])
     Object.defineProperty(globalThis, 'localStorage', {
@@ -124,14 +135,28 @@ test('startup reconciles an existing web subscription key without changing its l
         removeItem: (key) => { values.delete(key) }
       }
     })
+    const secure = new Map([['notification_preview_key:sub-old', 'not-valid-json']])
+    const secureStorage = {
+      get: async (key) => secure.get(key) ?? null,
+      set: async (key, value) => { secure.set(key, value); return value },
+      delete: async (key) => secure.delete(key),
+      clear: async () => secure.clear()
+    }
     const { calls, restore } = stubFetch([
       new Response(JSON.stringify({
         subscriptions: [{ id: 'sub-old', platform: 'web', browser_id: 'browser-test' }]
       }), { status: 200, headers: { 'content-type': 'application/json' } }),
       new Response(JSON.stringify({ id: 'sub-old' }), { status: 201, headers: { 'content-type': 'application/json' } })
     ])
+    let prefersPreviews = false
     try {
       ;(await pushPlugin.client.context(testContext({})))(testContext({
+        secureStorage,
+        preferences: {
+          get: (key) => (key === 'app:notificationPreviews' ? prefersPreviews : null),
+          ready: async () => {},
+          subscribe: () => () => {}
+        },
         auth: {
           getToken: () => 'token-1',
           session: () => ({ user_id: 'user-1' })
@@ -144,12 +169,124 @@ test('startup reconciles an existing web subscription key without changing its l
       assert.equal(calls[1].options.method, 'POST')
       const body = JSON.parse(calls[1].options.body)
       assert.equal(body.browser_id, 'browser-test')
+      assert.equal(body.notification_previews_enabled, false)
       assert.equal(typeof body.notification_preview_key, 'string')
-      assert.equal(Object.hasOwn(body, 'notification_previews_enabled'), false)
+      assert.ok(body.notification_preview_key.length > 40)
+
+      assert.equal(registerCalls[0].url, '/sw.js')
+      assert.deepEqual(registerCalls[0].options, { type: 'module', updateViaCache: 'none' })
+      assert.ok(updateCalls.length >= 1, 'startup reconciliation refreshes the service worker')
+
+      const repairedKey = JSON.parse(secure.get('notification_preview_key:sub-old'))
+      assert.equal(repairedKey.publicKey, body.notification_preview_key)
+      assert.equal(repairedKey.privateJwk.crv, 'P-256')
+      const meta = JSON.parse(secure.get('notification_preview_meta:sub-old'))
+      assert.equal(meta.enabled, false)
+      assert.equal(secure.get('notification_preview_account:user-1'), 'sub-old')
+      assert.equal(prefersPreviews, false)
     } finally {
       restore()
       if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor)
       else delete globalThis.localStorage
+    }
+  }, { existing: true })
+})
+
+test('foreground and online reconciliation is throttled', async () => {
+  await withBrowserGlobals(async () => {
+    const listeners = []
+    const originalAddEventListener = globalThis.addEventListener
+    globalThis.addEventListener = (type, callback) => {
+      if (type === 'online') listeners.push(callback)
+    }
+    let foregroundCallback = null
+    const { calls, restore } = stubFetch([
+      new Response(JSON.stringify({
+        subscriptions: [{ id: 'sub-old', platform: 'web', browser_id: 'browser-test' }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({ id: 'sub-old' }), { status: 201, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({
+        subscriptions: [{ id: 'sub-old', platform: 'web', browser_id: 'browser-test' }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({ id: 'sub-old' }), { status: 201, headers: { 'content-type': 'application/json' } })
+    ])
+    try {
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        lifecycle: {
+          onForeground: (callback) => {
+            foregroundCallback = callback
+            return () => {}
+          }
+        },
+        auth: {
+          getToken: () => 'token-1',
+          session: () => ({ user_id: 'user-1' })
+        }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      assert.equal(calls.length, 2, 'startup reconciles once')
+      assert.equal(typeof foregroundCallback, 'function')
+      assert.equal(listeners.length, 1)
+      foregroundCallback()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      assert.equal(calls.length, 4, 'foreground reconciles once')
+      foregroundCallback()
+      listeners[0]()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      assert.equal(calls.length, 4, 'repeated resume/online events are throttled')
+    } finally {
+      restore()
+      if (originalAddEventListener === undefined) delete globalThis.addEventListener
+      else globalThis.addEventListener = originalAddEventListener
+    }
+  }, { existing: true })
+})
+
+test('turning previews off updates local metadata without deleting keys', async () => {
+  await withBrowserGlobals(async () => {
+    const secure = new Map()
+    const secureStorage = {
+      get: async (key) => secure.get(key) ?? null,
+      set: async (key, value) => { secure.set(key, value); return value },
+      delete: async (key) => secure.delete(key),
+      clear: async () => secure.clear()
+    }
+    let preferenceCallback = null
+    let prefersPreviews = true
+    const { calls, restore } = stubFetch([
+      new Response(JSON.stringify({
+        subscriptions: [{ id: 'sub-old', platform: 'web', browser_id: 'browser-test' }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({ id: 'sub-old' }), { status: 201, headers: { 'content-type': 'application/json' } }),
+      new Response(JSON.stringify({ notification_previews_enabled: false }), { status: 200 })
+    ])
+    try {
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        secureStorage,
+        preferences: {
+          get: (key) => (key === 'app:notificationPreviews' ? prefersPreviews : null),
+          ready: async () => {},
+          subscribe: (_key, callback) => {
+            preferenceCallback = callback
+            return () => {}
+          }
+        },
+        auth: {
+          getToken: () => 'token-1',
+          session: () => ({ user_id: 'user-1' })
+        }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      const originalKey = secure.get('notification_preview_key:sub-old')
+      assert.ok(originalKey)
+      prefersPreviews = false
+      preferenceCallback(false)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      assert.equal(secure.get('notification_preview_key:sub-old'), originalKey)
+      assert.equal(JSON.parse(secure.get('notification_preview_meta:sub-old')).enabled, false)
+      assert.equal(calls.at(-1).url, '/api/v1/users/me/notification-previews')
+    } finally {
+      restore()
     }
   }, { existing: true })
 })
@@ -312,7 +449,7 @@ const withNativePushGlobals = async (run, {
     })
   }
   try {
-    return await run({ calls, storage, fetchCalls })
+    return await run({ calls, storage, fetchCalls, listeners })
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
     else delete globalThis.window
@@ -425,5 +562,85 @@ test('the mark-read notification action forwards the room to chat', async () => 
     await new Promise((resolve) => setImmediate(resolve))
 
     assert.deepEqual(marked, ['r1'])
+  })
+})
+
+
+test('native startup reconciles an existing subscription with the current preview key', async () => {
+  await withNativePushGlobals(async ({ calls, storage, fetchCalls }) => {
+    storage.set('atoll_native_push', JSON.stringify({
+      token: 'existing-fcm-token',
+      platform: 'android',
+      subscriptionId: 'sub-old'
+    }))
+    globalThis.window.Capacitor.Plugins.CallUI = {
+      configure: async () => {},
+      getPreviewKey: async () => ({ publicKey: 'fresh-preview-key' })
+    }
+    try {
+      let prefersPreviews = false
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        preferences: {
+          get: (key) => (key === 'app:notificationPreviews' ? prefersPreviews : null),
+          ready: async () => {},
+          subscribe: () => () => {}
+        },
+        auth: { getToken: () => 'token-1' }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      assert.equal(calls.register, 0, 'existing token is reused instead of requesting a new one')
+      assert.equal(fetchCalls.length, 1)
+      assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions')
+      const body = JSON.parse(fetchCalls[0].options.body)
+      assert.equal(body.platform, 'android')
+      assert.equal(body.push_token, 'existing-fcm-token')
+      assert.equal(body.notification_preview_key, 'fresh-preview-key')
+      assert.equal(body.notification_previews_enabled, false)
+      assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
+    } finally {
+      delete globalThis.window.Capacitor.Plugins.CallUI
+    }
+  })
+})
+
+
+test('native token rotation revokes the old row and re-registers the new token', async () => {
+  await withNativePushGlobals(async ({ storage, fetchCalls, listeners }) => {
+    storage.set('atoll_native_push', JSON.stringify({
+      token: 'old-fcm-token',
+      platform: 'android',
+      subscriptionId: 'sub-old'
+    }))
+    globalThis.window.Capacitor.Plugins.CallUI = {
+      configure: async () => {},
+      getPreviewKey: async () => ({ publicKey: 'preview-key' })
+    }
+    try {
+      ;(await pushPlugin.client.context(testContext({})))(testContext({
+        preferences: {
+          get: () => true,
+          ready: async () => {},
+          subscribe: () => () => {}
+        },
+        auth: { getToken: () => 'token-1' }
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      fetchCalls.length = 0
+      const registration = listeners.get('registration')
+      assert.equal(typeof registration, 'function')
+      registration({ value: 'new-fcm-token' })
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions/sub-native-1')
+      assert.equal(fetchCalls[0].options.method, 'DELETE')
+      assert.equal(fetchCalls[1].url, '/api/v1/users/me/push-subscriptions')
+      assert.equal(fetchCalls[1].options.method, 'POST')
+      const body = JSON.parse(fetchCalls[1].options.body)
+      assert.equal(body.push_token, 'new-fcm-token')
+      assert.equal(body.notification_preview_key, 'preview-key')
+      assert.equal(JSON.parse(storage.get('atoll_native_push')).token, 'new-fcm-token')
+      assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
+    } finally {
+      delete globalThis.window.Capacitor.Plugins.CallUI
+    }
   })
 })

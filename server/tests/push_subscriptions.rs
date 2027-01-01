@@ -1019,3 +1019,219 @@ async fn test_notification_preview_keys_include_web_and_respect_account_switch()
     let keys = get_keys().await;
     assert_eq!(keys["keys"].as_array().unwrap().len(), 0);
 }
+#[tokio::test]
+async fn test_duplicate_web_endpoint_rows_merge_into_current_registration() {
+    let (app, pool) = setup_test_app().await;
+    let user_id = register_user(&app, "dedupe_web_user", "password123", None).await;
+    let (_, login_body) = login_user(&app, "dedupe_web_user", "password123", CLIENT_A, None).await;
+    let token = login_body["session_token"].as_str().unwrap().to_string();
+
+    sqlx::query(
+        "INSERT INTO push_subscriptions (
+            id, user_id, platform, endpoint, p256dh, auth, browser_id,
+            notification_preview_key, notification_previews_enabled, created_at
+         ) VALUES
+            ('dup-old', ?, 'web', 'https://push.example/shared', 'old-p', 'old-a', 'browser-old',
+             'old-key', 1, '2024-01-01 00:00:00'),
+            ('dup-current', ?, 'web', 'https://push.example/shared', 'old-p', 'old-a', 'browser-current',
+             'current-stale-key', 1, '2024-02-01 00:00:00')",
+    )
+    .bind(&user_id)
+    .bind(&user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "platform": "web",
+                "endpoint": "https://push.example/shared",
+                "p256dh": "new-p",
+                "auth": "new-a",
+                "browser_id": "browser-current",
+                "notification_preview_key": "fresh-key",
+                "notification_previews_enabled": true
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["id"], "dup-current");
+
+    let rows: Vec<(String, Option<String>, Option<String>, Option<String>, Option<String>, i64)> =
+        sqlx::query_as(
+            "SELECT id, revoked_at, p256dh, auth, notification_preview_key, notification_previews_enabled
+             FROM push_subscriptions
+             WHERE user_id = ? AND endpoint = 'https://push.example/shared'
+             ORDER BY id",
+        )
+        .bind(&user_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    let old = rows.iter().find(|row| row.0 == "dup-old").unwrap();
+    assert!(old.1.is_some(), "stale duplicate should be soft-revoked");
+    let current = rows.iter().find(|row| row.0 == "dup-current").unwrap();
+    assert!(current.1.is_none(), "canonical row stays active");
+    assert_eq!(current.2.as_deref(), Some("new-p"));
+    assert_eq!(current.3.as_deref(), Some("new-a"));
+    assert_eq!(current.4.as_deref(), Some("fresh-key"));
+    assert_eq!(current.5, 1);
+
+    let list_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_resp = app.clone().oneshot(list_req).await.unwrap();
+    let list_bytes = axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_body: Value = serde_json::from_slice(&list_bytes).unwrap();
+    assert_eq!(list_body["subscriptions"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn test_web_registration_updates_preview_flag_and_keeps_other_accounts() {
+    let (app, pool) = setup_test_app().await;
+    register_user(&app, "dedupe_owner_a", "password123", None).await;
+    sqlx::query("INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_dedupe_b', 'DEDUPEB', 1, 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    register_user(&app, "dedupe_owner_b", "password123", Some("DEDUPEB")).await;
+
+    let (_, login_a) = login_user(&app, "dedupe_owner_a", "password123", CLIENT_A, None).await;
+    let token_a = login_a["session_token"].as_str().unwrap().to_string();
+    let (_, login_b) = login_user(&app, "dedupe_owner_b", "password123", CLIENT_B, None).await;
+    let token_b = login_b["session_token"].as_str().unwrap().to_string();
+
+    let post = |token: String, enabled: bool, key: Option<&'static str>| {
+        let app = app.clone();
+        async move {
+            let mut body = json!({
+                "platform": "web",
+                "endpoint": "https://push.example/shared-across-users",
+                "p256dh": "p",
+                "auth": "a",
+                "browser_id": "browser-shared",
+                "notification_previews_enabled": enabled
+            });
+            if let Some(key) = key {
+                body["notification_preview_key"] = json!(key);
+            }
+            let req = Request::builder()
+                .method("POST")
+                .uri("/api/v1/users/me/push-subscriptions")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::CREATED);
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    };
+
+    let a_first = post(token_a.clone(), true, Some("a-key")).await;
+    let a_id = a_first["id"].as_str().unwrap().to_string();
+    let b_row = post(token_b, true, Some("b-key")).await;
+    let b_id = b_row["id"].as_str().unwrap().to_string();
+    assert_ne!(a_id, b_id);
+
+    // Disabling previews updates the existing row without removing its key,
+    // and does not touch another account using the same browser endpoint.
+    let a_updated = post(token_a, false, None).await;
+    assert_eq!(a_updated["id"], a_id);
+    let (a_enabled, a_key): (i64, Option<String>) = sqlx::query_as(
+        "SELECT notification_previews_enabled, notification_preview_key FROM push_subscriptions WHERE id = ?",
+    )
+    .bind(&a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(a_enabled, 0);
+    assert_eq!(a_key.as_deref(), Some("a-key"));
+    let (b_enabled, b_revoked): (i64, Option<String>) = sqlx::query_as(
+        "SELECT notification_previews_enabled, revoked_at FROM push_subscriptions WHERE id = ?",
+    )
+    .bind(&b_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b_enabled, 1);
+    assert!(b_revoked.is_none());
+}
+
+#[tokio::test]
+async fn test_dedupe_migration_keeps_newest_keyed_web_row_per_user_endpoint() {
+    let (app, pool) = setup_test_app().await;
+    let user_a = register_user(&app, "migration_web_a", "password123", None).await;
+    sqlx::query("INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_migration_web_b', 'MIGWEB', 1, 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let user_b = register_user(&app, "migration_web_b", "password123", Some("MIGWEB")).await;
+
+    sqlx::query(
+        "INSERT INTO push_subscriptions (
+            id, user_id, platform, endpoint, p256dh, auth, browser_id,
+            notification_preview_key, notification_previews_enabled, created_at
+         ) VALUES
+            ('mig-a-old-keyed', ?, 'web', 'https://push.example/mig', 'p', 'a', 'b1', 'key-old', 1, '2024-01-01 00:00:00'),
+            ('mig-a-new-keyless', ?, 'web', 'https://push.example/mig', 'p', 'a', 'b2', NULL, 1, '2024-03-01 00:00:00'),
+            ('mig-a-new-keyed', ?, 'desktop', 'https://push.example/mig', 'p', 'a', 'b3', 'key-new', 1, '2024-02-01 00:00:00'),
+            ('mig-b-only', ?, 'web', 'https://push.example/mig', 'p', 'a', 'b4', 'key-b', 1, '2024-01-01 00:00:00')",
+    )
+    .bind(&user_a)
+    .bind(&user_a)
+    .bind(&user_a)
+    .bind(&user_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(include_str!(
+        "../migrations/0021_dedupe_web_push_subscriptions.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let active: Vec<(String, String)> = sqlx::query_as(
+        "SELECT user_id, id FROM push_subscriptions WHERE revoked_at IS NULL ORDER BY user_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        active,
+        vec![
+            (user_a.clone(), "mig-a-new-keyed".to_string()),
+            (user_b, "mig-b-only".to_string())
+        ]
+    );
+    let revoked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NOT NULL",
+    )
+    .bind(&user_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revoked, 2);
+}

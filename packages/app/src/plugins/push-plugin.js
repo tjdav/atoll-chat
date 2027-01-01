@@ -142,14 +142,23 @@ export default definePlugin({
           return current ? { authorization: `Bearer ${current}` } : {}
         }
 
-        /** Registers the service worker and resolves its ready registration. */
-        const registration = async () => {
+        /** Registers/updates the service worker and resolves its ready registration. */
+        const registration = async ({ update = false } = {}) => {
           const container = globalThis.navigator?.serviceWorker
           if (!container) return null
+          let registered = null
           try {
-            await container.register('/sw.js', { type: 'module' })
+            registered = await container.register('/sw.js', {
+              type: 'module',
+              updateViaCache: 'none'
+            })
+            if (update) await registered?.update?.()
           } catch {}
-          return container.ready
+          try {
+            return registered ?? await container.ready
+          } catch {
+            return registered
+          }
         }
 
         const subscriptionKeys = (subscription) => {
@@ -223,10 +232,12 @@ export default definePlugin({
         }
 
         const registerWebSubscription = async (subscription) => {
+          await instanceContext.preferences.ready()
           const keys = subscriptionKeys(subscription)
           const userId = currentUserId()
           const browser = browserId()
-          let existingId = userId ? await getAccountSubscriptionId(userId) : null
+          const accountId = userId ? await getAccountSubscriptionId(userId) : null
+          let existingId = accountId
           const listed = await listWebSubscription()
           if (listed.confirmed) existingId = listed.id
           let keyRecord = existingId
@@ -242,11 +253,9 @@ export default definePlugin({
             browser_id: browser,
             user_agent: globalThis.navigator?.userAgent ?? null,
             device_id: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
-            notification_preview_key: keyRecord.publicKey
+            notification_preview_key: keyRecord.publicKey,
+            notification_previews_enabled: enabled
           }
-          // Existing subscriptions keep their legacy per-device preview flag
-          // until the user changes the account-wide setting.
-          if (!existingId) body.notification_previews_enabled = enabled
           const response = await fetch('/api/v1/users/me/push-subscriptions', {
             method: 'POST',
             headers: { 'content-type': 'application/json', ...authHeaders() },
@@ -263,9 +272,10 @@ export default definePlugin({
           const row = await response.json().catch(() => ({}))
           const subscriptionId = row?.id ?? null
           if (!subscriptionId) throw new Error('Push subscription response missing id')
-          if (existingId && existingId !== subscriptionId) {
-            await deletePreviewKeyRecord(instanceContext.secureStorage, existingId)
-            await deletePreviewMeta(instanceContext.secureStorage, existingId)
+          for (const staleId of new Set([accountId, existingId])) {
+            if (!staleId || staleId === subscriptionId) continue
+            await deletePreviewKeyRecord(instanceContext.secureStorage, staleId)
+            await deletePreviewMeta(instanceContext.secureStorage, staleId)
           }
           await savePreviewKeyRecord(instanceContext.secureStorage, subscriptionId, keyRecord)
           await savePreviewMeta(instanceContext.secureStorage, subscriptionId, {
@@ -288,11 +298,9 @@ export default definePlugin({
           const userId = currentUserId()
           if (!userId || readOptOut()) return
           if (webPermission() !== 'granted') return
-          const container = globalThis.navigator?.serviceWorker
-          if (typeof container?.getRegistration !== 'function') return
-          const existingRegistration = await container.getRegistration()
-          if (!existingRegistration?.pushManager) return
-          const subscription = await existingRegistration.pushManager.getSubscription()
+          const ready = await registration({ update: true })
+          if (!ready?.pushManager) return
+          const subscription = await ready.pushManager.getSubscription()
           if (!subscription) return
           await instanceContext.preferences.ready()
           if (currentUserId() !== userId) return
@@ -636,15 +644,76 @@ export default definePlugin({
           void initializeAccountPreviewSync(session)
         })
 
+        const syncNativeSubscription = async (voipTokenOverride = null) => {
+          const target = nativeTarget()
+          const current = readNativePushState(nativeStorage())
+          if (!target || !current?.token || !instanceContext.auth.getToken() || readOptOut()) return
+          try {
+            await instanceContext.preferences.ready()
+            await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+            const voipToken = target.platform === 'ios'
+              ? (voipTokenOverride ?? await getVoipToken())
+              : null
+            const previewKey = await ensureNotificationPreviewKey()
+            if (!previewKey) {
+              console.warn('Native notification preview key unavailable; registering without one')
+            }
+            const response = await fetch('/api/v1/users/me/push-subscriptions', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', ...authHeaders() },
+              body: JSON.stringify(nativeSubscriptionBody({
+                platform: target.platform,
+                token: current.token,
+                notificationPreviewKey: previewKey,
+                voipToken,
+                notificationPreviewsEnabled: currentPreviewPreference(),
+                deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                userAgent: globalThis.navigator?.userAgent ?? null
+              }))
+            })
+            if (!response.ok) {
+              console.warn('Failed to reconcile native push subscription', response.status)
+              return
+            }
+            const row = await response.json().catch(() => ({}))
+            writeNativePushState(nativeStorage(), {
+              token: current.token,
+              platform: target.platform,
+              subscriptionId: row?.id ?? current.subscriptionId ?? null
+            })
+          } catch (error) {
+            console.warn('Failed to reconcile native push subscription', error?.message ?? error)
+          }
+        }
+
+        const RECONCILE_THROTTLE_MS = 30_000
+        let lastReconcileAt = 0
+        let activeReconcile = null
+        const reconcileActiveSubscriptions = async ({ throttle = false } = {}) => {
+          if (throttle && Date.now() - lastReconcileAt < RECONCILE_THROTTLE_MS) return
+          if (activeReconcile) return activeReconcile
+          lastReconcileAt = Date.now()
+          activeReconcile = (nativeTarget() ? syncNativeSubscription() : reconcileWebPush())
+            .catch((error) => {
+              console.warn('Failed to reconcile notification preview key', error)
+            })
+            .finally(() => { activeReconcile = null })
+          return activeReconcile
+        }
+
         // Native mobile: automatically request permission and register the
         // push subscription once a session exists, unless the user disabled
-        // notifications in Settings.
+        // notifications in Settings. Existing native subscriptions are
+        // reconciled so they pick up the current preview key and preference.
         const autoSubscribe = async () => {
           const target = nativeTarget()
           if (!target) return null
           if (readOptOut()) return null
-          if (readNativePushState(nativeStorage())) return null
           if (!instanceContext.auth.getToken()) return null
+          if (readNativePushState(nativeStorage())?.token) {
+            await syncNativeSubscription()
+            return null
+          }
           const provider = await providerStatus()
           if (!provider.available) {
             lastError = provider.reason
@@ -662,47 +731,40 @@ export default definePlugin({
             if (session) void autoSubscribe()
           })
           void autoSubscribe()
-          const syncNativeSubscription = async (voipTokenOverride = null) => {
-            const target = nativeTarget()
-            const current = readNativePushState(nativeStorage())
-            if (!target || !current?.token || !instanceContext.auth.getToken()) return
-            try {
-              await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
-              const voipToken = target.platform === 'ios'
-                ? (voipTokenOverride ?? await getVoipToken())
-                : null
-              const response = await fetch('/api/v1/users/me/push-subscriptions', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', ...authHeaders() },
-                body: JSON.stringify(nativeSubscriptionBody({
-                  platform: target.platform,
-                  token: current.token,
-                  notificationPreviewKey: await ensureNotificationPreviewKey(),
-                  voipToken,
-                  notificationPreviewsEnabled: instanceContext.preferences.get('app:notificationPreviews') !== false,
-                  deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
-                  userAgent: globalThis.navigator?.userAgent ?? null
-                }))
-              })
-              if (response.ok) {
-                const row = await response.json().catch(() => ({}))
-                writeNativePushState(nativeStorage(), {
-                  token: current.token,
-                  platform: target.platform,
-                  subscriptionId: row?.id ?? current.subscriptionId ?? null
-                })
-              }
-            } catch {}
-          }
           instanceContext.preferences.subscribe('app:notificationPreviews', () => {
             void syncNativeSubscription()
           })
-          if (nativeTarget()?.platform === 'ios') {
+          const target = nativeTarget()
+          onNativePushEvent(target.plugin, 'registration', (value) => {
+            const nextToken = typeof value?.value === 'string' ? value.value : ''
+            const current = readNativePushState(nativeStorage())
+            if (!nextToken || !current?.token || nextToken === current.token) return
+            if (!instanceContext.auth.getToken() || readOptOut()) return
+            writeNativePushState(nativeStorage(), { ...current, token: nextToken })
+            void (async () => {
+              if (current.subscriptionId) {
+                try {
+                  await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
+                    method: 'DELETE',
+                    headers: authHeaders()
+                  })
+                } catch {}
+              }
+              await syncNativeSubscription()
+            })()
+          })
+          if (target.platform === 'ios') {
             onNativeVoipToken((voipToken) => {
               void syncNativeSubscription(voipToken)
             })
           }
         }
+        instanceContext.lifecycle.onForeground(() => {
+          void reconcileActiveSubscriptions({ throttle: true })
+        })
+        globalThis.addEventListener?.('online', () => {
+          void reconcileActiveSubscriptions({ throttle: true })
+        })
         return api
       }
     }
