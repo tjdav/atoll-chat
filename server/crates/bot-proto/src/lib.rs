@@ -7,6 +7,7 @@
 
 pub mod crypto;
 pub mod keys;
+pub mod primitives;
 pub mod schema;
 pub mod signing;
 pub mod test_profile;
