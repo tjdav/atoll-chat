@@ -149,7 +149,7 @@ export function resolveStatusBarStyle ({ colorScheme = '', backgroundColor = nul
   return systemPrefersDark ? STATUS_BAR_STYLE.LIGHT_ICONS : STATUS_BAR_STYLE.DARK_ICONS
 }
 
-const INSET_PROBE_STYLE = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none'
+const INSET_PROBE_STYLE = 'position:fixed;top:0;left:0;width:1px;height:var(--safe-area-inset-top, env(safe-area-inset-top, 0px));visibility:hidden;pointer-events:none'
 
 function createInsetProbe (doc) {
   const probe = doc.createElement?.('div')
@@ -344,6 +344,7 @@ export function startStatusBarSync (options = {}) {
     win.addEventListener?.('focus', schedule, { signal })
     doc.addEventListener?.('visibilitychange', schedule, { signal })
     win.addEventListener?.('atoll:surface-changed', schedule, { signal })
+    win.addEventListener?.('atoll:safe-area-insets', schedule, { signal })
 
     if (doc.readyState === 'loading') {
       doc.addEventListener?.('DOMContentLoaded', () => {

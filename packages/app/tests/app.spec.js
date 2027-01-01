@@ -4265,6 +4265,41 @@ test('outgoing share sends message text and media files through the share API @c
   expect(sharedFile.size).toBeGreaterThan(0)
 })
 
+test('safe-area insets keep the composer and bottom navigation clear of system bars @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await createRoom(page, 'Safe Area Room')
+  const composerBar = page.locator('chat-composer-bar .composer-bar')
+  const composerForm = page.locator('chat-composer-bar .composer-bar__form')
+  const layout = page.locator('chat-detail-view .chat-detail-view')
+  await expect(composerBar).toBeVisible()
+  const bottomBefore = await layout.evaluate((element) =>
+    Number.parseFloat(element.style.getPropertyValue('--chat-bottom-inset')) || 0
+  )
+
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-area-inset-bottom', '48px')
+  })
+  await expect(composerBar).toHaveCSS('padding-bottom', '48px')
+  const viewport = page.viewportSize()
+  await expect.poll(async () => {
+    const box = await composerForm.boundingBox()
+    return box ? Math.round(viewport.height - (box.y + box.height)) : 0
+  }).toBeGreaterThanOrEqual(47)
+  await expect.poll(() => layout.evaluate((element) =>
+    Number.parseFloat(element.style.getPropertyValue('--chat-bottom-inset')) || 0
+  )).toBeGreaterThanOrEqual(bottomBefore + 35)
+
+  if (isMobile) {
+    await page.locator('[data-action="mobile-back"]').click()
+    const rail = page.locator('rail-host .rail-host[data-mode="bottom"]')
+    await expect(rail).toHaveCSS('padding-bottom', '48px')
+    const railBox = await rail.boundingBox()
+    const navItem = await page.locator('rail-host [data-rail-id="core.chat"]').boundingBox()
+    expect(navItem.y + navItem.height).toBeLessThanOrEqual(railBox.y + railBox.height - 48 + 1)
+  }
+})
+
 test('ui-icon glyphs are vertically centered in their hosts and controls @shell @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await createRoom(page, 'Icon Centering Room')

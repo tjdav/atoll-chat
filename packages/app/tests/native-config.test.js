@@ -63,7 +63,7 @@ test('app package declares native scripts and dependencies', () => {
   }
   for (const dependency of ['@capacitor/core', '@capacitor/app', '@capacitor/keyboard',
     '@capacitor/status-bar', '@capacitor/push-notifications', '@capacitor/preferences',
-    '@atoll/capacitor-appearance']) {
+    '@atoll/capacitor-appearance', '@atoll/capacitor-safe-area']) {
     assert.ok(pkg.dependencies[dependency], dependency)
   }
   for (const dependency of ['@capacitor/cli', '@capacitor/android', '@capacitor/ios',

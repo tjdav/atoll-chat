@@ -23,10 +23,10 @@
   }
   .rail-host[data-mode="bottom"] {
     width: 100%;
-    flex: 0 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
-    min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+    flex: 0 0 calc(var(--bottom-nav-height) + var(--safe-area-inset-bottom));
+    min-height: calc(var(--bottom-nav-height) + var(--safe-area-inset-bottom));
     padding: 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-area-inset-bottom);
     flex-direction: row;
     border-radius: 0;
     box-shadow: none;
@@ -122,7 +122,7 @@
   .rail__more-sheet {
     position: fixed;
     inset-inline-end: var(--space-3);
-    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-2));
+    bottom: calc(var(--bottom-nav-height) + var(--safe-area-inset-bottom) + var(--space-2));
     z-index: var(--z-popover);
     min-width: 180px;
     padding: var(--space-2);

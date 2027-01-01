@@ -3,6 +3,13 @@
 :root {
   color-scheme: light;
 
+  /* Safe-area insets. The native Android bridge overrides these on
+     edge-to-edge WebViews where env() can report the bottom inset as 0px. */
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+
   --color-accent-500: #2FB6AA;
   --color-accent-700: #297370;
   /* Accent text on surfaces: 4.5:1+ in both themes. */

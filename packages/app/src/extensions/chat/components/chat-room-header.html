@@ -19,7 +19,7 @@
 
 <style>
   :host { display: block; }
-  .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--space-4) 0 var(--mobile-back-inset, var(--space-4)); background: transparent; }
+  .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--header-height) + var(--safe-area-inset-top)); padding: var(--safe-area-inset-top) var(--space-4) 0 var(--mobile-back-inset, var(--space-4)); background: transparent; }
   .chat-room-header__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 1; }
   .chat-room-header__avatar, .chat-room-header__avatar-skeleton { flex: 0 0 auto; }
   .chat-room-header__avatar-skeleton { width: 40px; height: 40px; }

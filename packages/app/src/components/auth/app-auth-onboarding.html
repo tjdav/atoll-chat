@@ -59,7 +59,7 @@
 
 <style>
   :host { display: block; }
-  .onboarding-screen { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); max-width: 900px; margin: 0 auto; padding: calc(var(--space-6) + env(safe-area-inset-top, 0px)) calc(var(--space-6) + env(safe-area-inset-right, 0px)) calc(var(--space-6) + env(safe-area-inset-bottom, 0px)) calc(var(--space-6) + env(safe-area-inset-left, 0px)); }
+  .onboarding-screen { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); max-width: 900px; margin: 0 auto; padding: calc(var(--space-6) + var(--safe-area-inset-top)) calc(var(--space-6) + var(--safe-area-inset-right)) calc(var(--space-6) + var(--safe-area-inset-bottom)) calc(var(--space-6) + var(--safe-area-inset-left)); }
   .onboarding-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
   .onboarding-logo { width: 48px; height: 48px; display: block; }
   .onboarding-wordmark { width: 145px; height: 24px; display: block; }
