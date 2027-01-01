@@ -11,6 +11,9 @@ export default definePlugin({
       localStream: () => null,
       remoteStreams: () => [],
       peerStates: () => ({}),
+      historyReady: async () => {},
+      loadServerHistory: async () => [],
+      loadAllServerHistory: async () => [],
       preCallDraft: () => ({ roomId: 'general', roomName: 'General', mode: 'voice' })
     })
   },
@@ -34,6 +37,13 @@ export default definePlugin({
       const { unlockCallAudio, resetCallAudio } = await import('../lib/calls/call-audio.js')
       const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
       const { getActiveInstance } = await import('../lib/instance.js')
+      const {
+        CALL_HISTORY_LIMIT,
+        callHistoryMetaKey,
+        mergeCallHistory,
+        parseCallHistory,
+        serializeCallHistory
+      } = await import('../lib/calls/history.js')
       const {
         configureNativeCallUI,
         consumeNativeCallAction,
@@ -167,6 +177,68 @@ export default definePlugin({
 
       return (instanceContext) => {
         const getMyUserId = () => instanceContext.auth.session()?.user_id ?? 'local'
+        const historyMetaKey = callHistoryMetaKey(getActiveInstance() || globalThis.location?.origin || 'default')
+        const historyUserId = () => instanceContext.auth.session()?.user_id ?? '__anon__'
+        let historyLoadPromise = null
+        let historyWriteChain = Promise.resolve()
+
+        const loadPersistedHistory = async () => {
+          let raw = null
+          try {
+            const sqlite = await instanceContext.storage.openSqlite(historyUserId())
+            raw = await sqlite.meta.get(historyMetaKey)
+          } catch (error) {
+            console.warn('[calls] Could not load call history', error)
+            return { changed: false, recovered: false }
+          }
+          const parsed = parseCallHistory(raw, { limit: CALL_HISTORY_LIMIT, recoverActive: true })
+          if (parsed.entries.length === 0) {
+            return { changed: false, recovered: parsed.recovered }
+          }
+          const currentIds = new Set(callHistory.map((entry) => entry.callId))
+          const incoming = parsed.entries.filter((entry) => !currentIds.has(entry.callId))
+          if (incoming.length === 0) {
+            return { changed: false, recovered: parsed.recovered }
+          }
+          const merged = mergeCallHistory(callHistory, incoming, { limit: CALL_HISTORY_LIMIT })
+          callHistory.length = 0
+          callHistory.push(...merged)
+          return { changed: true, recovered: parsed.recovered }
+        }
+
+        const ensureHistoryLoaded = () => {
+          if (!historyLoadPromise) {
+            historyLoadPromise = loadPersistedHistory().then((result) => {
+              if (result.changed) notify()
+              if (result.recovered) void persistHistory()
+              return result
+            })
+          }
+          return historyLoadPromise
+        }
+
+        const persistHistory = () => {
+          historyWriteChain = historyWriteChain.then(async () => {
+            await ensureHistoryLoaded()
+            try {
+              const sqlite = await instanceContext.storage.openSqlite(historyUserId())
+              await sqlite.meta.set(
+                historyMetaKey,
+                serializeCallHistory(callHistory, { limit: CALL_HISTORY_LIMIT })
+              )
+            } catch (error) {
+              console.warn('[calls] Could not save call history', error)
+            }
+          }).catch((error) => {
+            console.warn('[calls] Could not queue call history save', error)
+          })
+          return historyWriteChain
+        }
+
+        const historyReady = () => ensureHistoryLoaded().then(() => historyWriteChain)
+        const trimHistory = () => {
+          if (callHistory.length > CALL_HISTORY_LIMIT) callHistory.length = CALL_HISTORY_LIMIT
+        }
 
         // User preferences (settings UI) drive the initial draft and ringtone.
         const defaultMode = instanceContext.preferences.get('app:defaultCallMode')
@@ -242,14 +314,17 @@ export default definePlugin({
             active = { ...active, ...names }
             changed = true
           }
+          let historyChanged = false
           const idx = callHistory.findIndex((entry) => entry.callId === callId)
           if (idx !== -1) {
             const entry = callHistory[idx]
             if (entry.roomName !== roomName || entry.callerName !== callerName) {
               callHistory[idx] = { ...entry, ...names }
               changed = true
+              historyChanged = true
             }
           }
+          if (historyChanged) void persistHistory()
           if (changed) notify()
         }
 
@@ -392,34 +467,19 @@ export default definePlugin({
           return true
         }
 
-        const api = {
-          active: () => active,
-          incoming: () => incomingCall,
-          history: () => [...callHistory],
-          previewRingtone,
-          stopRingtonePreview: stopPreview,
-
-          /**
-           * Merges the room's server-side call history into the local list
-           * (the calls view only knows this device's calls otherwise).
-           */
-          async loadServerHistory(roomId) {
-            const token = getSessionToken()
-            if (!token || !roomId || typeof globalThis.fetch !== 'function') return []
-            // The route id can be a call id: only known rooms have history.
-            const userId = instanceContext.auth.session()?.user_id
-            const sqlite = userId
-              ? await instanceContext.storage.openSqlite(userId).catch(() => null)
-              : null
-            const room = await sqlite?.repos?.rooms?.get?.(roomId).catch(() => null)
-            if (!room) return []
-            const roomName = await resolveRoomName(roomId, room?.name ?? null)
-            let entries = []
-            try {
-              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls`, {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              if (!res.ok) return []
+        const fetchServerRoomHistory = async (roomId, fallbackRoomName = null) => {
+          const token = getSessionToken()
+          if (!token || !roomId || typeof globalThis.fetch !== 'function') {
+            return { entries: [], roomName: null }
+          }
+          const localName = callHistory.find((entry) => entry?.roomId === roomId && entry.roomName)?.roomName ?? null
+          const roomName = await resolveRoomName(roomId, localName || fallbackRoomName)
+          let entries = []
+          try {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls`, {
+              headers: { authorization: `Bearer ${token}` }
+            })
+            if (res.ok) {
               const body = await res.json().catch(() => [])
               entries = (Array.isArray(body) ? body : []).map((row) => {
                 const startedAt = Date.parse(row.started_at ?? '') || null
@@ -437,16 +497,118 @@ export default definePlugin({
                   fromServer: true
                 }
               })
-            } catch {
+            }
+          } catch (error) {
+            console.warn('[calls] Could not load room call history', error)
+          }
+          return { entries, roomName }
+        }
+
+        const api = {
+          active: () => active,
+          incoming: () => incomingCall,
+          history: () => [...callHistory],
+          historyReady,
+          previewRingtone,
+          stopRingtonePreview: stopPreview,
+
+          /**
+           * Fetches and merges one room's server-side call history into the
+           * persistent local list.
+           */
+          async loadServerHistory(roomId) {
+            const token = getSessionToken()
+            if (!token || !roomId || typeof globalThis.fetch !== 'function') return []
+            // The route id can be a call id: only known rooms have history.
+            const userId = instanceContext.auth.session()?.user_id
+            let sqlite = null
+            try {
+              sqlite = userId ? await instanceContext.storage.openSqlite(userId) : null
+            } catch (error) {
+              console.warn('[calls] Could not open storage for call history', error)
               return []
             }
-            const known = new Set(callHistory.map((entry) => entry.callId))
-            const merged = [...callHistory, ...entries.filter((entry) => !known.has(entry.callId))]
-              .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
+            let room = null
+            try {
+              room = await sqlite?.repos?.rooms?.get?.(roomId) ?? null
+            } catch (error) {
+              console.warn('[calls] Could not read room for call history', error)
+              return []
+            }
+            if (!room) return []
+            await ensureHistoryLoaded()
+            const { entries } = await fetchServerRoomHistory(roomId, room?.name ?? null)
+            if (entries.length === 0) return entries
+            const merged = mergeCallHistory(callHistory, entries, { limit: CALL_HISTORY_LIMIT })
             callHistory.length = 0
             callHistory.push(...merged)
+            void persistHistory()
             notify()
             return entries
+          },
+
+          /**
+           * Refreshes server history for every room currently in the user's
+           * room list and merges it with persistent local history.
+           */
+          async loadAllServerHistory({ concurrency = 4 } = {}) {
+            const token = getSessionToken()
+            if (!token || typeof globalThis.fetch !== 'function') return []
+            await ensureHistoryLoaded()
+            let roomsRaw = []
+            try {
+              roomsRaw = await instanceContext.chat.listRooms()
+            } catch (error) {
+              console.warn('[calls] Could not list rooms for call history', error)
+              return []
+            }
+            const list = Array.isArray(roomsRaw)
+              ? roomsRaw
+              : (Array.isArray(roomsRaw?.rooms) ? roomsRaw.rooms : [])
+            const rooms = []
+            const seenRooms = new Set()
+            for (const room of list) {
+              const id = String(room?.id ?? room?.room_id ?? '')
+              if (!id || seenRooms.has(id)) continue
+              seenRooms.add(id)
+              rooms.push({ id, name: room?.name ?? room?.room_name ?? null })
+            }
+            if (rooms.length === 0) return []
+            const fetched = []
+            const resolvedNames = new Map()
+            const workerCount = Math.min(rooms.length, Math.max(1, Math.min(8, Math.floor(Number(concurrency) || 4))))
+            let nextIndex = 0
+            const worker = async () => {
+              while (nextIndex < rooms.length) {
+                const room = rooms[nextIndex++]
+                const result = await fetchServerRoomHistory(room.id, room.name)
+                if (result.entries.length > 0) fetched.push(...result.entries)
+                if (result.roomName) resolvedNames.set(room.id, result.roomName)
+              }
+            }
+            await Promise.all(Array.from({ length: workerCount }, () => worker()))
+            await ensureHistoryLoaded()
+            let changed = false
+            if (fetched.length > 0) {
+              const merged = mergeCallHistory(callHistory, fetched, { limit: CALL_HISTORY_LIMIT })
+              callHistory.length = 0
+              callHistory.push(...merged)
+              changed = true
+            }
+            if (resolvedNames.size > 0) {
+              for (const entry of callHistory) {
+                const name = resolvedNames.get(entry.roomId)
+                if (name && name !== entry.roomName) {
+                  entry.roomName = name
+                  changed = true
+                }
+              }
+            }
+            if (changed) {
+              void persistHistory()
+              notify()
+            }
+            return fetched
           },
           localStream: () => peerManager?.getLocalStream() ?? null,
           remoteStreams: () => peerManager?.getRemoteStreams() ?? [],
@@ -522,6 +684,8 @@ export default definePlugin({
               startedAt: declined.receivedAt,
               endedAt: Date.now()
             })
+            trimHistory()
+            void persistHistory()
             notify()
             return declined
           },
@@ -1015,6 +1179,8 @@ export default definePlugin({
             void applyCallSpeaker(active.speakerOn !== false)
             if (active.direction !== 'incoming') startRingback()
             callHistory.unshift({ ...active, status: 'active', durationSec: 0 })
+            trimHistory()
+            void persistHistory()
             notify()
             return active
           },
@@ -1171,6 +1337,7 @@ export default definePlugin({
             if (idx !== -1) {
               callHistory[idx] = { ...callHistory[idx], mode: ended.mode, status: 'ended', endedAt, durationSec }
             }
+            void persistHistory()
             // Clear the active call and notify immediately so UI media elements
             // are torn down before any network round-trip.
             active = null
@@ -1256,6 +1423,7 @@ export default definePlugin({
             if (idx !== -1 && endedMode) {
               callHistory[idx] = { ...callHistory[idx], mode: endedMode }
             }
+            if (idx !== -1) void persistHistory()
             if (endedIncoming) incomingCall = null
             if (endedIncoming || endedActive) {
               stopRingtone()

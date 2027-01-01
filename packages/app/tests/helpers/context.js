@@ -57,6 +57,7 @@ const inMemoryStorage = () => {
     close: async () => {}
   })
   return {
+    meta: metaRepo,
     openSqlite,
     openCuration: async () => null,
     open: openSqlite,
@@ -230,6 +231,7 @@ const defaults = {
     active: () => null,
     incoming: () => null,
     history: () => [],
+    historyReady: async () => {},
     localStream: () => null,
     remoteStreams: () => [],
     peerStates: () => ({}),
@@ -238,6 +240,7 @@ const defaults = {
     stopRingtonePreview: () => {},
     previewRingtone: async () => {},
     loadServerHistory: async () => [],
+    loadAllServerHistory: async () => [],
     switchCamera: async () => {},
     toggleSpeaker: () => false,
     toggleVideo: () => {},
