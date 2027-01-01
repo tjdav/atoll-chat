@@ -11,6 +11,7 @@ const RECIPE_SOURCES: &[&str] = &[
     include_str!("../recipes/room-topic.json"),
     include_str!("../recipes/quote.json"),
     include_str!("../recipes/roll.json"),
+    include_str!("../recipes/webhook-notify.json"),
 ];
 
 /// Parse embedded recipe JSON assets. Recipe files are compiled into the

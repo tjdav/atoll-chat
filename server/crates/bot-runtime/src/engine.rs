@@ -817,7 +817,15 @@ impl RuntimeEngine {
             .ok()
             .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_default();
-        let event_value = serde_json::to_value(envelope).unwrap_or(Value::Null);
+        let mut event_value = serde_json::to_value(envelope).unwrap_or(Value::Null);
+        if raw_event_type == "bot.webhook_received" {
+            if let Some(body_b64) = raw_payload.get("bodyCiphertext").and_then(Value::as_str) {
+                if let Ok(bytes) = URL_SAFE_NO_PAD.decode(body_b64) {
+                    event_value["payload"]["body"] =
+                        json!(String::from_utf8_lossy(&bytes).to_string());
+                }
+            }
+        }
         let actor = resume_cont
             .as_ref()
             .and_then(|cont| cont.actor.clone())
@@ -1008,7 +1016,7 @@ impl RuntimeEngine {
                         .get("hookId")
                         .or_else(|| node.config.get("name"))
                         .and_then(Value::as_str);
-                    if declared.is_none() || declared == Some(hook_id) {
+                    if declared.is_none() || declared == Some("*") || declared == Some(hook_id) {
                         roots.push(node.clone());
                     }
                 }
