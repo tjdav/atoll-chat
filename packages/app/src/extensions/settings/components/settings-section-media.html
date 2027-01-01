@@ -27,6 +27,11 @@
     </div>
     <p class="c-callout c-callout--warning" hidden="{{ hideStripMetadataHint }}">{{ stripMetadataHint }}</p>
     <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ videoVariantsMeteredLabel }}</span>
+      <ui-switch ref="videoVariantsMeteredInput" data-setting-key="videoVariantsMetered" label="{{ videoVariantsMeteredLabel }}"></ui-switch>
+    </div>
+    <p class="c-meta">{{ videoVariantsMeteredHint }}</p>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ storageUsageLabel }}</span>
       <span class="c-meta" data-media-usage="true">{{ storageUsageText }}</span>
     </div>
@@ -58,6 +63,8 @@
     clearMediaLabel: ({ i18n }) => i18n.t('settings.clearMediaCache'),
     hideClearStatus: ({ state }) => !state.clearStatusText,
     stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
+    videoVariantsMeteredLabel: ({ i18n }) => i18n.t('settings.videoVariantsMetered'),
+    videoVariantsMeteredHint: ({ i18n }) => i18n.t('settings.videoVariantsMeteredHint'),
     hideStripMetadataHint: ({ state }) => state.stripMetadataOn
   }
 
@@ -98,6 +105,11 @@
       state.stripMetadataOn = refs('stripMetadataInput').checked
       settings.set('stripMetadata', state.stripMetadataOn)
     }, { signal })
+    refs('videoVariantsMeteredInput').addEventListener('change', () => {
+      const enabled = refs('videoVariantsMeteredInput').checked
+      settings.set('videoVariantsMetered', enabled)
+      chat.setVideoVariantsAllowMetered(enabled)
+    }, { signal })
 
     // Preferences load asynchronously after boot: keep the selects in sync.
     settings.subscribe('transcodeQuality', (value) => {
@@ -119,6 +131,11 @@
       state.stripMetadataOn = Boolean(value)
       refs('stripMetadataInput').checked = state.stripMetadataOn
     }, signal)
+    settings.subscribe('videoVariantsMetered', (value) => {
+      if (value == null) return
+      refs('videoVariantsMeteredInput').checked = Boolean(value)
+      chat.setVideoVariantsAllowMetered(Boolean(value))
+    }, signal)
 
     transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
     refs('autoDownloadPhotosInput').checked = Boolean(settings.get('autoDownloadPhotos') ?? false)
@@ -126,6 +143,7 @@
     refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
     state.stripMetadataOn = settings.get('stripMetadata') !== false
     refs('stripMetadataInput').checked = state.stripMetadataOn
+    refs('videoVariantsMeteredInput').checked = Boolean(settings.get('videoVariantsMetered') ?? false)
     void updateStorageUsage()
   }
 </script>

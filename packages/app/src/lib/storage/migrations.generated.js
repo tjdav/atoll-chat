@@ -644,5 +644,12 @@ ALTER TABLE messages ADD COLUMN bot_key_leaf_index INTEGER;
 ALTER TABLE messages ADD COLUMN bot_signature TEXT;
 ALTER TABLE messages ADD COLUMN bot_signature_valid INTEGER;
 `
+  },
+  {
+    name: "0032_attachment_variants.sql",
+    sql: `-- Adaptive video renditions stored on the local attachment row.
+ALTER TABLE attachments ADD COLUMN variants TEXT;
+ALTER TABLE attachments ADD COLUMN video_preset TEXT;
+`
   }
 ])

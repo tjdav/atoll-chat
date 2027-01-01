@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, senderAvatar: undefined, profileUpdate: false, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, senderAvatar: undefined, profileUpdate: false, attachmentVariants: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -59,6 +59,7 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     senderName: null,
     senderAvatar: undefined,
     profileUpdate: false,
+    attachmentVariants: null,
     wrapped: true
   })
 })
@@ -173,4 +174,56 @@ test('malformed sender avatar metadata is ignored safely', () => {
     senderAvatar: { id: 'bad id', inputKey: '', originalPlaintextSize: -1, mimeType: 'text/plain' }
   })
   assert.equal(decodeMessage(wire).senderAvatar, null)
+})
+
+test('attachment variant manifests and update envelopes round-trip', () => {
+  const variant = {
+    preset: 'small',
+    serverAttachmentId: 'srv-small',
+    inputKey: 'key-small',
+    size: 500000,
+    originalPlaintextSize: 500000,
+    paddedSize: 524288,
+    encryptedSize: 525000,
+    mimeType: 'video/mp4',
+    encrypted: true,
+    videoBitrate: 1000000,
+    extra: 'drop'
+  }
+  const wire = encodeMessage('clip', {
+    attachments: [{
+      id: 'att-1',
+      serverAttachmentId: 'srv-high',
+      inputKey: 'key-high',
+      size: 2000000,
+      paddedSize: 2097152,
+      mimeType: 'video/mp4',
+      videoPreset: 'high',
+      variants: [variant]
+    }]
+  })
+  const decoded = decodeMessage(wire)
+  assert.equal(decoded.attachments[0].videoPreset, 'high')
+  assert.deepEqual(decoded.attachments[0].variants, [{
+    preset: 'small',
+    serverAttachmentId: 'srv-small',
+    name: undefined,
+    mimeType: 'video/mp4',
+    size: 500000,
+    paddedSize: 524288,
+    originalPlaintextSize: 500000,
+    encryptedSize: 525000,
+    inputKey: 'key-small',
+    encrypted: true,
+    videoBitrate: 1000000
+  }].map((entry) => Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined))))
+
+  const update = decodeMessage(encodeMessage('', {
+    attachmentVariants: { attachmentId: 'att-1', variants: [variant] }
+  }))
+  assert.deepEqual(update.attachmentVariants, {
+    attachmentId: 'att-1',
+    variants: decoded.attachments[0].variants
+  })
+  assert.equal(update.text, '')
 })

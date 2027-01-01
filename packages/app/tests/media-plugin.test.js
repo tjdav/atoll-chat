@@ -18,6 +18,7 @@ test('media plugin exposes the client facade and a server stub', async () => {
     'extractMetadataThumbnail',
     'extractPoster',
     'generateThumbnail',
+    'transcodeVideo',
     'capabilities'
   ]) {
     assert.equal(typeof client[method], 'function', method)

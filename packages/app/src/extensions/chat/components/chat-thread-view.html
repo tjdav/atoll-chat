@@ -171,6 +171,8 @@
   .chat-msg__media-video { pointer-events: none; }
   .chat-msg__media-placeholder { opacity: 0.75; }
   .chat-msg__media-badge { position: absolute; inset-inline-end: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.3; }
+  .chat-msg__media-preparing { position: absolute; inset-inline-start: 6px; bottom: 6px; max-width: calc(100% - 64px); padding: 1px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-badge) 88%, transparent); color: var(--color-call-text); font-size: var(--font-size-xs); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+  .chat-msg__media-preparing[hidden] { display: none !important; }
   .chat-msg__media-more { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); }
   .chat-msg__attachment-files { display: flex; flex-direction: column; gap: var(--space-1); }
   .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, currentColor 10%, transparent); font-size: var(--font-size-xs); }
@@ -609,6 +611,26 @@
           badge.appendChild(duration)
         }
         tile.appendChild(badge)
+        const preparing = document.createElement('span')
+        preparing.className = 'chat-msg__media-preparing'
+        preparing.setAttribute('role', 'status')
+        preparing.hidden = true
+        tile.appendChild(preparing)
+        const syncPreparingStatus = () => {
+          const status = chat.videoVariantStatus(meta.id)
+          const pending = Array.isArray(status?.pending) ? status.pending : []
+          preparing.hidden = pending.length === 0
+          if (pending.length > 0) preparing.textContent = i18n.t('chat.preparingVideoQualities')
+        }
+        syncPreparingStatus()
+        const onAttachmentVariants = (event) => {
+          if (event.detail?.attachmentId !== meta.id) return
+          syncPreparingStatus()
+        }
+        globalThis.addEventListener('atoll:attachment-variants', onAttachmentVariants)
+        domSignal.addEventListener('abort', () => {
+          globalThis.removeEventListener('atoll:attachment-variants', onAttachmentVariants)
+        }, { once: true })
       }
       return tile
     }

@@ -25,13 +25,73 @@ const MANIFEST_FIELDS = Object.freeze([
   'thumbnailSize',
   'thumbnailPaddedSize',
   'thumbnailKey',
-  'thumbnailMimeType'
+  'thumbnailMimeType',
+  'variants',
+  'videoPreset',
+  'width',
+  'height',
+  'duration'
 ])
+
+const VARIANT_FIELDS = Object.freeze([
+  'preset',
+  'serverAttachmentId',
+  'name',
+  'mimeType',
+  'size',
+  'paddedSize',
+  'originalPlaintextSize',
+  'encryptedSize',
+  'inputKey',
+  'encrypted',
+  'width',
+  'height',
+  'duration',
+  'videoBitrate'
+])
+
+export function normalizeAttachmentVariant (variant) {
+  const out = {}
+  for (const field of VARIANT_FIELDS) {
+    if (variant?.[field] !== undefined && variant?.[field] !== null) out[field] = variant[field]
+  }
+  const preset = String(out.preset ?? '')
+  if (!['high', 'balanced', 'small'].includes(preset)) return null
+  if (typeof out.serverAttachmentId !== 'string' || !out.serverAttachmentId) return null
+  if (typeof out.inputKey !== 'string' || !out.inputKey) return null
+  out.preset = preset
+  return out
+}
+
+export function normalizeAttachmentVariants (variants) {
+  if (!Array.isArray(variants)) return []
+  const byPreset = new Map()
+  for (const raw of variants) {
+    const variant = normalizeAttachmentVariant(raw)
+    if (variant) byPreset.set(variant.preset, variant)
+  }
+  return ['high', 'balanced', 'small'].map((preset) => byPreset.get(preset)).filter(Boolean)
+}
+
+const normalizeVariantUpdate = (value) => {
+  if (!value || typeof value !== 'object') return null
+  const attachmentId = String(value.attachmentId ?? value.attachment_id ?? '').trim()
+  if (!attachmentId) return null
+  const variants = normalizeAttachmentVariants(value.variants)
+  if (!variants.length) return null
+  return { attachmentId, variants }
+}
 
 const pick = (attachment) => {
   const manifest = {}
   for (const field of MANIFEST_FIELDS) {
-    if (attachment?.[field] !== undefined && attachment?.[field] !== null) manifest[field] = attachment[field]
+    if (attachment?.[field] === undefined || attachment?.[field] === null) continue
+    if (field === 'variants') {
+      const variants = normalizeAttachmentVariants(attachment.variants)
+      if (variants.length > 0) manifest.variants = variants
+      continue
+    }
+    manifest[field] = attachment[field]
   }
   return manifest
 }
@@ -109,7 +169,8 @@ export function encodeMessage (text, options = {}) {
     sticker = null,
     senderName = null,
     senderAvatar,
-    profileUpdate = false
+    profileUpdate = false,
+    attachmentVariants = null
   } = options ?? {}
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
@@ -120,6 +181,7 @@ export function encodeMessage (text, options = {}) {
   const sender = normalizeSenderName(senderName)
   const hasSenderAvatar = senderAvatar !== undefined
   const avatar = hasSenderAvatar ? normalizeUserAvatarMeta(senderAvatar) : undefined
+  const variantsUpdate = normalizeVariantUpdate(attachmentVariants)
   if (
     manifests.length === 0 &&
     spans.length === 0 &&
@@ -129,7 +191,8 @@ export function encodeMessage (text, options = {}) {
     !stickerRef &&
     !sender &&
     !hasSenderAvatar &&
-    !profileUpdate
+    !profileUpdate &&
+    !variantsUpdate
   ) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
@@ -141,7 +204,8 @@ export function encodeMessage (text, options = {}) {
     ...(stickerRef ? { sticker: stickerRef } : {}),
     ...(sender ? { sender_name: sender } : {}),
     ...(hasSenderAvatar ? { sender_avatar: avatar } : {}),
-    ...(profileUpdate ? { profile_update: true } : {})
+    ...(profileUpdate ? { profile_update: true } : {}),
+    ...(variantsUpdate ? { attachment_variants: variantsUpdate } : {})
   })}`
 }
 
@@ -166,6 +230,7 @@ export function decodeMessage(plaintext) {
       senderName: null,
       senderAvatar: undefined,
       profileUpdate: false,
+      attachmentVariants: null,
       wrapped: false
     }
   }
@@ -184,6 +249,7 @@ export function decodeMessage(plaintext) {
       senderName: normalizeSenderName(parsed.sender_name),
       senderAvatar: hasSenderAvatar ? normalizeUserAvatarMeta(parsed.sender_avatar) : undefined,
       profileUpdate: parsed.profile_update === true,
+      attachmentVariants: normalizeVariantUpdate(parsed.attachment_variants),
       wrapped: true
     }
   } catch {
@@ -198,6 +264,7 @@ export function decodeMessage(plaintext) {
       senderName: null,
       senderAvatar: undefined,
       profileUpdate: false,
+      attachmentVariants: null,
       wrapped: false
     }
   }
