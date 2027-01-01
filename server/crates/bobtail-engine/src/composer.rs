@@ -1,4 +1,4 @@
-use crate::catalog::{recipe_library, recipe_metadata};
+use crate::catalog::{recipe_library, recipe_metadata_for};
 use crate::error::EngineError;
 use crate::matcher::match_intent;
 use crate::validator::{closure, validate_recipe};
@@ -8,7 +8,7 @@ pub fn compose(
     intent: Option<&str>,
     recipe_id: Option<&str>,
     slots: Option<&Value>,
-    _locale: Option<&str>,
+    locale: Option<&str>,
 ) -> Result<Value, EngineError> {
     let library = recipe_library();
     let recipe = if let Some(id) = recipe_id {
@@ -43,13 +43,14 @@ pub fn compose(
             }
         }
     };
-    compose_recipe_with_mode(recipe, slots, "recipe")
+    compose_recipe_with_mode(recipe, slots, "recipe", locale)
 }
 
 pub fn compose_recipe_with_mode(
     recipe: Value,
     slots: Option<&Value>,
     provenance_mode: &str,
+    locale: Option<&str>,
 ) -> Result<Value, EngineError> {
     let validation = validate_recipe(&recipe);
     if !validation.valid {
@@ -85,7 +86,7 @@ pub fn compose_recipe_with_mode(
         return Ok(json!({
             "kind": "needs_slots",
             "recipeId": recipe["id"],
-            "recipe": recipe_metadata(recipe.clone()),
+            "recipe": recipe_metadata_for(recipe.clone(), locale),
             "slots": missing,
             "message": "Provide answers for the required recipe slots."
         }));

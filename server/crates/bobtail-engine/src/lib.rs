@@ -107,6 +107,7 @@ async fn health(State(state): State<EngineState>) -> Json<Value> {
 pub struct CatalogQuery {
     pub capabilities: Option<String>,
     pub kind: Option<String>,
+    pub locale: Option<String>,
 }
 
 async fn get_catalog(
@@ -124,6 +125,7 @@ async fn get_catalog(
     Ok(Json(catalog::catalog_json(
         &state.config.catalog_version,
         &state.config.engine_version,
+        query.locale.as_deref(),
         caps.as_deref(),
         query.kind.as_deref(),
     )))

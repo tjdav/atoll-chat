@@ -381,6 +381,7 @@
       nextStageAfterCompose,
       permissionItems,
       resolveMatchAction,
+      starterTemplatesFromRecipes,
       suggestAppName,
       validateAppName
     } = await import('../../../lib/bot/app-builder.js')
@@ -496,6 +497,7 @@
     let voiceHintEl = null
     let transcriptSelection = null
     let inputWidth = 0
+    let catalogRecipes = []
 
     const sttSupported = (() => {
       if (!isVoiceRecordingSupported()) return false
@@ -706,25 +708,51 @@
       return renderAssistantBubble(createElement('p', 'app-builder__message', entry.text || ''))
     }
 
+    const starterTemplates = () => {
+      const catalogStarters = starterTemplatesFromRecipes(catalogRecipes)
+      if (catalogStarters.length > 0) return catalogStarters
+      return STARTER_TEMPLATES.map((starter) => ({
+        id: starter.intent.replace(/\s+/g, '-'),
+        intent: starter.intent,
+        label: t(starter.key),
+        description: t(starter.descKey)
+      }))
+    }
+
     const renderStarters = () => {
       const wrap = createElement('div')
       wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderStartersLabel')))
       const list = createElement('div', 'app-builder__starters')
-      for (const starter of STARTER_TEMPLATES) {
+      for (const starter of starterTemplates()) {
         const btn = createElement('button', 'app-builder__starter')
         btn.type = 'button'
         btn.dataset.starter = starter.intent
         btn.disabled = Boolean(busy)
-        btn.appendChild(createElement('span', 'app-builder__starter-title', t(starter.key)))
-        btn.appendChild(createElement('span', 'app-builder__starter-desc', t(starter.descKey)))
+        btn.appendChild(createElement('span', 'app-builder__starter-title', starter.label))
+        btn.appendChild(createElement('span', 'app-builder__starter-desc', starter.description))
         btn.addEventListener('click', () => {
           if (busy) return
-          void submitPurpose({ text: t(starter.key), rawIntent: starter.intent })
+          void submitPurpose({ text: starter.label, rawIntent: starter.intent })
         }, { signal })
         list.appendChild(btn)
       }
       wrap.appendChild(list)
       return renderAssistantBubble(wrap, { card: true })
+    }
+
+    const loadCatalog = async () => {
+      try {
+        const catalog = await bot.getBuildCatalog({ locale: locale() })
+        if (signal.aborted) return
+        const recipes = Array.isArray(catalog?.recipes) ? catalog.recipes : []
+        if (starterTemplatesFromRecipes(recipes).length === 0) return
+        catalogRecipes = recipes
+        if (stage === 'purpose' && history.length <= 1 && !inputEl.value.trim()) {
+          renderAll({ forceScroll: false })
+        }
+      } catch {
+        // The bundled starter copy remains available when the catalog cannot be fetched.
+      }
     }
 
     const renderChooseTemplate = () => {
@@ -2409,6 +2437,7 @@
     // Initial greeting.
     addHistory({ role: 'assistant', kind: 'text', text: t('bots.appBuilderGreeting') })
     renderAll({ forceScroll: false })
+    void loadCatalog()
     requestAnimationFrame(() => {
       if (signal.aborted) return
       inputEl.focus({ preventScroll: true })

@@ -11,6 +11,14 @@ fn normalize(s: &str) -> String {
         .join(" ")
 }
 
+fn push_keyword_tokens(words: &mut Vec<String>, text: &str) {
+    for tok in normalize(text).split_whitespace() {
+        if tok.len() > 2 && !words.iter().any(|w| w == tok) {
+            words.push(tok.to_string());
+        }
+    }
+}
+
 fn recipe_keywords(id: &str, recipe: &Value) -> Vec<String> {
     let mut words: Vec<String> = id
         .split('-')
@@ -27,9 +35,19 @@ fn recipe_keywords(id: &str, recipe: &Value) -> Vec<String> {
     if let Some(intents) = recipe.get("intents").and_then(Value::as_array) {
         for intent in intents {
             if let Some(text) = intent.as_str() {
-                for tok in normalize(text).split_whitespace() {
-                    if tok.len() > 2 && !words.iter().any(|w| w == tok) {
-                        words.push(tok.to_string());
+                push_keyword_tokens(&mut words, text);
+            }
+        }
+    }
+    if let Some(translations) = recipe.get("translations").and_then(Value::as_object) {
+        for translation in translations.values() {
+            if let Some(label) = translation.get("label").and_then(Value::as_str) {
+                push_keyword_tokens(&mut words, label);
+            }
+            if let Some(intents) = translation.get("intents").and_then(Value::as_array) {
+                for intent in intents {
+                    if let Some(text) = intent.as_str() {
+                        push_keyword_tokens(&mut words, text);
                     }
                 }
             }

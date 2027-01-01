@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0",
+  "id": "echo-command",
+  "version": "1.0.0",
+  "label": "Echo Command",
+  "description": "Repeats the text supplied to its slash command.",
+  "category": "utility",
+  "tags": [
+    "echo",
+    "utility"
+  ],
+  "intents": [
+    "echo a message",
+    "repeat after me",
+    "say this back to me",
+    "copy my text"
+  ],
+  "translations": {
+    "en": {
+      "label": "Echo",
+      "description": "Repeats back what you type.",
+      "intents": [
+        "echo a message",
+        "repeat after me",
+        "say this back to me",
+        "copy my text"
+      ]
+    },
+    "fr": {
+      "label": "Écho",
+      "description": "Répète ce que vous écrivez.",
+      "intents": [
+        "faire un écho",
+        "répéter un message",
+        "répète ce que j'écris",
+        "copier mon texte"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "echo": {
+      "type": "expose-command",
+      "config": {
+        "name": "echo",
+        "description": "Echo text",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.command.args.text}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  }
+}

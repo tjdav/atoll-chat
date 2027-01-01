@@ -9,6 +9,7 @@ import {
   nextStageAfterCompose,
   permissionItems,
   resolveMatchAction,
+  starterTemplatesFromRecipes,
   suggestAppName,
   validateAppName
 } from '../src/lib/bot/app-builder.js'
@@ -78,4 +79,38 @@ test('app builder formats local transcription progress and friendly errors', () 
   }
   assert.equal(friendlyBotError(i18n, { code: 'handle_taken' }), 'That handle is already in use.')
   assert.equal(friendlyBotError(i18n, new Error('boom'), 'bots.appBuilderErrorGeneric'), 'Something went wrong. Try again.')
+})
+
+
+test('app builder maps catalog recipes into starter cards', () => {
+  assert.deepEqual(starterTemplatesFromRecipes([
+    {
+      id: 'magic-8-ball',
+      label: 'Boule magique',
+      description: 'Répond aux questions par oui ou non.',
+      intents: ['boule magique', 'boule magique 8']
+    },
+    { id: 'echo-command', label: 'Echo' },
+    { id: 'empty', label: 'No intents' }
+  ]), [
+    {
+      id: 'magic-8-ball',
+      intent: 'boule magique',
+      label: 'Boule magique',
+      description: 'Répond aux questions par oui ou non.'
+    },
+    {
+      id: 'echo-command',
+      intent: 'echo command',
+      label: 'Echo',
+      description: ''
+    },
+    {
+      id: 'empty',
+      intent: 'empty',
+      label: 'No intents',
+      description: ''
+    }
+  ])
+  assert.deepEqual(starterTemplatesFromRecipes(null), [])
 })

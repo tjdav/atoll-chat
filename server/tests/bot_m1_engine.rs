@@ -205,3 +205,72 @@ async fn builder_proxy_strips_tenant_ids_and_llm_proxy_enforces_budget() {
 
     let _: Value = Value::Null;
 }
+
+
+#[tokio::test]
+async fn builder_catalog_proxies_engine_filters_and_locale_without_tenant_data() {
+    let mock = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/catalog"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "catalogVersion": "1.0",
+            "engineVersion": "0.1.0",
+            "primitives": [{"id": "branch", "kind": "control"}],
+            "recipes": [{
+                "id": "magic-8-ball",
+                "label": "Boule magique",
+                "description": "Répond aux questions par oui ou non."
+            }]
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+
+    let uri = mock.uri();
+    let (app, _pool, _) = common::setup_test_app_with_custom_config(move |cfg| {
+        cfg.bot.bots_enabled = true;
+        cfg.bot.capsules_enabled = true;
+        cfg.bot.engine_available = true;
+        cfg.bot.engine_url = Some(uri.clone());
+        cfg.bot.engine_service_token = Some("engine-secret".to_string());
+    })
+    .await;
+    let (owner_id, owner_token) = register_and_login(&app, "botcatalogowner").await;
+
+    let (status, body) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/capsules/build/catalog?capabilities=read_commands&kind=control&locale=fr-FR",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["recipes"][0]["label"], "Boule magique");
+
+    let received = mock.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1);
+    let request = &received[0];
+    assert_eq!(request.url.path(), "/v1/catalog");
+    let query: Vec<(String, String)> = request.url.query_pairs().into_owned().collect();
+    assert!(query.contains(&("capabilities".to_string(), "read_commands".to_string())));
+    assert!(query.contains(&("kind".to_string(), "control".to_string())));
+    assert!(query.contains(&("locale".to_string(), "fr-FR".to_string())));
+    assert_eq!(
+        request.headers.get("x-bot-engine-token").unwrap().to_str().unwrap(),
+        "engine-secret"
+    );
+    let raw = format!("{}?{}", request.url.path(), request.url.query().unwrap_or(""));
+    assert!(!raw.contains(&owner_id));
+
+    let (status, body) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/capsules/build/catalog?locale=fr%20bad",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_catalog_locale");
+}

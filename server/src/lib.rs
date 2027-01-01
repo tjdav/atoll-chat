@@ -643,6 +643,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/runtime/jobs/ack", post(routes::bot_runtime::ack_job))
         .route("/runtime/bots/{bot_id}/keys", post(routes::bot_runtime::submit_keys))
         .route("/runtime/bots/{bot_id}/keys/rotate", post(routes::bot_runtime::rotate_keys))
+        .route("/capsules/build/catalog", get(routes::bot_capsules::build_catalog))
         .route("/capsules/build/match", post(routes::bot_capsules::build_match))
         .route("/capsules/build/compose", post(routes::bot_capsules::build_compose))
         .route("/capsules/build/preview", post(routes::bot_capsules::build_preview))

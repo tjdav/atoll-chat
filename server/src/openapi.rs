@@ -225,6 +225,7 @@ impl Modify for StickerOpenApi {
         crate::routes::bot_runtime::rotate_keys,
         crate::routes::bot_runtime::ack_job,
         crate::routes::bot_runtime::control_ws,
+        crate::routes::bot_capsules::build_catalog,
         crate::routes::bot_capsules::build_match,
         crate::routes::bot_capsules::build_compose,
         crate::routes::bot_capsules::build_preview,

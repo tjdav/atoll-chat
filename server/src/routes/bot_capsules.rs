@@ -1,12 +1,12 @@
 use crate::auth::AuthUser;
 use crate::bot::auth::BotAuth;
 use crate::bot::capsules::{
-    self, BuildComposeRequest, BuildMatchRequest, BuildPreviewRequest, CapsuleVersionView,
-    CapsuleView, DeployCapsuleRequest,
+    self, BuildCatalogQuery, BuildComposeRequest, BuildMatchRequest, BuildPreviewRequest,
+    CapsuleVersionView, CapsuleView, DeployCapsuleRequest,
 };
 use crate::error::{ApiError, ErrorResponse};
 use crate::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::Value;
@@ -32,6 +32,31 @@ pub async fn get_public_bot(
     Ok(Json(
         capsules::public_bot_metadata(&state.pool, &bot_id, &auth.user_id).await?,
     ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/capsules/build/catalog",
+    tag = "Bot Capsules",
+    params(
+        ("capabilities" = Option<String>, Query, description = "Comma-separated capability filter"),
+        ("kind" = Option<String>, Query, description = "Primitive kind filter"),
+        ("locale" = Option<String>, Query, description = "Locale for recipe metadata")
+    ),
+    responses(
+        (status = 200, description = "Read-only builder catalog (primitives and recipe metadata)"),
+        (status = 400, description = "Invalid query", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Capsules disabled", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn build_catalog(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Query(query): Query<BuildCatalogQuery>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(capsules::build_catalog(&state, query).await?))
 }
 
 #[utoipa::path(

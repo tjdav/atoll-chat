@@ -5657,6 +5657,83 @@
         ]
       }
     },
+    "/api/v1/capsules/build/catalog": {
+      "get": {
+        "tags": [
+          "Bot Capsules"
+        ],
+        "operationId": "build_catalog",
+        "parameters": [
+          {
+            "name": "capabilities",
+            "in": "query",
+            "description": "Comma-separated capability filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Primitive kind filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "description": "Locale for recipe metadata",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only builder catalog (primitives and recipe metadata)"
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Capsules disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/capsules/build/compile": {
       "post": {
         "tags": [
@@ -19552,6 +19629,12 @@
               "null"
             ]
           },
+          "requester_user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "room_id": {
             "type": [
               "string",
@@ -21130,6 +21213,12 @@
           "operator_wrap": {},
           "payload_wraps": {},
           "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requester_user_id": {
             "type": [
               "string",
               "null"
