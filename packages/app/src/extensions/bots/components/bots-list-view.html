@@ -27,7 +27,7 @@
   export async function client({ state, refs, lists, router, bot, i18n, signal }) {
     const listEl = refs('listEl')
     refs('newBtn').addEventListener('click', () => {
-      router.present({ route: 'bots-builder' })
+      router.present({ route: 'app-builder' })
     }, { signal })
 
     const patchRow = (btn, item) => {

@@ -10,7 +10,7 @@ export default defineExtension({
   id: 'dev.atoll.recipes.operator-console',
   apiVersion: '1.0.0',
   hostApi: '^1.0',
-  label: 'Operator',
+  label: 'Human helper',
   permissions: ['storage'],
   rail: {
     icon: { name: 'headphones-round' },
@@ -20,19 +20,19 @@ export default defineExtension({
   },
   list: {
     route: 'operator-console',
-    title: 'Operator console',
+    title: 'Human requests',
     component: 'x-operator-console-list'
   },
   detail: {
     route: 'operator-console-request',
-    title: 'Operator request',
+    title: 'Human request',
     component: 'x-operator-console-detail',
     surfaces: ['panel'],
     defaultSurface: 'panel',
     back: 'auto'
   },
   settings: [
-    { key: 'lastBot', type: 'text', scope: 'user', label: 'Last viewed bot', hidden: true }
+    { key: 'lastBot', type: 'text', scope: 'user', label: 'Last viewed app', hidden: true }
   ],
   async onRegister (ctx) {
     try {

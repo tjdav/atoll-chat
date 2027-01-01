@@ -8,30 +8,31 @@ export default defineExtension({
   id: 'core.bots',
   apiVersion: '1.0.0',
   hostApi: '^1.0',
-  label: 'Bots',
+  label: 'Apps',
   permissions: ['storage'],
   rail: {
-    icon: { name: 'settings' },
+    icon: { name: 'sparkles' },
     order: 80,
     mobile: { placement: 'more' }
   },
   list: {
     route: 'bots',
-    title: 'Bots',
+    title: 'Apps',
     component: 'bots-list-view'
   },
   detail: {
     route: 'bot-detail',
-    title: 'Bot',
+    title: 'App',
     component: 'bots-detail-view',
     surfaces: ['panel'],
     defaultSurface: 'panel',
     back: 'auto'
   },
   overlays: [
-    { route: 'bots-builder', title: 'Bot builder', component: 'bots-builder-modal' },
-    { route: 'bots-room-grants', title: 'Room bots', component: 'bots-room-grants-modal' },
-    { route: 'bot-ui-preview', title: 'Bot preview', component: 'bots-capsule-preview-modal' },
-    { route: 'capsule-surfaces', title: 'Bot panels', component: 'bots-capsule-surfaces-modal' }
+    { route: 'app-builder', title: 'New app', component: 'bots-app-builder', chrome: 'self' },
+    { route: 'bots-builder', title: 'Update app', component: 'bots-builder-modal' },
+    { route: 'bots-room-grants', title: 'Room apps', component: 'bots-room-grants-modal' },
+    { route: 'bot-ui-preview', title: 'App preview', component: 'bots-capsule-preview-modal' },
+    { route: 'capsule-surfaces', title: 'App panels', component: 'bots-capsule-surfaces-modal' }
   ]
 })

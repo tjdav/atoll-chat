@@ -99,8 +99,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       '@solar-icons/static':
-        specifier: 2.3.2
-        version: 2.3.2
+        specifier: 2.9.0
+        version: 2.9.0
       '@sqlite.org/sqlite-wasm':
         specifier: ^3.54.1-build1
         version: 3.54.1-build1
@@ -976,8 +976,8 @@ packages:
     resolution: {integrity: sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw==}
     hasBin: true
 
-  '@solar-icons/static@2.3.2':
-    resolution: {integrity: sha512-y1a4xVjrbjyxRO3912CHHtee7p51OGdDizJ8fo4bsGn8IH9+dRZbXOXUlQchWcdHyEqRMJp3Ai/tccJGChHHlg==}
+  '@solar-icons/static@2.9.0':
+    resolution: {integrity: sha512-xhpZF+HJQT1Awcl2oByxUDZ3XSx1t0sQdICSh/n8UgxqroHlO+EDlkMymnfTDQQFhO4f2QCBOi9MUPGkjHNu/Q==}
     engines: {node: '>=16'}
 
   '@sqlite.org/sqlite-wasm@3.54.1-build1':
@@ -3691,7 +3691,7 @@ snapshots:
 
   '@serenity-kit/opaque@1.1.0': {}
 
-  '@solar-icons/static@2.3.2': {}
+  '@solar-icons/static@2.9.0': {}
 
   '@sqlite.org/sqlite-wasm@3.54.1-build1': {}
 
