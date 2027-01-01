@@ -784,16 +784,33 @@ test('app builder chats through preview, permissions and add-to-chat @chat @a11y
   }
   await expect(builder.locator('.app-builder__row--assistant .app-builder__message').first()).toContainText('What should your app do?')
   await expect(builder.locator('.app-builder__starter')).toHaveCount(3)
+  const composer = builder.locator('chat-composer')
+  const sendButton = composer.locator('[data-testid="send"]')
+  const sendIcon = composer.locator('.composer-bar__send ui-icon')
+  await expect(composer).toBeVisible()
+  await expect(builder.locator('.app-builder__field')).toHaveCount(0)
+  await expect(builder.locator('.app-builder__mic')).toHaveCount(0)
+  await expect(composer.locator('.composer-bar__attach')).toBeHidden()
+  await expect(composer.locator('.composer-bar__emoji')).toBeHidden()
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
 
   await builder.locator('[data-starter="magic 8 ball"]').click()
   await expect(builder.locator('.app-builder__row--user .app-builder__message').first()).toHaveText('Magic 8-Ball')
   await expect(builder.locator('.app-builder__draft-title')).toHaveText('Magic 8-Ball')
   await expect(builder.locator('.app-builder__input')).toHaveValue('Magic 8-Ball')
-  await expect(builder.locator('.app-builder__mic')).toBeHidden()
+  await expect(sendButton).toHaveAttribute('aria-label', 'Send')
+  await expect(sendIcon).toHaveAttribute('name', 'plane-2')
+  await expect(sendButton).toBeEnabled()
   await expect(builder.locator('.app-builder__edit-btn')).toHaveCount(1)
   expect(matchBodies[0]).toMatchObject({ intent: 'magic 8 ball' })
   expect(composeBodies[0]).toMatchObject({ intent: 'magic 8 ball', recipeId: 'magic-8-ball' })
 
+  // The name step never exposes voice input, even when the field is empty.
+  await builder.locator('.app-builder__input').fill('')
+  await expect(sendButton).toBeDisabled()
+  await expect(sendButton).toHaveAttribute('aria-label', 'Send')
+  await expect(sendIcon).toHaveAttribute('name', 'plane-2')
   await builder.locator('.app-builder__input').fill('My 8-Ball')
   await builder.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(builder.locator('.app-builder__review')).toBeVisible()
@@ -1225,11 +1242,15 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   await page.locator('[data-action="new-capsule"]').click()
   const builder = page.locator('bots-app-builder')
   await expect(builder).toBeVisible()
-  const mic = builder.locator('.app-builder__mic')
-  await expect(mic).toBeVisible()
-  const micBox = await mic.boundingBox()
-  expect(micBox?.width).toBeGreaterThanOrEqual(44)
-  expect(micBox?.height).toBeGreaterThanOrEqual(44)
+  const composer = builder.locator('chat-composer')
+  const sendButton = composer.locator('[data-testid="send"]')
+  const sendIcon = composer.locator('.composer-bar__send ui-icon')
+  await expect(sendButton).toBeVisible()
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
+  const sendBox = await sendButton.boundingBox()
+  expect(sendBox?.width).toBeGreaterThanOrEqual(44)
+  expect(sendBox?.height).toBeGreaterThanOrEqual(44)
 
   await page.evaluate(() => {
     const builder = document.querySelector('bots-app-builder')
@@ -1262,7 +1283,7 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   })
 
   // Slide-left cancel discards the recording without transcribing.
-  const box = await mic.boundingBox()
+  const box = await sendButton.boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
@@ -1274,7 +1295,7 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   expect(await page.evaluate(() => window.__sttCalls.length)).toBe(0)
 
   // Quick tap is hands-free; explicit Stop transcribes while typing stays available.
-  await mic.click()
+  await sendButton.click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
   await expect(builder.locator('.app-builder__voice-hint')).toHaveText('Tap to stop')
   await page.waitForTimeout(650)
@@ -1283,6 +1304,8 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   const input = builder.locator('.app-builder__input')
   await expect(input).toBeEnabled()
   await input.fill('Hi brave world')
+  await expect(sendButton).toHaveAttribute('aria-label', 'Send')
+  await expect(sendIcon).toHaveAttribute('name', 'plane-2')
   await input.evaluate((element) => element.setSelectionRange(3, 8))
   await page.evaluate(() => { window.__sttResolve({ text: 'magic', mode: 'fast' }) })
   await expect(input).toHaveValue('Hi magic world')
@@ -1292,8 +1315,10 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   expect(await page.evaluate(() => window.__sttCalls[0].mode)).toBe('fast')
 
   // Transcription failure offers retry on the same recording and all recovery actions.
+  await input.fill('')
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
   await page.evaluate(() => { window.__sttMode = 'errorOnce'; window.__sttAttempt = 0 })
-  await mic.click()
+  await sendButton.click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
   await page.waitForTimeout(650)
   await builder.locator('[data-action="stop-voice"]').click()
@@ -1308,8 +1333,10 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   await expect(input).toHaveValue(/Recovered transcript/)
 
   // Discard drops the failed recording and restores the idle composer.
+  await input.fill('')
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
   await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
-  await mic.click()
+  await sendButton.click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
   await page.waitForTimeout(650)
   await builder.locator('[data-action="stop-voice"]').click()
@@ -1319,20 +1346,25 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   await expect(builder.locator('.app-builder__voice')).toBeHidden()
 
   // Record again starts a fresh capture from the failure state.
+  await input.fill('')
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
   await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
-  await mic.click()
+  await sendButton.click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
   await page.waitForTimeout(650)
   await builder.locator('[data-action="stop-voice"]').click()
   await expect(builder.locator('[data-action="record-again"]')).toBeVisible()
   await builder.locator('[data-action="record-again"]').click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await expect(builder.locator('.app-builder__voice-hint')).toHaveText('Tap to stop')
   await builder.locator('[data-action="cancel-voice"]').click()
   await expect(builder.locator('.app-builder__voice')).toBeHidden()
 
   // Model errors link to Settings → Transcription.
+  await input.fill('')
+  await expect(sendButton).toHaveAttribute('aria-label', 'Record your answer')
   await page.evaluate(() => { window.__sttMode = 'error'; window.__sttAttempt = 0 })
-  await mic.click()
+  await sendButton.click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
   await page.waitForTimeout(650)
   await builder.locator('[data-action="stop-voice"]').click()
@@ -1425,7 +1457,11 @@ test('app builder hides the mic when recording is unsupported @chat', async ({ p
   await page.locator('[data-action="new-capsule"]').click()
   const builder = page.locator('bots-app-builder')
   await expect(builder).toBeVisible()
-  await expect(builder.locator('.app-builder__mic')).toBeHidden()
+  const sendButton = builder.locator('chat-composer [data-testid="send"]')
+  await expect(builder.locator('.app-builder__mic')).toHaveCount(0)
+  await expect(sendButton).toHaveAttribute('aria-label', 'Send')
+  await expect(builder.locator('chat-composer .composer-bar__send ui-icon')).toHaveAttribute('name', 'plane-2')
+  await expect(sendButton).toBeDisabled()
 })
 
 test('bot detail uploads, binds and shows room/session asset slots @chat @a11y @responsive', async ({ page }) => {

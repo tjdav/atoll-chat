@@ -565,15 +565,30 @@ pub async fn deploy_capsule(
     if runtime::active_runtime_id(&state.pool).await?.is_none() {
         return Err(ApiError::Conflict("no_runtime_enrolled".to_string()));
     }
-    let base_handle = req
-        .handle
-        .as_deref()
-        .map(slug_handle)
-        .unwrap_or_else(|| slug_handle(name));
-    if base_handle.len() < 3 {
-        return Err(ApiError::BadRequest("invalid_handle".to_string()));
-    }
-    let handle = unique_handle(&state.pool, &base_handle).await?;
+    let handle = match req.handle.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+        Some(requested) => {
+            let slug = slug_handle(requested);
+            if slug.len() < 3 {
+                return Err(ApiError::BadRequest("invalid_handle".to_string()));
+            }
+            let collision: Option<i64> =
+                sqlx::query_scalar("SELECT 1 FROM bot_capsules WHERE handle = ?")
+                    .bind(&slug)
+                    .fetch_optional(&state.pool)
+                    .await?;
+            if collision.is_some() {
+                return Err(ApiError::Conflict("handle_taken".to_string()));
+            }
+            slug
+        }
+        None => {
+            let base_handle = slug_handle(name);
+            if base_handle.len() < 3 {
+                return Err(ApiError::BadRequest("invalid_handle".to_string()));
+            }
+            unique_handle(&state.pool, &base_handle).await?
+        }
+    };
     let capsule_id = new_id("cap");
     let bot_id = new_id("bot");
     let mut tx = state.pool.begin().await?;

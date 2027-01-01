@@ -35,7 +35,7 @@
 
     <form class="composer-bar__form" ref="formEl" data-multiline="{{ multilineAttr }}">
       <div class="composer-bar__field">
-        <button type="button" class="composer-bar__attach" ref="attachBtn" aria-label="{{ attachLabel }}">
+        <button type="button" class="composer-bar__attach" ref="attachBtn" aria-label="{{ attachLabel }}" hidden="{{ hideAttach }}">
           <ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon>
         </button>
         <slot name="toolbar"></slot>
@@ -43,10 +43,11 @@
           <input class="composer__input" data-testid="message" placeholder="Message..." value="{{ inputValue }}">
         </slot>
         <slot name="actions"></slot>
-        <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
+        <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}" hidden="{{ hideEmoji }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
       <button type="submit" class="composer-bar__send" ref="sendBtn" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
     </form>
+    <slot name="below"></slot>
   </section>
 </template>
 
@@ -67,7 +68,10 @@
   .slash-palette__row { display: grid; grid-template-columns: 80px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); font-size: 13px; }
   .slash-palette__row em { font-size: var(--font-size-xs); font-style: normal; color: var(--color-accent-text); }
   .composer-bar__form { display: flex; align-items: flex-end; gap: var(--space-2); }
+  [hidden] { display: none !important; }
   .composer-bar__field { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: 24px; background: var(--color-surface-0); box-shadow: var(--shadow-float); transition: border-radius var(--motion-duration-normal) var(--motion-ease-out); }
+  :host([hide-attach]) .composer-bar__field { padding-inline-start: var(--space-3); }
+  :host([hide-emoji]) .composer-bar__field { padding-inline-end: var(--space-3); }
   .composer-bar__form[data-multiline="true"] .composer-bar__field { border-radius: 12px; }
   .composer-bar__attach { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
@@ -78,6 +82,7 @@
   .composer__input:focus-visible { outline: none !important; }
   .composer-bar__send { width: 44px; height: 44px; margin-block: var(--space-1); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-contrast); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
   .composer-bar__send:disabled { opacity: 0.45; cursor: not-allowed; }
+  :host([data-voice-mode="true"]) .composer-bar__send { touch-action: none; user-select: none; -webkit-user-select: none; }
   .composer-bar__emoji { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
   .composer-bar__emoji:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__emoji:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -136,6 +141,14 @@
     sendActive: {
       type: Boolean,
       default: false
+  },
+    hideAttach: {
+      type: Boolean,
+      default: false
+  },
+    hideEmoji: {
+      type: Boolean,
+      default: false
   }
   }
 
@@ -153,6 +166,8 @@
       sendButtonLabel: 'Send message',
       sendDisabled: false,
       sendActive: false,
+      hideAttach: false,
+      hideEmoji: false,
       variantKind: ''
     }
   }
@@ -186,10 +201,64 @@
     // Keep a focused message input focused when the send control is pressed
     // with a pointer, so mobile keyboards stay open. Keyboard activation is
     // untouched and the mic mode keeps its normal blur behavior.
-    refs('sendBtn').addEventListener('pointerdown', (event) => {
-      if (!state.sendActive) return
+    const sendBtn = refs('sendBtn')
+    const voiceGestureMode = () => host?.getAttribute?.('data-voice-mode') === 'true'
+    let sendGestureActive = false
+    let suppressSendClick = false
+    let suppressSendClickTimer = null
+    const clearClickSuppression = () => {
+      suppressSendClick = false
+      if (suppressSendClickTimer) clearTimeout(suppressSendClickTimer)
+      suppressSendClickTimer = null
+    }
+    const emitSendGesture = (phase, event) => emit('composer-send-gesture', {
+      phase,
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      pointerType: event.pointerType
+    })
+    sendBtn.addEventListener('pointerdown', (event) => {
+      if (state.sendActive) {
+        clearClickSuppression()
+        event.preventDefault()
+        return
+      }
+      if (!voiceGestureMode()) {
+        clearClickSuppression()
+        return
+      }
+      // The empty send button doubles as a voice trigger, so keep pointer
+      // updates on it even when a recording gesture slides outside the circle.
+      sendGestureActive = true
+      suppressSendClick = true
+      if (suppressSendClickTimer) clearTimeout(suppressSendClickTimer)
+      suppressSendClickTimer = setTimeout(clearClickSuppression, 700)
+      emitSendGesture('down', event)
+      try { sendBtn.setPointerCapture?.(event.pointerId) } catch {}
+    }, { signal })
+    sendBtn.addEventListener('click', (event) => {
+      if (!suppressSendClick) return
+      clearClickSuppression()
       event.preventDefault()
     }, { signal })
+    sendBtn.addEventListener('pointermove', (event) => {
+      if (!sendGestureActive) return
+      emitSendGesture('move', event)
+    }, { signal })
+    sendBtn.addEventListener('pointerup', (event) => {
+      if (!sendGestureActive) return
+      sendGestureActive = false
+      emitSendGesture('up', event)
+      try { sendBtn.releasePointerCapture?.(event.pointerId) } catch {}
+    }, { signal })
+    sendBtn.addEventListener('pointercancel', (event) => {
+      if (!sendGestureActive) return
+      sendGestureActive = false
+      emitSendGesture('cancel', event)
+      try { sendBtn.releasePointerCapture?.(event.pointerId) } catch {}
+    }, { signal })
+    signal.addEventListener('abort', clearClickSuppression, { once: true })
 
     // The design gallery drives the composer states through the URL hash;
     // the app passes attributes and slots instead and never sets a hash.

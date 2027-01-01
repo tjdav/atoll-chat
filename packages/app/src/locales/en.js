@@ -1524,7 +1524,7 @@ export default Object.freeze({
   'bots.roomGrantsNoRoom': 'No room selected',
   'bots.roomGrantsInstalled': 'Installed apps',
   'bots.roomGrantsEmpty': 'No apps installed in this room',
-  'bots.roomGrantsAdd': 'Add a app to this room',
+  'bots.roomGrantsAdd': 'Add an app to this room',
   'bots.roomGrantsNoCapsules': "No apps are available to add",
   'bots.roomGrantsCapsuleLabel': "App",
   'bots.roomGrantsCapabilities': "Permissions",

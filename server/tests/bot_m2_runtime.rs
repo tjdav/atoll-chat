@@ -16,6 +16,57 @@ fn b64(bytes: &[u8]) -> String {
 }
 
 #[tokio::test]
+async fn explicit_handle_collision_is_rejected_while_generated_handles_auto_suffix() {
+    let (app, _pool) = setup_bot_app().await;
+    let (_owner_id, owner_token) = register_and_login(&app, "handlecollision").await;
+    let _runtime_token = enroll_runtime(&app).await;
+
+    let (status, first) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/capsules",
+        Some(&owner_token),
+        Some(json!({ "name": "First App", "handle": "shared-handle" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["handle"], "shared-handle");
+
+    let (status, conflict) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/capsules",
+        Some(&owner_token),
+        Some(json!({ "name": "Second App", "handle": "shared-handle" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "handle_taken");
+
+    let (status, auto_first) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/capsules",
+        Some(&owner_token),
+        Some(json!({ "name": "Same Name" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{auto_first}");
+    assert_eq!(auto_first["handle"], "same-name");
+
+    let (status, auto_second) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/capsules",
+        Some(&owner_token),
+        Some(json!({ "name": "Same Name" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{auto_second}");
+    assert_eq!(auto_second["handle"], "same-name-1");
+}
+
+#[tokio::test]
 async fn runtime_provisions_verifies_decrypts_executes_and_returns_encrypted_result() {
     let (app, pool) = setup_bot_app().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

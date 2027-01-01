@@ -19,20 +19,12 @@
       </header>
       <div class="app-builder__transcript" ref="transcriptEl" role="log" aria-live="polite" aria-relevant="additions text" aria-label="{{ transcriptLabel }}" tabindex="0"></div>
       <div class="app-builder__footer" ref="footerEl">
-        <div class="app-builder__voice" ref="voiceEl" hidden></div>
-        <p class="app-builder__voice-error" ref="voiceErrorEl" role="alert" hidden></p>
-        <form class="app-builder__composer" ref="composerForm">
-          <div class="app-builder__field">
-            <button type="button" class="app-builder__mic" ref="micBtn" aria-label="{{ recordLabel }}">
-              <ui-icon name="microphone" size="sm" aria-hidden="true"></ui-icon>
-            </button>
-            <textarea class="app-builder__input" ref="inputEl" rows="1" placeholder="{{ inputPlaceholder }}" aria-label="{{ inputLabel }}"></textarea>
-          </div>
-          <button type="submit" class="app-builder__send" ref="sendBtn" aria-label="{{ sendLabel }}">
-            <ui-icon name="send-square" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon>
-          </button>
-        </form>
-        <p class="app-builder__hint" ref="hintEl" hidden></p>
+        <chat-composer ref="composerEl" hide-attach hide-emoji data-input-focused="false">
+          <p slot="above" class="app-builder__voice-error" ref="voiceErrorEl" role="alert" hidden></p>
+          <textarea slot="input" class="composer-bar__input app-builder__input" ref="inputEl" rows="1" placeholder="{{ inputPlaceholder }}" aria-label="{{ inputLabel }}"></textarea>
+          <div slot="input" class="app-builder__voice" ref="voiceEl" hidden></div>
+          <p slot="below" class="app-builder__hint" ref="hintEl" hidden></p>
+        </chat-composer>
       </div>
       <section class="app-builder__sheet" ref="previewSheetEl" hidden role="dialog" aria-modal="true" aria-label="{{ previewSheetTitle }}">
         <header class="app-builder__sheet-header">
@@ -252,93 +244,54 @@
   .app-builder__footer {
     position: relative;
     flex: 0 0 auto;
-    padding: var(--space-3) var(--space-4) max(var(--space-3), var(--safe-area-inset-bottom));
     border-top: 1px solid var(--color-divider);
     background: var(--color-surface-1);
     z-index: 2;
   }
-  .app-builder__composer { display: flex; align-items: flex-end; gap: var(--space-2); }
-  .app-builder__field {
+  .composer-bar__input {
     flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: flex-end;
-    gap: var(--space-1);
-    min-height: 48px;
-    padding: var(--space-1) var(--space-2);
-    border-radius: 24px;
-    background: var(--color-surface-0);
-    box-shadow: var(--shadow-float);
-  }
-  .app-builder__field:has(.app-builder__input:focus) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-  .app-builder__mic {
-    width: 44px;
-    height: 44px;
-    flex: none;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: transparent;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .app-builder__mic:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
-  .app-builder__mic[data-recording="true"] { background: var(--color-danger); color: var(--color-text-inverse); }
-  .app-builder__mic:disabled { opacity: 0.45; cursor: default; }
-  .app-builder__input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    max-height: 132px;
-    padding: var(--space-2) 0;
+    min-width: 64px;
+    min-height: 40px;
+    max-height: 144px;
+    padding: 10px 0;
     border: 0;
     background: transparent;
     color: var(--color-text-primary);
     font: inherit;
-    line-height: var(--line-height-body);
+    line-height: 1.4;
     resize: none;
+    overflow-y: hidden;
   }
-  .app-builder__input:focus, .app-builder__input:focus-visible { outline: none !important; }
-  .app-builder__send {
-    width: 44px;
-    height: 44px;
-    margin-block: var(--space-1);
-    flex: none;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--color-accent-contrast);
-    color: var(--color-text-inverse);
-    cursor: pointer;
+  .composer-bar__input:focus,
+  .composer-bar__input:focus-visible { outline: none !important; }
+  .composer-bar__input::placeholder {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .app-builder__send:disabled { opacity: 0.45; cursor: not-allowed; }
   .app-builder__hint { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .app-builder__hint[data-error="true"] { color: var(--color-danger-text); }
-  .app-builder__voice-error { margin: var(--space-2) 0 0; color: var(--color-danger-text); font-size: var(--font-size-xs); }
+  .app-builder__voice-error { margin: 0 0 var(--space-2); color: var(--color-danger-text); font-size: var(--font-size-xs); }
   .app-builder__voice {
     position: absolute;
     inset-inline: var(--space-4);
     bottom: calc(100% - var(--space-2));
-    z-index: 3;
+    z-index: 1;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2);
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-control);
     background: var(--color-surface-0);
     box-shadow: var(--shadow-float);
     font-size: var(--font-size-xs);
   }
+  .app-builder__voice[data-mode="error"] { flex-wrap: wrap; }
+  .app-builder__voice[data-mode="error"] .app-builder__voice-status { flex: 1 1 100%; min-width: 0; color: var(--color-danger-text); }
+  .app-builder__voice[data-mode="error"] .app-builder__voice-hint { flex: 1 1 100%; }
   .app-builder__voice-timer { font-family: var(--font-mono); font-weight: var(--font-weight-semibold); min-width: 4ch; }
-  .app-builder__voice-live { flex: 1; min-width: 60px; display: flex; align-items: center; gap: 2px; height: 24px; overflow: hidden; }
+  .app-builder__voice-live { flex: 1; display: flex; align-items: center; gap: 2px; height: 24px; overflow: hidden; }
   .app-builder__voice-live span { width: 3px; border-radius: 2px; background: var(--color-accent-500); min-height: 2px; }
   .app-builder__voice-hint { color: var(--color-text-muted); }
   .app-builder__voice-hint[data-cancel="true"] { color: var(--color-danger-text); font-weight: var(--font-weight-semibold); }
@@ -382,11 +335,10 @@
     }
     .app-builder__header { padding-top: calc(var(--space-2) + var(--safe-area-inset-top)); }
     .app-builder__sheet-header { padding-top: calc(var(--space-2) + var(--safe-area-inset-top)); }
-    .app-builder__footer { padding-bottom: max(var(--space-3), var(--safe-area-inset-bottom)); }
     .app-builder__advanced-btn { padding-inline: var(--space-2); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .app-builder__starter, .app-builder__mic, .app-builder__send { transition: none; }
+    .app-builder__starter { transition: none; }
   }
 </style>
 
@@ -401,10 +353,8 @@
     backLabel: ({ i18n }) => i18n.t('common.back'),
     closeLabel: ({ i18n }) => i18n.t('common.close'),
     advancedLabel: ({ i18n }) => i18n.t('bots.appBuilderAdvanced'),
-    recordLabel: ({ i18n }) => i18n.t('bots.appBuilderRecordVoice'),
     inputPlaceholder: ({ i18n }) => i18n.t('bots.appBuilderInputPurpose'),
     inputLabel: ({ i18n }) => i18n.t('bots.appBuilderInputLabel'),
-    sendLabel: ({ i18n }) => i18n.t('bots.appBuilderSend'),
     transcriptLabel: ({ i18n }) => i18n.t('bots.appBuilderTranscriptLabel'),
     previewSheetTitle: ({ i18n }) => i18n.t('bots.appBuilderPreviewSheetTitle')
   }
@@ -452,10 +402,8 @@
     const footerEl = refs('footerEl')
     const voiceEl = refs('voiceEl')
     const voiceErrorEl = refs('voiceErrorEl')
-    const composerForm = refs('composerForm')
-    const micBtn = refs('micBtn')
+    const composerEl = refs('composerEl')
     const inputEl = refs('inputEl')
-    const sendBtn = refs('sendBtn')
     const hintEl = refs('hintEl')
     const previewSheetEl = refs('previewSheetEl')
     const previewSheetBody = refs('previewSheetBody')
@@ -547,6 +495,7 @@
     let voiceStatusEl = null
     let voiceHintEl = null
     let transcriptSelection = null
+    let inputWidth = 0
 
     const sttSupported = (() => {
       if (!isVoiceRecordingSupported()) return false
@@ -1071,6 +1020,19 @@
       closeBtn.disabled = Boolean(creating)
     }
 
+    const syncComposer = () => {
+      const nameStage = stage === 'name'
+      const hasText = Boolean(inputEl.value.trim())
+      const micMode = !nameStage && sttSupported && !hasText
+      const voiceBlocked = voiceMode === 'transcribing' || voiceMode === 'error'
+      const sendDisabled = Boolean(busy || creating || (micMode ? voiceBlocked : !hasText))
+      composerEl.setAttribute('send-icon', micMode ? 'microphone' : 'plane-2')
+      composerEl.setAttribute('send-button-label', micMode ? t('bots.appBuilderRecordVoice') : t('bots.appBuilderSend'))
+      composerEl.setAttribute('send-disabled', String(sendDisabled))
+      composerEl.setAttribute('send-active', String(!micMode && hasText))
+      composerEl.dataset.voiceMode = micMode ? 'true' : 'false'
+    }
+
     const updateFooter = () => {
       const composerVisible = stage === 'purpose' || stage === 'name'
       footerEl.hidden = !composerVisible
@@ -1080,12 +1042,7 @@
       inputEl.placeholder = nameStage ? t('bots.appBuilderInputName') : t('bots.appBuilderInputPurpose')
       inputEl.setAttribute('aria-label', nameStage ? t('bots.appBuilderInputName') : t('bots.appBuilderInputLabel'))
       inputEl.disabled = Boolean(busy || creating || recording)
-      const showMic = !nameStage && sttSupported && voiceMode !== 'transcribing' && voiceMode !== 'error' && !busy && !creating
-      micBtn.hidden = !showMic
-      micBtn.disabled = Boolean(busy || creating)
-      micBtn.dataset.recording = recording ? 'true' : 'false'
-      micBtn.setAttribute('aria-label', recording ? t('bots.appBuilderStopVoice') : t('bots.appBuilderRecordVoice'))
-      sendBtn.disabled = Boolean(busy || creating || recording || !inputEl.value.trim())
+      syncComposer()
       renderComposerHint()
       renderVoiceUI()
     }
@@ -1131,8 +1088,21 @@
 
     const resizeInput = () => {
       inputEl.style.height = 'auto'
-      inputEl.style.height = `${Math.min(132, Math.max(44, inputEl.scrollHeight))}px`
+      const max = 144
+      const height = Math.min(Math.max(inputEl.scrollHeight, 40), max)
+      inputEl.style.height = `${height}px`
+      inputEl.style.overflowY = inputEl.scrollHeight > max ? 'auto' : 'hidden'
+      composerEl.setAttribute('multiline', String(height > 48))
     }
+    inputWidth = inputEl.clientWidth
+    const inputObserver = new ResizeObserver((entries) => {
+      const width = entries[0].contentRect.width
+      if (Math.abs(width - inputWidth) < 0.5) return
+      inputWidth = width
+      resizeInput()
+    })
+    inputObserver.observe(inputEl)
+    signal.addEventListener('abort', () => inputObserver.disconnect(), { once: true })
 
     const updateWorkingText = (text) => {
       workingText = text
@@ -1305,9 +1275,9 @@
       reviewError = ''
       busy = false
       stage = 'name'
-      renderAll({ forceScroll: true })
       inputEl.value = appName
       resizeInput()
+      renderAll({ forceScroll: true })
       setComposerHint(t('bots.appBuilderNameHint'))
       requestAnimationFrame(() => {
         if (signal.aborted) return
@@ -1927,6 +1897,7 @@
     const renderVoiceUI = () => {
       const active = voiceMode !== 'idle'
       voiceEl.hidden = !active
+      voiceEl.dataset.mode = voiceMode
       voiceEl.replaceChildren()
       if (active) {
         voiceEl.setAttribute('role', 'group')
@@ -1951,11 +1922,11 @@
             : 'bots.appBuilderReleaseToCancel'))
         voiceHintEl.dataset.cancel = cancelling ? 'true' : 'false'
         const actions = createElement('div', 'app-builder__voice-actions')
-        const cancelBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('common.cancel'))
+        const cancelBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('voice.discard'))
         cancelBtn.type = 'button'
         cancelBtn.dataset.action = 'cancel-voice'
         cancelBtn.addEventListener('click', () => { void cancelRecording() }, { signal })
-        const stopBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('bots.appBuilderStopVoice'))
+        const stopBtn = createElement('button', 'c-btn c-btn--primary c-btn--sm', t('voice.stop'))
         stopBtn.type = 'button'
         stopBtn.dataset.action = 'stop-voice'
         stopBtn.addEventListener('click', () => { void stopRecordingAndTranscribe() }, { signal })
@@ -1998,7 +1969,7 @@
           cancelling = false
           clearVoiceError()
           renderAll({ forceScroll: false })
-          void startRecording()
+          void startRecording({ handsFree: true })
         }, { signal })
         const discardBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderDiscardRecording'))
         discardBtn.type = 'button'
@@ -2243,9 +2214,7 @@
       const caret = start + text.length
       transcriptSelection = { start: caret, end: caret }
       resizeInput()
-      if (stage === 'purpose' || stage === 'name') {
-        sendBtn.disabled = Boolean(busy || creating || voiceMode === 'recording' || !next.trim())
-      }
+      syncComposer()
       requestAnimationFrame(() => {
         if (signal.aborted) return
         try { inputEl.setSelectionRange(caret, caret) } catch {}
@@ -2274,20 +2243,35 @@
     }
 
     // ---- Input events ----
-    inputEl.addEventListener('input', () => {
-      resizeInput()
-      if (composerHint.text && composerHint.error) setComposerHint('')
-      else if (!composerHint.error && composerHint.text === t('bots.appBuilderTranscribedHint')) setComposerHint('')
-      if (stage === 'purpose' || stage === 'name') {
-        sendBtn.disabled = Boolean(busy || creating || voiceMode === 'recording' || !inputEl.value.trim())
-      }
+    inputEl.addEventListener('focus', () => {
+      composerEl.setAttribute('data-input-focused', 'true')
+    }, { signal })
+    inputEl.addEventListener('blur', () => {
+      composerEl.setAttribute('data-input-focused', 'false')
     }, { signal })
 
-    composerForm.addEventListener('submit', (event) => {
-      event.preventDefault()
+    inputEl.addEventListener('input', () => {
+      resizeInput()
+      syncComposer()
+      if (composerHint.text && composerHint.error) setComposerHint('')
+      else if (!composerHint.error && composerHint.text === t('bots.appBuilderTranscribedHint')) setComposerHint('')
+    }, { signal })
+
+    composerEl.addEventListener('composer-submit', () => {
       if (busy || creating) return
-      if (stage === 'purpose') void submitPurpose({ text: inputEl.value, rawIntent: inputEl.value })
-      else if (stage === 'name') void submitName()
+      if (stage === 'purpose') {
+        if (voiceMode === 'recording') {
+          void stopRecordingAndTranscribe()
+          return
+        }
+        if (voiceMode === 'idle' && !inputEl.value.trim()) {
+          if (sttSupported) void startRecording({ handsFree: true })
+          return
+        }
+        void submitPurpose({ text: inputEl.value, rawIntent: inputEl.value })
+      } else if (stage === 'name') {
+        void submitName()
+      }
     }, { signal })
 
     inputEl.addEventListener('keydown', (event) => {
@@ -2306,32 +2290,38 @@
       if (event.target === scrimEl) requestClose()
     }, { signal })
 
-    micBtn.addEventListener('pointerdown', (event) => {
-      if (!sttSupported || stage !== 'purpose' || busy || creating) return
-      if (voiceMode === 'transcribing' || voiceMode === 'error') return
-      pressStartedAt = performance.now()
-      pressStartX = event.clientX
-      recordingAtPress = voiceMode === 'recording'
-      pendingRelease = null
-      cancelling = false
-      try { micBtn.setPointerCapture?.(event.pointerId) } catch {}
-      if (!recordingAtPress) void startRecording()
-    }, { signal })
-
-    micBtn.addEventListener('pointermove', (event) => {
-      if (!recorder || recordingAtPress) return
-      const next = event.clientX - pressStartX < -100
-      if (next !== cancelling) {
-        cancelling = next
-        updateVoiceHint()
+    composerEl.addEventListener('composer-send-gesture', (event) => {
+      const { phase, clientX } = event.detail ?? {}
+      if (phase === 'down') {
+        if (!sttSupported || stage !== 'purpose' || busy || creating) return
+        if (voiceMode === 'transcribing' || voiceMode === 'error') return
+        if (inputEl.value.trim()) return
+        pressStartedAt = performance.now()
+        pressStartX = clientX
+        recordingAtPress = voiceMode === 'recording'
+        pendingRelease = null
+        cancelling = false
+        if (!recordingAtPress) void startRecording()
+        return
       }
-    }, { signal })
-
-    const releaseMicPointer = (event) => {
-      try { micBtn.releasePointerCapture?.(event.pointerId) } catch {}
-    }
-    micBtn.addEventListener('pointerup', (event) => {
-      releaseMicPointer(event)
+      if (phase === 'move') {
+        if (!recorder || recordingAtPress) return
+        const next = clientX - pressStartX < -100
+        if (next !== cancelling) {
+          cancelling = next
+          updateVoiceHint()
+        }
+        return
+      }
+      if (phase === 'cancel') {
+        if (voiceMode === 'recording') {
+          void cancelRecording()
+          return
+        }
+        if (recorder) pendingRelease = 'cancel'
+        return
+      }
+      if (phase !== 'up') return
       if (!recorder && voiceMode !== 'recording') return
       const held = performance.now() - pressStartedAt
       if (recordingAtPress) {
@@ -2355,22 +2345,6 @@
       if (recorder) {
         pendingRelease = cancelling ? 'cancel' : held < 500 ? 'handsFree' : 'stop'
       }
-    }, { signal })
-
-    micBtn.addEventListener('pointercancel', (event) => {
-      releaseMicPointer(event)
-      if (voiceMode === 'recording') {
-        void cancelRecording()
-        return
-      }
-      if (recorder) pendingRelease = 'cancel'
-    }, { signal })
-
-    micBtn.addEventListener('click', (event) => {
-      if (event.detail !== 0) return
-      if (!sttSupported || stage !== 'purpose' || busy || creating) return
-      if (voiceMode === 'recording') void stopRecordingAndTranscribe()
-      else if (voiceMode === 'idle') void startRecording({ handsFree: true })
     }, { signal })
 
     // Keyboard / escape / native back handling.
