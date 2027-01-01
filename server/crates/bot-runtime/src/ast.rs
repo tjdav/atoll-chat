@@ -299,6 +299,20 @@ mod tests {
         let error = parse_ast(&bad_config, 100, 10).unwrap_err().to_string();
         assert!(error.contains("config invalid"), "{error}");
 
+        let reserved_session_invite = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd", "type": "expose-command",
+                "config": { "name": "run" },
+                "children": [{
+                    "id": "invite", "type": "manage-session",
+                    "config": { "op": "invite" }
+                }]
+            }]
+        });
+        let error = parse_ast(&reserved_session_invite, 100, 10).unwrap_err().to_string();
+        assert!(error.contains("config invalid"), "{error}");
+
         let bad_child = json!({
             "schemaVersion": "1.0",
             "nodes": [{
