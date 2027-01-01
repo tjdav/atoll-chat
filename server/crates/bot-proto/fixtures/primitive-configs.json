@@ -272,6 +272,100 @@
         "correlationKey": "c1",
         "timeoutMs": 1000
       }
+    },
+    {
+      "id": "room-event",
+      "config": {
+        "events": [
+          "member_added"
+        ]
+      }
+    },
+    {
+      "id": "threshold",
+      "config": {
+        "value": 10,
+        "threshold": 8,
+        "hysteresis": 1
+      }
+    },
+    {
+      "id": "loop",
+      "config": {
+        "maxIterations": 2
+      },
+      "body": true
+    },
+    {
+      "id": "phase",
+      "config": {
+        "key": "phase",
+        "event": "start",
+        "initial": "idle",
+        "transitions": {
+          "idle": {
+            "start": "running"
+          }
+        }
+      }
+    },
+    {
+      "id": "state-query",
+      "config": {
+        "scope": "bot",
+        "namespace": "main",
+        "prefix": "k"
+      }
+    },
+    {
+      "id": "generate",
+      "config": {
+        "op": "integer",
+        "seed": "s",
+        "min": 1,
+        "max": 6
+      }
+    },
+    {
+      "id": "compute",
+      "config": {
+        "op": "sum",
+        "args": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "id": "oauth-token",
+      "config": {
+        "settingKey": "token",
+        "scope": "bot"
+      }
+    },
+    {
+      "id": "calendar-check",
+      "config": {
+        "date": "2027-01-01",
+        "holidays": [
+          "2027-01-01"
+        ]
+      }
+    },
+    {
+      "id": "multi-source-reconcile",
+      "config": {
+        "urls": [
+          "https://example.com"
+        ]
+      }
+    },
+    {
+      "id": "stream-subscribe",
+      "config": {
+        "streamId": "updates"
+      }
     }
   ]
 }
