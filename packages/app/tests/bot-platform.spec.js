@@ -1327,6 +1327,7 @@ test('app builder voice input supports press-hold, hands-free, cancel, local tra
   await expect(builder.locator('[data-action="record-again"]')).toBeVisible()
   await builder.locator('[data-action="record-again"]').click()
   await expect(builder.locator('[data-action="stop-voice"]')).toBeVisible()
+  await expect(builder.locator('.app-builder__voice-hint')).toHaveText('Tap to stop')
   await builder.locator('[data-action="cancel-voice"]').click()
   await expect(builder.locator('.app-builder__voice')).toBeHidden()
 

@@ -1998,7 +1998,7 @@
           cancelling = false
           clearVoiceError()
           renderAll({ forceScroll: false })
-          void startRecording()
+          void startRecording({ handsFree: true })
         }, { signal })
         const discardBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderDiscardRecording'))
         discardBtn.type = 'button'
