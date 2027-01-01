@@ -197,7 +197,7 @@ pub async fn compile(
     let recipe_id = recipe["id"].as_str().unwrap_or("capsule");
     let ast = build_ast(&recipe)?;
     let network_allowlist = network_allowlist(&ast);
-    let ui = validate_and_review_ui(recipe_id, config, reviewer).await?;
+    let ui = validate_and_review_ui(&recipe, config, reviewer).await?;
     let preview = request.get("preview").and_then(Value::as_bool).unwrap_or(false);
     let recipient_key = if preview {
         request

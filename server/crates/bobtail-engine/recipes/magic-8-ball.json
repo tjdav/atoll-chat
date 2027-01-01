@@ -94,7 +94,27 @@
         "label": "Magic 8-Ball"
       }
     ],
-    "prompt": "A compact Magic 8-Ball panel with an Ask button that emits the shake action."
+    "prompt": "A compact Magic 8-Ball panel with an Ask button that emits the shake action.",
+    "template": {
+      "class": "magic-8-ball",
+      "title": "Magic 8-Ball",
+      "initialText": "Ask the Magic 8-Ball",
+      "nodes": [
+        {
+          "tag": "ui-text",
+          "attrs": {
+            "token": "result"
+          }
+        },
+        {
+          "tag": "ui-button",
+          "attrs": {
+            "action": "shake"
+          },
+          "text": "Ask"
+        }
+      ]
+    }
   },
   "constraints": [
     "Classic Magic 8-Ball answers only; no network or LLM calls."

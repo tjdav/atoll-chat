@@ -17,7 +17,10 @@
     "handlers"
   ],
   "properties": {
-    "schemaVersion": { "type": "string", "const": "1.0" },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
@@ -26,30 +29,53 @@
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"
     },
-    "label": { "type": "string", "maxLength": 120 },
-    "description": { "type": "string", "maxLength": 1000 },
-    "category": { "type": "string", "maxLength": 64 },
+    "label": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "category": {
+      "type": "string",
+      "maxLength": 64
+    },
     "tags": {
       "type": "array",
-      "items": { "type": "string", "maxLength": 48 },
+      "items": {
+        "type": "string",
+        "maxLength": 48
+      },
       "uniqueItems": true
     },
     "intents": {
       "type": "array",
       "description": "Example user intents used by the matcher to test/index this recipe.",
-      "items": { "type": "string", "maxLength": 280 }
+      "items": {
+        "type": "string",
+        "maxLength": 280
+      }
     },
     "kind": {
       "type": "string",
-      "enum": ["pure", "assisted", "operated"]
+      "enum": [
+        "pure",
+        "assisted",
+        "operated"
+      ]
     },
     "target": {
       "type": "string",
       "const": "capsule",
       "description": "Recipes produce Capsules only in this specification."
     },
-    "minRuntimeVersion": { "type": "string" },
-    "minCatalogVersion": { "type": "string" },
+    "minRuntimeVersion": {
+      "type": "string"
+    },
+    "minCatalogVersion": {
+      "type": "string"
+    },
     "capabilities": {
       "type": "array",
       "uniqueItems": true,
@@ -80,26 +106,36 @@
     },
     "slots": {
       "type": "array",
-      "items": { "$ref": "#/$defs/Slot" }
+      "items": {
+        "$ref": "#/$defs/Slot"
+      }
     },
     "settings": {
       "type": "array",
-      "items": { "$ref": "#/$defs/Setting" }
+      "items": {
+        "$ref": "#/$defs/Setting"
+      }
     },
     "handlers": {
       "type": "object",
       "description": "Named handler compositions. Values are primitive instances or sequences; names referenced from commands/triggers/other handlers.",
-      "additionalProperties": { "$ref": "#/$defs/PrimitiveInstance" }
+      "additionalProperties": {
+        "$ref": "#/$defs/PrimitiveInstance"
+      }
     },
     "commands": {
       "type": "object",
       "description": "Command handlers exposed by the Capsule. Keys are command names; values are primitive instances built on the `expose-command` primitive.",
-      "additionalProperties": { "$ref": "#/$defs/PrimitiveInstance" }
+      "additionalProperties": {
+        "$ref": "#/$defs/PrimitiveInstance"
+      }
     },
     "triggers": {
       "type": "array",
       "description": "Trigger-root compositions: watch-pattern, schedule-task, webhook-receive, session events, etc.",
-      "items": { "$ref": "#/$defs/PrimitiveInstance" }
+      "items": {
+        "$ref": "#/$defs/PrimitiveInstance"
+      }
     },
     "operatorPolicy": {
       "type": "object",
@@ -108,14 +144,21 @@
       "properties": {
         "timeout": {
           "oneOf": [
-            { "type": "integer", "minimum": 1 },
-            { "const": "never" }
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "const": "never"
+            }
           ],
           "default": "never"
         },
         "routing": {
           "type": "string",
-          "enum": ["shared"],
+          "enum": [
+            "shared"
+          ],
           "default": "shared",
           "description": "Only `shared` is normative; assignment/escalation values are reserved."
         },
@@ -132,34 +175,56 @@
       "properties": {
         "mode": {
           "type": "string",
-          "enum": ["none", "generated"],
+          "enum": [
+            "none",
+            "generated"
+          ],
           "default": "none"
         },
         "surfaces": {
           "type": "array",
-          "items": { "$ref": "#/$defs/SurfaceDecl" }
+          "items": {
+            "$ref": "#/$defs/SurfaceDecl"
+          }
         },
-        "prompt": { "type": "string", "maxLength": 2000 },
+        "prompt": {
+          "type": "string",
+          "maxLength": 2000
+        },
         "locales": {
           "type": "object",
           "description": "Optional localized recipe/UI strings keyed by locale tag. Advanced translation workflows are deferred; bundle schema is reserved.",
-          "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } }
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "template": {
+          "$ref": "#/$defs/UiTemplate"
         }
       }
     },
     "assetSlots": {
       "type": "array",
-      "items": { "$ref": "#/$defs/AssetSlotDecl" }
+      "items": {
+        "$ref": "#/$defs/AssetSlotDecl"
+      }
     },
     "constraints": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Human-readable constraints/limitations surfaced in build flow and documentation."
     },
     "translations": {
       "type": "object",
       "description": "Optional localized overrides keyed by locale tag. Matching indexes all locales; clients render the active locale. Recipe logic and capabilities stay shared across locales.",
-      "additionalProperties": { "$ref": "#/$defs/RecipeTranslation" }
+      "additionalProperties": {
+        "$ref": "#/$defs/RecipeTranslation"
+      }
     }
   },
   "$defs": {
@@ -167,46 +232,91 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "label": { "type": "string", "maxLength": 120 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "category": { "type": "string", "maxLength": 64 },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
         "tags": {
           "type": "array",
-          "items": { "type": "string", "maxLength": 48 },
+          "items": {
+            "type": "string",
+            "maxLength": 48
+          },
           "uniqueItems": true
         },
         "intents": {
           "type": "array",
-          "items": { "type": "string", "maxLength": 280 }
+          "items": {
+            "type": "string",
+            "maxLength": 280
+          }
         }
       }
     },
     "Slot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "type", "question"],
+      "required": [
+        "name",
+        "type",
+        "question"
+      ],
       "properties": {
-        "name": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
         "type": {
           "type": "string",
-          "enum": ["string", "number", "boolean", "select", "room", "user"]
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "select",
+            "room",
+            "user"
+          ]
         },
-        "question": { "type": "string", "maxLength": 500 },
-        "required": { "type": "boolean", "default": false },
+        "question": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
         "default": {},
         "options": {
           "type": "array",
           "items": {}
         },
-        "hint": { "type": "string", "maxLength": 300 }
+        "hint": {
+          "type": "string",
+          "maxLength": 300
+        }
       }
     },
     "Setting": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["key", "type", "scope"],
+      "required": [
+        "key",
+        "type",
+        "scope"
+      ],
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
         "type": {
           "type": "string",
           "enum": [
@@ -223,72 +333,274 @@
             "file"
           ]
         },
-        "scope": { "type": "string", "enum": ["user", "room", "bot"] },
-        "secret": { "type": "boolean", "default": false },
-        "required": { "type": "boolean", "default": false },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "user",
+            "room",
+            "bot"
+          ]
+        },
+        "secret": {
+          "type": "boolean",
+          "default": false
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
         "default": {},
         "options": {
           "type": "array",
           "items": {}
         },
-        "label": { "type": "string" },
-        "description": { "type": "string" }
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
       }
     },
     "SurfaceDecl": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "scope"],
+      "required": [
+        "id",
+        "kind",
+        "scope"
+      ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
         "kind": {
           "type": "string",
-          "enum": ["modal", "floating", "sheet", "popover", "rail", "list", "detail", "slot"]
+          "enum": [
+            "modal",
+            "floating",
+            "sheet",
+            "popover",
+            "rail",
+            "list",
+            "detail",
+            "slot"
+          ]
         },
-        "scope": { "type": "string", "enum": ["room", "session", "user"] },
-        "slot": { "type": "string" },
-        "label": { "type": "string" },
-        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
-        "draggable": { "type": "boolean" },
-        "reserved": { "type": "object", "additionalProperties": true }
+        "scope": {
+          "type": "string",
+          "enum": [
+            "room",
+            "session",
+            "user"
+          ]
+        },
+        "slot": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "admin",
+            "member"
+          ]
+        },
+        "draggable": {
+          "type": "boolean"
+        },
+        "reserved": {
+          "type": "object",
+          "additionalProperties": true
+        }
       }
     },
     "AssetSlotDecl": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type"],
+      "required": [
+        "id",
+        "type"
+      ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z0-9][a-z0-9-]*)+$" },
-        "type": { "type": "string", "enum": ["image", "audio", "video", "font", "file"] },
-        "scope": { "type": "string", "enum": ["room", "session", "user"], "default": "room" },
-        "required": { "type": "boolean", "default": false },
-        "multiple": { "type": "boolean", "default": false },
-        "label": { "type": "string" },
-        "description": { "type": "string" },
-        "mimeTypes": { "type": "array", "items": { "type": "string" } },
-        "maxBytes": { "type": "integer", "minimum": 0 }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z0-9][a-z0-9-]*)+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "image",
+            "audio",
+            "video",
+            "font",
+            "file"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "room",
+            "session",
+            "user"
+          ],
+          "default": "room"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "multiple": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "mimeTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "PrimitiveInstance": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
-        "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-        "config": { "type": "object" },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "config": {
+          "type": "object"
+        },
         "children": {
           "type": "array",
-          "items": { "$ref": "#/$defs/PrimitiveInstance" }
+          "items": {
+            "$ref": "#/$defs/PrimitiveInstance"
+          }
         },
         "ports": {
           "type": "object",
           "additionalProperties": {
             "type": "array",
-            "items": { "$ref": "#/$defs/PrimitiveInstance" }
+            "items": {
+              "$ref": "#/$defs/PrimitiveInstance"
+            }
           }
         },
-        "disabled": { "type": "boolean", "default": false }
+        "disabled": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "UiTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "initialText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        }
+      }
+    },
+    "UiNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag"
+      ],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "enum": [
+            "div",
+            "span",
+            "p",
+            "section",
+            "header",
+            "footer",
+            "ul",
+            "li",
+            "label",
+            "ui-button",
+            "ui-input",
+            "ui-textarea",
+            "ui-select",
+            "ui-switch",
+            "ui-slider",
+            "ui-card",
+            "ui-stack",
+            "ui-text",
+            "ui-icon",
+            "ui-image",
+            "ui-divider",
+            "ui-badge",
+            "ui-avatar",
+            "ui-progress"
+          ]
+        },
+        "attrs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        }
       }
     }
   }

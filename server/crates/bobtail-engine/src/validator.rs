@@ -189,6 +189,146 @@ fn required_capabilities(value: &Value, out: &mut Vec<String>) {
     }
 }
 
+
+fn collect_exposed_commands(value: &Value, out: &mut Vec<String>) {
+    let Some(obj) = value.as_object() else { return };
+    if obj.get("type").and_then(Value::as_str) == Some("expose-command") {
+        if let Some(name) = obj
+            .get("config")
+            .and_then(|config| config.get("name"))
+            .and_then(Value::as_str)
+        {
+            if !out.iter().any(|existing| existing == name) {
+                out.push(name.to_string());
+            }
+        }
+    }
+    if let Some(children) = obj.get("children").and_then(Value::as_array) {
+        for child in children {
+            collect_exposed_commands(child, out);
+        }
+    }
+    if let Some(ports) = obj.get("ports").and_then(Value::as_object) {
+        for list in ports.values() {
+            if let Some(items) = list.as_array() {
+                for child in items {
+                    collect_exposed_commands(child, out);
+                }
+            }
+        }
+    }
+}
+
+fn ui_template_allowed_attrs(tag: &str) -> &'static [&'static str] {
+    match tag {
+        "ui-button" => &["action", "label", "variant", "disabled", "loading", "type"],
+        "ui-input" => &[
+            "action", "value", "type", "placeholder", "name", "label", "autocomplete",
+            "maxlength", "error", "invalid", "required", "disabled", "readonly", "hint",
+            "showpasswordlabel", "hidepasswordlabel", "describedbyextra",
+        ],
+        "ui-textarea" => &["action", "value", "placeholder", "rows", "disabled", "label", "name"],
+        "ui-select" => &["action", "options", "value", "placeholder", "disabled", "label", "name"],
+        "ui-switch" => &["action", "checked", "label", "disabled", "name"],
+        "ui-slider" => &["action", "min", "max", "step", "value", "label", "disabled", "name"],
+        "ui-card" => &["variant", "padding"],
+        "ui-stack" => &["direction", "gap", "align", "justify"],
+        "ui-text" => &["token", "variant", "size", "weight", "tone"],
+        "ui-icon" => &["name", "size", "tone", "variant", "label"],
+        "ui-image" => &["src", "alt", "ratio", "fit"],
+        "ui-divider" => &["label", "orientation"],
+        "ui-badge" => &["label", "variant", "tone"],
+        "ui-avatar" => &["userid", "user-id", "initials", "label", "src", "alt", "size"],
+        "ui-progress" => &["value", "max", "label"],
+        _ => &[],
+    }
+}
+
+fn validate_ui_template_actions(recipe: &Value, errors: &mut Vec<ValidationError>) {
+    let Some(ui) = recipe.get("ui") else { return };
+    let Some(template) = ui.get("template") else { return };
+    if ui.get("mode").and_then(Value::as_str).unwrap_or("none") != "generated" {
+        errors.push(ValidationResult::err(
+            "ui_template_requires_generated_mode",
+            "/ui/template",
+            "ui.template requires ui.mode=generated",
+        ));
+    }
+    let mut commands = Vec::new();
+    if let Some(handlers) = recipe.get("handlers").and_then(Value::as_object) {
+        for handler in handlers.values() {
+            collect_exposed_commands(handler, &mut commands);
+        }
+    }
+    if let Some(command_handlers) = recipe.get("commands").and_then(Value::as_object) {
+        for handler in command_handlers.values() {
+            collect_exposed_commands(handler, &mut commands);
+        }
+    }
+    fn walk(nodes: Option<&Vec<Value>>, commands: &[String], errors: &mut Vec<ValidationError>) {
+        let Some(nodes) = nodes else { return };
+        for node in nodes {
+            let tag = node.get("tag").and_then(Value::as_str).unwrap_or("");
+            if tag.starts_with("ui-") {
+                let allowed = ui_template_allowed_attrs(tag);
+                if let Some(attrs) = node.get("attrs").and_then(Value::as_object) {
+                    for name in attrs.keys() {
+                        let lower = name.to_ascii_lowercase();
+                        if lower.starts_with("on") || lower == "style" || lower == "slot" || lower == "is" {
+                            errors.push(ValidationResult::err(
+                                "ui_template_banned_attribute",
+                                "/ui/template",
+                                format!("attribute '{}' is not allowed in a UI template", name),
+                            ));
+                        } else if !allowed.iter().any(|allowed_name| *allowed_name == lower) {
+                            errors.push(ValidationResult::err(
+                                "ui_template_unknown_attribute",
+                                "/ui/template",
+                                format!("attribute '{}' is not allowed on <{}>", name, tag),
+                            ));
+                        }
+                    }
+                }
+                if let Some(action) = node
+                    .get("attrs")
+                    .and_then(|attrs| attrs.get("action"))
+                    .and_then(Value::as_str)
+                {
+                    if !commands.iter().any(|name| name == action) {
+                        errors.push(ValidationResult::err(
+                            "ui_action_undeclared",
+                            "/ui/template",
+                            format!("template action {action} is not exposed by any command"),
+                        ));
+                    }
+                }
+            } else if let Some(attrs) = node.get("attrs").and_then(Value::as_object) {
+                for name in attrs.keys() {
+                    let lower = name.to_ascii_lowercase();
+                    if lower.starts_with("on") || lower == "style" || lower == "slot" || lower == "is" {
+                        errors.push(ValidationResult::err(
+                            "ui_template_banned_attribute",
+                            "/ui/template",
+                            format!("attribute '{}' is not allowed in a UI template", name),
+                        ));
+                    } else if !matches!(lower.as_str(), "class" | "id" | "title")
+                        && !lower.starts_with("aria-")
+                        && !lower.starts_with("data-")
+                    {
+                        errors.push(ValidationResult::err(
+                            "ui_template_unknown_attribute",
+                            "/ui/template",
+                            format!("attribute '{}' is not allowed on <{}>", name, tag),
+                        ));
+                    }
+                }
+            }
+            walk(node.get("children").and_then(Value::as_array), commands, errors);
+        }
+    }
+    walk(template.get("nodes").and_then(Value::as_array), &commands, errors);
+}
+
 pub fn validate_recipe(recipe: &Value) -> ValidationResult {
     let mut errors = Vec::new();
     if let Err(e) = validate(SchemaKind::Recipe, recipe) {
@@ -229,6 +369,7 @@ pub fn validate_recipe(recipe: &Value) -> ValidationResult {
             ));
         }
     }
+    validate_ui_template_actions(recipe, &mut errors);
     if recipe.get("kind").and_then(Value::as_str) == Some("operated") && recipe.get("operatorPolicy").is_none() {
         errors.push(ValidationResult::err(
             "operator_policy_required",
