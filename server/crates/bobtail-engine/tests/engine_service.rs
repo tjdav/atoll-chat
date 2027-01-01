@@ -1936,6 +1936,127 @@ async fn recipe_declarative_ui_template_drives_compiled_source() {
         .any(|error| error["code"] == "ui_action_undeclared"));
 }
 
+#[tokio::test]
+async fn dry_run_preview_matches_runtime_shapes_for_state_support_primitives() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let preview_ast = |children: Value| {
+        json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "run",
+                "type": "expose-command",
+                "config": {"name": "run", "description": "Run", "argsSchema": {"type": "object"}},
+                "children": children
+            }]
+        })
+    };
+    let preview = |ast: Value| {
+        let app = app.clone();
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/v1/preview",
+                Some("engine-secret"),
+                Some(json!({"ast": ast})),
+            )
+            .await
+        }
+    };
+
+    // State put/list reports versions and actual stored records.
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "put-a", "type": "keyed-store", "config": {"op": "put", "scope": "bot", "namespace": "notes", "key": "a", "value": {"n": 1}}},
+        {"id": "list-a", "type": "keyed-store", "config": {"op": "list", "scope": "bot", "namespace": "notes", "prefix": "a"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        out["result"],
+        json!([{"key": "a", "value": {"n": 1}, "version": 1}])
+    );
+
+    // Transaction results match server records and update stored state.
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "put-a", "type": "keyed-store", "config": {"op": "put", "scope": "bot", "namespace": "notes", "key": "a", "value": 1}},
+        {"id": "txn", "type": "keyed-store", "config": {"op": "transaction", "scope": "bot", "namespace": "notes", "ops": [
+            {"op": "put", "key": "b", "value": 2},
+            {"op": "delete", "key": "a"}
+        ]}},
+        {"id": "list-all", "type": "keyed-store", "config": {"op": "list", "scope": "bot", "namespace": "notes"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        out["result"],
+        json!([{"key": "b", "value": 2, "version": 1}])
+    );
+    let txn = out["stateDiffs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["op"] == "transaction")
+        .unwrap();
+    assert_eq!(
+        txn["results"],
+        json!([
+            {"key": "b", "namespace": "notes", "version": 1},
+            {"key": "a", "namespace": "notes", "deleted": true}
+        ])
+    );
+
+    // Optimistic concurrency conflict fails like runtime state writes.
+    let (status, conflict) = preview(preview_ast(json!([
+        {"id": "put-a", "type": "keyed-store", "config": {"op": "put", "scope": "bot", "namespace": "notes", "key": "a", "value": 1}},
+        {"id": "put-bad", "type": "keyed-store", "config": {"op": "put", "scope": "bot", "namespace": "notes", "key": "a", "value": 2, "ifVersion": 0}}
+    ]))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{conflict}");
+    assert!(conflict.to_string().contains("state_version_conflict"));
+
+    // Dedup and lock are stateful within one deterministic event.
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "dedup-1", "type": "dedup", "config": {"key": "seen"}},
+        {"id": "dedup-2", "type": "dedup", "config": {"key": "seen"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["result"], json!({"seen": true, "first": false}));
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "dedup", "type": "dedup", "config": {"key": "seen"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["result"], json!({"seen": false, "first": true}));
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "lock-1", "type": "lock", "config": {"key": "job"}},
+        {"id": "lock-2", "type": "lock", "config": {"key": "job"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["result"], json!({"acquired": false}));
+
+    // History read returns the runtime array shape and records a skipped read effect.
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "history", "type": "history-read", "config": {"limit": 5, "senderId": "u1"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["result"], json!([]));
+    assert!(out["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "history_read_skipped"
+            && effect["roomId"] == "preview_room"
+            && effect["limit"] == 5
+            && effect["filters"]["sender_id"] == "u1"
+    }));
+
+    // User lookup returns the public shape, including nullable displayName.
+    let (status, out) = preview(preview_ast(json!([
+        {"id": "lookup", "type": "lookup-user", "config": {"userId": "u1"}}
+    ]))).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        out["result"],
+        json!({"userId": "u1", "displayName": null, "roles": [], "isBot": false})
+    );
+}
+
 struct FailingReviewer;
 
 #[async_trait]

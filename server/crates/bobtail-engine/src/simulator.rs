@@ -3,15 +3,38 @@ use async_trait::async_trait;
 use bot_runtime::ast::parse_ast;
 use bot_runtime::interpreter::{default_context, CommandInvocation, ExecError, Host, Interpreter};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+
+#[derive(Clone)]
+struct StoredState {
+    value: Value,
+    version: u64,
+}
 
 #[derive(Default)]
 struct DryRunHost {
     effects: Mutex<Vec<Value>>,
-    state: Mutex<HashMap<String, Value>>,
+    state: Mutex<HashMap<String, StoredState>>,
     state_ops: Mutex<Vec<Value>>,
     settings: Mutex<HashMap<String, Value>>,
+    locks: Mutex<HashSet<String>>,
+    deduped: Mutex<HashSet<String>>,
+}
+
+fn version_from(op: &Value) -> Option<i64> {
+    op.get("ifVersion")
+        .or_else(|| op.get("if_version"))
+        .and_then(Value::as_i64)
+}
+
+fn state_conflict(key: &str, expected: i64, actual: u64) -> ExecError {
+    ExecError::Primitive {
+        code: "state_version_conflict".into(),
+        message: format!(
+            "state version conflict for {key}: expected {expected}, current {actual}"
+        ),
+    }
 }
 
 fn host_err(message: &str) -> ExecError {
@@ -24,12 +47,13 @@ fn host_err(message: &str) -> ExecError {
 #[async_trait]
 impl Host for DryRunHost {
     async fn state_get(&self, scope: &str, namespace: &str, key: &str) -> Result<Value, ExecError> {
+        let full = format!("{scope}/{namespace}/{key}");
         Ok(self
             .state
             .lock()
             .unwrap()
-            .get(&format!("{scope}/{namespace}/{key}"))
-            .cloned()
+            .get(&full)
+            .map(|entry| entry.value.clone())
             .unwrap_or(Value::Null))
     }
     async fn state_put(
@@ -38,38 +62,158 @@ impl Host for DryRunHost {
         namespace: &str,
         key: &str,
         value: Value,
-        _if_version: Option<i64>,
+        if_version: Option<i64>,
         _ttl_seconds: Option<i64>,
     ) -> Result<Value, ExecError> {
         let full = format!("{scope}/{namespace}/{key}");
-        self.state.lock().unwrap().insert(full.clone(), value.clone());
-        self.state_ops
-            .lock()
-            .unwrap()
-            .push(json!({"op":"put","key":full,"value":value}));
-        Ok(json!({"version": 1}))
+        let mut state = self.state.lock().unwrap();
+        let current = state.get(&full).map(|entry| entry.version).unwrap_or(0);
+        if let Some(expected) = if_version {
+            if expected < 0 || expected as u64 != current {
+                return Err(state_conflict(&full, expected, current));
+            }
+        }
+        let version = current + 1;
+        state.insert(
+            full.clone(),
+            StoredState {
+                value: value.clone(),
+                version,
+            },
+        );
+        drop(state);
+        self.state_ops.lock().unwrap().push(json!({
+            "op": "put",
+            "key": full,
+            "value": value,
+            "version": version
+        }));
+        Ok(json!({ "version": version }))
     }
     async fn state_delete(
         &self,
         scope: &str,
         namespace: &str,
         key: &str,
-        _if_version: Option<i64>,
+        if_version: Option<i64>,
     ) -> Result<Value, ExecError> {
         let full = format!("{scope}/{namespace}/{key}");
-        self.state.lock().unwrap().remove(&full);
+        let mut state = self.state.lock().unwrap();
+        let current = state.get(&full).map(|entry| entry.version).unwrap_or(0);
+        if let Some(expected) = if_version {
+            if expected < 0 || expected as u64 != current {
+                return Err(state_conflict(&full, expected, current));
+            }
+        }
+        let deleted = state.remove(&full).is_some();
+        drop(state);
+        self.state_ops.lock().unwrap().push(json!({
+            "op": "delete",
+            "key": full,
+            "deleted": deleted
+        }));
+        Ok(json!({ "deleted": deleted }))
+    }
+    async fn state_list(
+        &self,
+        scope: &str,
+        namespace: &str,
+        prefix: Option<&str>,
+        limit: i64,
+    ) -> Result<Value, ExecError> {
+        let base = format!("{scope}/{namespace}/");
+        let limit = limit.max(0) as usize;
+        let state = self.state.lock().unwrap();
+        let mut entries: Vec<(String, Value, u64)> = state
+            .iter()
+            .filter_map(|(full, entry)| {
+                let key = full.strip_prefix(&base)?;
+                if let Some(prefix) = prefix {
+                    if !key.starts_with(prefix) {
+                        return None;
+                    }
+                }
+                Some((key.to_string(), entry.value.clone(), entry.version))
+            })
+            .collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        entries.truncate(limit);
+        Ok(Value::Array(
+            entries
+                .into_iter()
+                .map(|(key, value, version)| {
+                    json!({ "key": key, "value": value, "version": version })
+                })
+                .collect(),
+        ))
+    }
+    async fn state_transaction(&self, ops: Vec<Value>) -> Result<Value, ExecError> {
+        if ops.is_empty() || ops.len() > 100 {
+            return Err(ExecError::Validation(
+                "state-transaction requires 1..=100 operations".into(),
+            ));
+        }
+        let mut state = self.state.lock().unwrap();
+        let snapshot = state.clone();
+        let mut results = Vec::new();
+        for op in &ops {
+            let op_name = op.get("op").and_then(Value::as_str).unwrap_or("");
+            let scope = op.get("scope").and_then(Value::as_str).unwrap_or("");
+            let namespace = op.get("namespace").and_then(Value::as_str).unwrap_or("default");
+            let key = op.get("key").and_then(Value::as_str).unwrap_or("");
+            if scope.is_empty() || key.is_empty() {
+                *state = snapshot;
+                return Err(ExecError::Validation(
+                    "state-transaction operation requires scope and key".into(),
+                ));
+            }
+            let full = format!("{scope}/{namespace}/{key}");
+            let current = state.get(&full).map(|entry| entry.version).unwrap_or(0);
+            if let Some(expected) = version_from(op) {
+                if expected < 0 || expected as u64 != current {
+                    *state = snapshot;
+                    return Err(state_conflict(&full, expected, current));
+                }
+            }
+            match op_name {
+                "put" => {
+                    let value = op.get("value").cloned().unwrap_or(Value::Null);
+                    let version = current + 1;
+                    state.insert(
+                        full,
+                        StoredState {
+                            value,
+                            version,
+                        },
+                    );
+                    results.push(json!({
+                        "key": key,
+                        "namespace": namespace,
+                        "version": version
+                    }));
+                }
+                "delete" => {
+                    state.remove(&full);
+                    results.push(json!({
+                        "key": key,
+                        "namespace": namespace,
+                        "deleted": true
+                    }));
+                }
+                _ => {
+                    *state = snapshot;
+                    return Err(ExecError::Validation(
+                        "state-transaction supports put/delete only".into(),
+                    ));
+                }
+            }
+        }
+        drop(state);
         self.state_ops
             .lock()
             .unwrap()
-            .push(json!({"op":"delete","key":full}));
-        Ok(json!({"deleted": true}))
-    }
-    async fn state_list(&self, _s: &str, _n: &str, _p: Option<&str>, _l: i64) -> Result<Value, ExecError> {
-        Ok(json!([]))
-    }
-    async fn state_transaction(&self, ops: Vec<Value>) -> Result<Value, ExecError> {
-        self.state_ops.lock().unwrap().push(json!({"op":"transaction","ops":ops}));
-        Ok(json!({"results": []}))
+            .push(json!({ "op": "transaction", "ops": ops, "results": results.clone() }));
+        Ok(json!({ "results": results }))
     }
     async fn get_setting(&self, key: &str, scope_kind: &str, _scope_id: &str) -> Result<Value, ExecError> {
         Ok(self
@@ -131,11 +275,22 @@ impl Host for DryRunHost {
         self.effects.lock().unwrap().push(json!({"type":"reaction","messageId":message_id,"emoji":emoji,"op":op}));
         Ok(json!({"ok": true}))
     }
-    async fn history_read(&self, room_id: &str, _limit: i64, _filters: Value) -> Result<Value, ExecError> {
-        Ok(json!({"roomId": room_id, "messages": []}))
+    async fn history_read(&self, room_id: &str, limit: i64, filters: Value) -> Result<Value, ExecError> {
+        self.effects.lock().unwrap().push(json!({
+            "type": "history_read_skipped",
+            "roomId": room_id,
+            "limit": limit,
+            "filters": filters
+        }));
+        Ok(json!([]))
     }
     async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> {
-        Ok(json!({"userId": id}))
+        Ok(json!({
+            "userId": id,
+            "displayName": Value::Null,
+            "roles": [],
+            "isBot": false
+        }))
     }
     async fn ledger_append(&self, stream_id: &str, entry: Value) -> Result<Value, ExecError> {
         self.effects.lock().unwrap().push(json!({"type":"ledger_append","streamId":stream_id,"entry":entry}));
@@ -176,6 +331,12 @@ impl Host for DryRunHost {
     async fn create_timer(&self, config: Value) -> Result<Value, ExecError> {
         self.effects.lock().unwrap().push(json!({"type":"timer","config":config}));
         Ok(json!({"timerId":"preview_timer"}))
+    }
+    async fn acquire_lock(&self, key: &str, _ttl_ms: i64) -> Result<bool, ExecError> {
+        Ok(self.locks.lock().unwrap().insert(key.to_string()))
+    }
+    async fn dedup(&self, key: &str, _ttl_seconds: i64) -> Result<bool, ExecError> {
+        Ok(self.deduped.lock().unwrap().insert(key.to_string()))
     }
 }
 
