@@ -262,20 +262,20 @@
     call.onChange(sync, signal)
     router.subscribe(sync, signal)
 
-    // A room-scoped route can show the server's history for that room; keep
-    // the loading state until it settles so an empty history is not flashed.
-    const routeId = router.getRoute().id
-    const serverHistory = Boolean(routeId)
-    if (serverHistory) activeServerLoads += 1
-    sync()
-    if (serverHistory) {
-      Promise.resolve(call.loadServerHistory(routeId))
-        .catch(() => {})
-        .finally(() => {
-          activeServerLoads = Math.max(0, activeServerLoads - 1)
-          if (signal.aborted) return
-          sync()
-        })
+    const loadHistory = async () => {
+      activeServerLoads += 1
+      sync()
+      try {
+        await call.historyReady()
+        if (!signal.aborted) sync()
+        await call.loadAllServerHistory()
+      } catch (error) {
+        console.warn('[calls] Could not load call history', error)
+      } finally {
+        activeServerLoads = Math.max(0, activeServerLoads - 1)
+        if (!signal.aborted) sync()
+      }
     }
+    void loadHistory()
   }
 </script>

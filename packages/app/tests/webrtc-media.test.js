@@ -1010,6 +1010,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
       i18n: { t: () => '' },
       storage: {
         openSqlite: async () => ({
+          meta: { get: async () => null, set: async () => {} },
           repos: {
             rooms: {
               get: async (roomId) => (roomId === 'room-1' ? { room_id: 'room-1', name: null } : null)

@@ -197,3 +197,54 @@ test('in-call Apps surfaces a retryable load error and the empty state @calls', 
   await apps.locator('[data-action="close-call-apps"]').click()
   await page.locator('[data-action="end-call"]').click()
 })
+
+test('call history persists across app reload and dedupes server history @calls', async ({ page }) => {
+  let joinedCallId = null
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    const match = route.request().url().match(/\/calls\/([^/]+)\/join/)
+    joinedCallId = match ? decodeURIComponent(match[1]) : 'call-persist'
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: joinedCallId, participants: [] })
+    })
+  })
+
+  await openApp(page, '/app/')
+  await createRoom(page, 'Persist Lounge')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
+
+  await page.locator('[data-action="room-voice-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+  const rows = page.locator('calls-history-view .history-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Persist Lounge')
+  expect(joinedCallId).toBeTruthy()
+
+  const startedAt = new Date(Date.now() - 5000).toISOString()
+  const endedAt = new Date().toISOString()
+  await page.route(new RegExp(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls$`), (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{
+      call_id: joinedCallId,
+      room_id: roomId,
+      initiator_id: 'user-test',
+      started_at: startedAt,
+      ended_at: endedAt,
+      mode: 'voice',
+      active: false
+    }])
+  }))
+
+  await page.reload()
+  await expect(page.locator('calls-history-view')).toBeVisible()
+  await expect(page.locator('calls-history-view .history-row')).toHaveCount(1)
+  await expect(page.locator('calls-history-view .history-row').first()).toContainText('Persist Lounge')
+})
