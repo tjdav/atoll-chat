@@ -629,6 +629,7 @@ export default definePlugin({
           },
           receiveIncoming(payload = {}) {
             if (active) return null
+            const memberCount = Number(payload.roomMemberCount ?? payload.room_member_count)
             incomingCall = {
               callId: payload.callId || `call-${crypto.randomUUID()}`,
               roomId: payload.roomId || 'general',
@@ -636,6 +637,7 @@ export default definePlugin({
               callerName: payload.callerName || 'Caller',
               callerUserId: payload.callerUserId || payload.callerId || null,
               mode: payload.mode === 'video' ? 'video' : 'voice',
+              roomMemberCount: Number.isFinite(memberCount) && memberCount > 0 ? Math.round(memberCount) : 0,
               receivedAt: Date.now()
             }
             // Clear any stale communication-mode route before the ringtone
@@ -658,13 +660,22 @@ export default definePlugin({
             incomingCall = null
             stopRingtone()
             void dismissNativeIncomingCall(pending.callId)
-            return api.start(pending.roomId, pending.mode, {
-              callId: pending.callId,
-              roomName: pending.roomName,
-              callerName: pending.callerName,
-              callerUserId: pending.callerUserId,
-              direction: 'incoming'
-            })
+            try {
+              return await api.start(pending.roomId, pending.mode, {
+                callId: pending.callId,
+                roomName: pending.roomName,
+                callerName: pending.callerName,
+                callerUserId: pending.callerUserId,
+                direction: 'incoming'
+              })
+            } catch (error) {
+              if (!active && !incomingCall) {
+                incomingCall = { ...pending }
+                notify()
+                startRingtone()
+              }
+              throw error
+            }
           },
           declineIncoming({ reason = 'declined' } = {}) {
             if (!incomingCall) return null
@@ -1382,7 +1393,8 @@ export default definePlugin({
               roomName: eventRoomName ?? defaultRoomName(),
               callerName: event.initiator_name ?? (event.initiator_id ? placeholderName(event.initiator_id) : 'Caller'),
               callerUserId: event.initiator_id ?? null,
-              mode: event.mode ?? 'voice'
+              mode: event.mode ?? 'voice',
+              roomMemberCount: event.room_member_count ?? event.roomMemberCount ?? 0
             })
             void resolveIncomingNames(event.call_id, event.room_id, event.initiator_id ?? null, {
               roomName: eventRoomName,

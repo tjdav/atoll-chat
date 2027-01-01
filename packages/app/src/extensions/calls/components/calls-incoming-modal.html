@@ -10,6 +10,11 @@
     message-label="{{ messageLabel }}"
     timeout-label="{{ timeoutLabel }}"
     avatar-src="{{ callerAvatarSrc }}"
+    room-member-count="{{ roomMemberCountValue }}"
+    busy="{{ busyValue }}"
+    busy-label="{{ connectingLabel }}"
+    error="{{ errorText }}"
+    dialog-title="{{ dialogLabel }}"
   ></calls-incoming>
 </template>
 
@@ -21,7 +26,10 @@
       mode: 'voice',
       timedOut: false,
       secondsLeft: 30,
-      callerAvatarSrc: ''
+      callerAvatarSrc: '',
+      roomMemberCount: 0,
+      busy: false,
+      errorText: ''
     }
   }
 
@@ -29,17 +37,26 @@
     declineLabel: ({ i18n }) => i18n.t('calls.decline'),
     acceptLabel: ({ i18n }) => i18n.t('calls.accept'),
     messageLabel: ({ i18n }) => i18n.t('calls.message'),
+    connectingLabel: ({ i18n }) => i18n.t('calls.connecting'),
+    dialogLabel: ({ i18n }) => i18n.t('calls.incomingTitle'),
+    busyValue: ({ state }) => String(Boolean(state.busy)),
+    roomMemberCountValue: ({ state }) => String(Number(state.roomMemberCount) || 0),
     callKind: ({ state }) => state.mode === 'video' ? 'video' : 'voice',
     callVariant: ({ state }) => state.timedOut ? 'timeout' : (state.mode === 'video' ? 'video' : 'voice'),
     callTypeLabel: ({ state, i18n }) => state.mode === 'video' ? i18n.t('calls.incomingVideo') : i18n.t('calls.incomingVoice'),
-    timeoutLabel: ({ state, i18n }) => state.timedOut ? i18n.t('calls.autoDeclined') : i18n.t('calls.ringing', { seconds: state.secondsLeft })
+    timeoutLabel: ({ i18n }) => i18n.t('calls.autoDeclined')
   }
 
   export function client({ refs, state, call, chat, router, i18n, signal }) {
     const incoming = refs('incoming')
     let avatarGeneration = 0
-    const syncCallerAvatar = async () => {
-      const inc = call.incoming()
+    let memberCountGeneration = 0
+    let currentCallId = null
+    let timer = null
+    let dismissTimer = null
+    let closing = false
+
+    const syncCallerAvatar = async (inc) => {
       const userId = inc?.callerUserId ?? null
       const generation = ++avatarGeneration
       if (!userId) {
@@ -51,39 +68,102 @@
       state.callerAvatarSrc = src || ''
     }
 
+    const syncMemberCountFallback = async (roomId, callId, generation) => {
+      if (!roomId) return
+      const rooms = await Promise.resolve(chat.listCachedRooms()).catch((error) => {
+        console.warn('[calls] Could not read cached rooms for member count', error)
+        return []
+      })
+      if (generation !== memberCountGeneration) return
+      const active = call.incoming()
+      if (!active || active.callId !== callId) return
+      const room = (Array.isArray(rooms) ? rooms : []).find((entry) => (entry?.id ?? entry?.room_id) === roomId)
+      let count = Number(room?.memberCount ?? room?.member_count ?? 0)
+      if (!Number.isFinite(count) || count <= 0) {
+        const metadata = await Promise.resolve(chat.roomMetadata(roomId)).catch((error) => {
+          console.warn('[calls] Could not read cached room metadata for member count', error)
+          return null
+        })
+        if (generation !== memberCountGeneration) return
+        const current = call.incoming()
+        if (!current || current.callId !== callId) return
+        const names = metadata?.member_names
+        if (names && typeof names === 'object') count = Object.keys(names).length
+      }
+      if (Number.isFinite(count) && count > 0) state.roomMemberCount = Math.round(count)
+    }
+
+    const clearTimer = () => {
+      if (timer) {
+        clearInterval(timer)
+        timer = null
+      }
+      if (dismissTimer) {
+        clearTimeout(dismissTimer)
+        dismissTimer = null
+      }
+    }
+
+    const dismissOverlay = () => {
+      if (!signal.aborted && router.getRoute().overlay === 'call-incoming') router.dismiss()
+    }
+
+    const dismissOnRemoteEnd = () => {
+      clearTimer()
+      if (!closing) dismissOverlay()
+    }
+
+    const startTimer = () => {
+      clearTimer()
+      timer = setInterval(() => {
+        if (!call.incoming()) {
+          dismissOnRemoteEnd()
+          return
+        }
+        state.secondsLeft -= 1
+        if (state.secondsLeft <= 0) {
+          clearTimer()
+          closing = true
+          state.timedOut = true
+          state.busy = false
+          state.errorText = ''
+          call.declineIncoming({ reason: 'missed' })
+          dismissTimer = setTimeout(() => {
+            dismissTimer = null
+            dismissOverlay()
+          }, 1500)
+        }
+      }, 1000)
+    }
+
     const syncFromIncoming = () => {
       const inc = call.incoming()
       if (!inc) return
+      if (inc.callId !== currentCallId) {
+        currentCallId = inc.callId
+        state.timedOut = false
+        state.secondsLeft = 30
+        state.busy = false
+        state.errorText = ''
+      }
       state.callerName = inc.callerName || 'Caller'
       state.roomName = inc.roomName || i18n.t('calls.room')
       state.mode = inc.mode === 'video' ? 'video' : 'voice'
-      void syncCallerAvatar()
-    }
-    syncFromIncoming()
-    chat.onUserAvatarChange((userId) => {
-      const callerId = call.incoming()?.callerUserId ?? null
-      if (!userId || userId === callerId) void syncCallerAvatar()
-    }, signal)
-    let closing = false
-    const dismissOnRemoteEnd = () => {
-      clearInterval(timer)
-      if (!closing && router.getRoute().overlay === 'call-incoming') router.dismiss()
+      const firstCount = Number(inc.roomMemberCount ?? inc.room_member_count ?? 0)
+      state.roomMemberCount = Number.isFinite(firstCount) && firstCount > 0 ? Math.round(firstCount) : 0
+      const generation = ++memberCountGeneration
+      if (!state.roomMemberCount) {
+        void syncMemberCountFallback(inc.roomId, inc.callId, generation)
+      }
+      void syncCallerAvatar(inc)
     }
 
-    const timer = setInterval(() => {
-      if (!call.incoming()) {
-        dismissOnRemoteEnd()
-        return
-      }
-      state.secondsLeft -= 1
-      if (state.secondsLeft <= 0) {
-        clearInterval(timer)
-        closing = true
-        state.timedOut = true
-        call.declineIncoming({ reason: 'missed' })
-        setTimeout(() => router.dismiss(), 1500)
-      }
-    }, 1000)
+    syncFromIncoming()
+    startTimer()
+    chat.onUserAvatarChange((userId) => {
+      const callerId = call.incoming()?.callerUserId ?? null
+      if (!userId || userId === callerId) void syncCallerAvatar(call.incoming())
+    }, signal)
     // The decrypted room/caller names resolve asynchronously after ring, and
     // a caller-side cancel clears the incoming call without a local action.
     call.onChange(() => {
@@ -91,28 +171,40 @@
       if (inc) syncFromIncoming()
       else dismissOnRemoteEnd()
     }, signal)
-    signal.addEventListener('abort', () => clearInterval(timer), { once: true })
+    signal.addEventListener('abort', clearTimer, { once: true })
 
     incoming.addEventListener('call-decline', () => {
+      if (closing || state.busy || state.timedOut) return
       closing = true
-      clearInterval(timer)
+      clearTimer()
       call.declineIncoming({ reason: 'declined' })
       router.dismiss()
     }, { signal })
 
     incoming.addEventListener('call-accept', async () => {
+      if (closing || state.busy || state.timedOut) return
       closing = true
-      clearInterval(timer)
-      const started = await call.acceptIncoming()
-      router.dismiss()
-      if (started) {
+      clearTimer()
+      state.busy = true
+      state.errorText = ''
+      try {
+        const started = await call.acceptIncoming()
+        if (!started) throw new Error('accept_failed')
+        router.dismiss()
         router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+      } catch (error) {
+        if (signal.aborted) return
+        closing = false
+        state.busy = false
+        state.errorText = i18n.t('calls.acceptFailed')
+        if (call.incoming()) startTimer()
       }
     }, { signal })
 
     incoming.addEventListener('call-message', () => {
+      if (closing || state.busy || state.timedOut) return
       closing = true
-      clearInterval(timer)
+      clearTimer()
       const roomId = call.incoming()?.roomId || 'general'
       call.declineIncoming({ reason: 'declined' })
       router.dismiss()

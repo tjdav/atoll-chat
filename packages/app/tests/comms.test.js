@@ -127,8 +127,9 @@ test('call plugin tracks history, mute/video toggles, and notifies subscribers',
 test('call plugin supports speaker/minimize toggles and incoming accept/missed lifecycle', async () => {
   const api = (await callPlugin.client.context(testContext({})))(testContext({}))
 
-  const missed = api.receiveIncoming({ roomId: 'room-1', roomName: 'Design Team', callerName: 'Alice', mode: 'video' })
+  const missed = api.receiveIncoming({ roomId: 'room-1', roomName: 'Design Team', callerName: 'Alice', mode: 'video', roomMemberCount: 4 })
   assert.equal(api.incoming().callId, missed.callId)
+  assert.equal(api.incoming().roomMemberCount, 4)
   api.declineIncoming({ reason: 'missed' })
   assert.equal(api.incoming(), null)
   assert.equal(api.history()[0].status, 'missed')
@@ -147,6 +148,29 @@ test('call plugin supports speaker/minimize toggles and incoming accept/missed l
   assert.equal(api.setMinimized(true), true)
   assert.equal(api.active().minimized, true)
   await api.end()
+})
+
+test('call plugin restores the incoming call when accepting fails', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/join')) {
+      return { ok: false, status: 503, json: async () => ({ error: 'unavailable' }) }
+    }
+    return ok({})
+  }
+  setSessionToken('session-token')
+  try {
+    const api = (await callPlugin.client.context(testContext({})))(testContext({
+      auth: { session: () => ({ user_id: 'u1' }) }
+    }))
+    api.receiveIncoming({ callId: 'call-restore', roomId: 'room-3', roomName: 'Lounge', callerName: 'Alice', mode: 'voice' })
+    await assert.rejects(() => api.acceptIncoming())
+    assert.equal(api.incoming()?.callId, 'call-restore')
+    assert.equal(api.active(), null)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('session plugin creates, lists, joins, toggles media, and leaves persistent hangouts without deleting them', async () => {

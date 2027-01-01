@@ -339,6 +339,15 @@ const screens = [
     states: [
       { name: 'voice', ready: 'text=Incoming voice call' },
       { name: 'video', ready: 'text=Incoming video call' },
+      { name: 'group', ready: 'text=Alice Morgan + 3 others', action: async (page) => {
+        await page.locator('calls-incoming').evaluate((el) => { el.roomMemberCount = 4 })
+      } },
+      { name: 'busy', ready: 'text=Connecting…', action: async (page) => {
+        await page.locator('calls-incoming').evaluate((el) => { el.busy = true })
+      } },
+      { name: 'error', ready: "text=Couldn't accept the call. Try again.", action: async (page) => {
+        await page.locator('calls-incoming').evaluate((el) => { el.error = "Couldn't accept the call. Try again." })
+      } },
       { name: 'timeout', ready: 'text=Auto-declined after 30s' }
     ]
   },

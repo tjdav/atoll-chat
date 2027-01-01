@@ -1,53 +1,291 @@
 <template id="calls-incoming">
-  <div class="incoming-screen" data-kind="{{ callKind }}">
-    <div class="incoming-avatar">
-      <span class="incoming-avatar__initials" hidden="{{ hideAvatarInitials }}">{{ callerInitials }}</span>
-      <img class="incoming-avatar__img" ref="avatarImg" src="{{ imageSrc }}" alt="" hidden="{{ hideAvatarImage }}">
-    </div>
-    <strong class="incoming-caller">{{ callerName }}</strong>
-    <small class="incoming-room" hidden="{{ hideRoomName }}">{{ roomName }}</small>
-    <p class="incoming-type">{{ callTypeLabel }}</p>
+  <ui-modal
+    ref="modal"
+    presentation="{{ modalPresentation }}"
+    appearance="call"
+    variant="interrupt"
+    title="{{ dialogLabelText }}"
+    hide-title
+    hide-confirm
+    hide-cancel
+    initial-focus="surface"
+    busy="{{ busyValue }}"
+  >
+    <div class="incoming-screen" data-kind="{{ callKind }}" data-state="{{ screenState }}" data-presentation="{{ modalPresentation }}">
+      <header class="incoming-context">
+        <span class="incoming-room-pill" hidden="{{ hideRoomName }}">{{ roomName }}</span>
+        <p class="incoming-type">{{ callTypeLabel }}</p>
+      </header>
 
-    <div class="incoming-actions">
-      <div class="incoming-action">
-        <button type="button" class="incoming-circle incoming-circle--decline" ref="declineBtn" data-action="incoming-decline" data-testid="decline" aria-label="{{ declineLabel }}">
-          <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
-        </button>
-        <span class="incoming-action__label">{{ declineLabel }}</span>
+      <div class="incoming-identity">
+        <div class="incoming-avatar">
+          <span class="incoming-avatar__initials" hidden="{{ hideAvatarInitials }}">{{ callerInitials }}</span>
+          <img class="incoming-avatar__img" ref="avatarImg" src="{{ imageSrc }}" alt="" hidden="{{ hideAvatarImage }}">
+        </div>
+        <strong class="incoming-caller" data-testid="incoming-caller">{{ callerDisplayName }}</strong>
       </div>
-      <div class="incoming-action">
-        <button type="button" class="incoming-circle incoming-circle--accept" ref="acceptBtn" data-action="incoming-accept" data-testid="accept" aria-label="{{ acceptLabel }}">
-          <ui-icon name="phone-calling" size="lg" aria-hidden="true"></ui-icon>
-        </button>
-        <span class="incoming-action__label">{{ acceptLabel }}</span>
-      </div>
-    </div>
 
-    <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message" data-testid="message">{{ messageLabel }}</button>
-    <p class="incoming-timeout" hidden="{{ hideTimeout }}">{{ timeoutLabel }}</p>
-  </div>
+      <footer class="incoming-footer">
+        <div class="incoming-actions">
+          <div class="incoming-action">
+            <button type="button" class="incoming-circle incoming-circle--decline" ref="declineBtn" data-action="incoming-decline" data-testid="decline" aria-label="{{ declineLabel }}" disabled="{{ actionsDisabled }}">
+              <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+            </button>
+            <span class="incoming-action__label" aria-hidden="true">{{ declineLabel }}</span>
+          </div>
+          <div class="incoming-action">
+            <button type="button" class="incoming-circle incoming-circle--accept" ref="acceptBtn" data-action="incoming-accept" data-testid="accept" aria-label="{{ acceptLabel }}" aria-busy="{{ busyValue }}" disabled="{{ actionsDisabled }}">
+              <ui-icon name="phone-calling" size="lg" aria-hidden="true"></ui-icon>
+            </button>
+            <span class="incoming-action__label" aria-hidden="true">{{ acceptLabel }}</span>
+          </div>
+        </div>
+
+        <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message" data-testid="message" disabled="{{ actionsDisabled }}">
+          <ui-icon name="chat-round-line" size="sm" aria-hidden="true"></ui-icon>
+          <span>{{ messageLabel }}</span>
+        </button>
+
+        <p class="incoming-status" role="status" aria-live="polite" aria-atomic="true" data-visible="{{ statusVisible }}">{{ statusText }}</p>
+        <p class="incoming-error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+      </footer>
+    </div>
+  </ui-modal>
 </template>
 
 <style>
-  :host { display: block; }
-  .incoming-screen { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
-  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; font-weight: var(--font-weight-bold); }
-  .incoming-avatar__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  :host { display: contents; }
+  .incoming-screen {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    color: var(--color-call-text);
+    text-align: center;
+  }
+  .incoming-screen[data-presentation="fullscreen"] {
+    gap: var(--space-4);
+    min-height: 100%;
+    padding:
+      calc(var(--space-8) + var(--safe-area-inset-top))
+      calc(var(--space-6) + var(--safe-area-inset-right))
+      calc(var(--space-8) + var(--safe-area-inset-bottom))
+      calc(var(--space-6) + var(--safe-area-inset-left));
+    background: var(--color-call-bg);
+  }
+  .incoming-screen[data-presentation="modal"] {
+    flex: 0 0 auto;
+    gap: var(--space-3);
+    padding: 0;
+    background: transparent;
+  }
+  .incoming-context {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .incoming-room-pill {
+    max-width: 100%;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--color-call-control);
+    color: var(--color-call-text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .incoming-room-pill::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--color-call-focus-ring);
+  }
+  .incoming-room-pill[hidden] { display: none !important; }
+  .incoming-type {
+    margin: 0;
+    color: var(--color-call-muted);
+    font-size: var(--font-size-sm);
+    line-height: 1.3;
+  }
+  .incoming-identity {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+  }
+  .incoming-screen[data-presentation="modal"] .incoming-identity {
+    flex: 0 0 auto;
+    padding-block: var(--space-3);
+  }
+  .incoming-avatar {
+    width: 120px;
+    height: 120px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--color-accent-tint);
+    color: var(--color-accent-text);
+    font-size: 40px;
+    font-weight: var(--font-weight-bold);
+  }
+  .incoming-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
   .incoming-avatar [hidden] { display: none !important; }
-  .incoming-caller { font-size: 20px; font-weight: var(--font-weight-bold); }
-  .incoming-room { color: var(--color-text-muted); font-size: 13px; }
-  .incoming-room[hidden] { display: none !important; }
-  .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
-  .incoming-actions { display: flex; gap: var(--space-8); width: 100%; max-width: 340px; margin-top: var(--space-4); align-items: center; justify-content: center; }
-  .incoming-action { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); flex: 1; }
-  .incoming-circle { width: 64px; height: 64px; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--color-text-inverse); cursor: pointer; }
-  .incoming-circle:hover { filter: brightness(0.95); }
-  .incoming-circle:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-  .incoming-circle--decline { background: var(--color-danger); }
-  .incoming-circle--accept { background: var(--color-accent-contrast); color: var(--color-text-inverse); }
-  .incoming-action__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
-  .incoming-message { margin-top: var(--space-2); border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font: inherit; font-size: 14px; }
-  .incoming-timeout { margin: 0; color: var(--color-danger-text); font-size: 13px; }
+  .incoming-caller {
+    max-width: 100%;
+    margin: 0;
+    color: var(--color-call-text);
+    font-size: var(--font-size-2xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-heading);
+    overflow-wrap: anywhere;
+  }
+  .incoming-footer {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .incoming-actions {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--space-12);
+    width: 100%;
+  }
+  .incoming-action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 96px;
+  }
+  .incoming-circle {
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--color-call-text);
+    cursor: pointer;
+    transition: filter var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .incoming-circle:hover:not(:disabled) { filter: brightness(1.08); }
+  .incoming-circle:active:not(:disabled) { transform: scale(0.94); }
+  .incoming-circle:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 3px; }
+  .incoming-circle--decline { background: var(--color-call-danger); color: var(--color-call-text); }
+  .incoming-circle--accept { background: var(--color-call-focus-ring); color: var(--color-call-control-off-text); }
+  .incoming-circle:disabled,
+  .incoming-message:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .incoming-action__label {
+    color: var(--color-call-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.2;
+  }
+  .incoming-message {
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-call-text);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    transition: background var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .incoming-message:hover:not(:disabled) { background: var(--color-call-control); }
+  .incoming-message:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .incoming-status,
+  .incoming-error {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    line-height: 1.35;
+    text-align: center;
+  }
+  .incoming-status { color: var(--color-call-muted); }
+  .incoming-screen[data-state="timeout"] .incoming-status { color: var(--color-call-danger-text); }
+  .incoming-status[data-visible="false"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .incoming-error { color: var(--color-call-danger-text); }
+  .incoming-error[hidden] { display: none !important; }
+
+  @media (max-height: 560px) {
+    .incoming-screen {
+      gap: var(--space-1);
+    }
+    .incoming-screen[data-presentation="fullscreen"] {
+      padding:
+        calc(var(--space-4) + var(--safe-area-inset-top))
+        calc(var(--space-4) + var(--safe-area-inset-right))
+        calc(var(--space-4) + var(--safe-area-inset-bottom))
+        calc(var(--space-4) + var(--safe-area-inset-left));
+    }
+    .incoming-identity {
+      gap: var(--space-1);
+      padding-block: 0;
+    }
+    .incoming-avatar { width: 72px; height: 72px; font-size: 26px; }
+    .incoming-caller { font-size: var(--font-size-lg); }
+    .incoming-footer { gap: var(--space-1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .incoming-circle,
+    .incoming-message { transition: none; }
+  }
 </style>
 
 <script type="module">
@@ -60,7 +298,13 @@
     acceptLabel: { type: String, default: 'Accept' },
     messageLabel: { type: String, default: 'Message' },
     timeoutLabel: { type: String, default: 'Auto-declined after 30s' },
-    avatarSrc: { type: String, default: '' }
+    avatarSrc: { type: String, default: '' },
+    roomMemberCount: { type: Number, default: 0 },
+    busy: { type: Boolean, default: false },
+    busyLabel: { type: String, default: '' },
+    error: { type: String, default: '' },
+    dialogTitle: { type: String, default: '' },
+    presentation: { type: String, default: 'auto' }
   }
 
   export function server() {
@@ -74,19 +318,36 @@
       messageLabel: 'Message',
       timeoutLabel: 'Auto-declined after 30s',
       avatarSrc: '',
+      roomMemberCount: 0,
+      busy: false,
+      busyLabel: '',
+      error: '',
+      dialogTitle: '',
+      presentation: 'auto',
+      announced: false,
       loadedSrc: '',
       failedSrc: ''
     }
   }
 
   export const getters = {
+    modalPresentation: ({ state }) => state.presentation === 'fullscreen' ? 'fullscreen' : 'modal',
     callKind: ({ state }) => state.variant === 'video' ? 'video' : 'voice',
+    screenState: ({ state }) => state.busy ? 'busy' : (state.variant === 'timeout' ? 'timeout' : 'ringing'),
+    busyValue: ({ state }) => String(Boolean(state.busy)),
     callerInitials: ({ state }) => {
       const label = String(state.callerName || 'CA').replace(/^@/, '').trim()
       const parts = label.split(/\s+/).filter(Boolean)
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
       return label.slice(0, 2).toUpperCase()
     },
+    callerDisplayName: ({ state, i18n }) => {
+      const name = String(state.callerName ?? '').trim() || i18n.t('calls.unknownCaller')
+      const count = Math.round(Number(state.roomMemberCount) || 0)
+      if (count > 2) return i18n.t('calls.callerPlusOthers', { name, count: count - 1 })
+      return name
+    },
+    dialogLabelText: ({ state, i18n }) => state.dialogTitle || i18n.t('calls.incomingTitle'),
     callTypeLabel: ({ state }) => state.typeLabel ||
       (state.variant === 'video' ? 'Incoming video call' : 'Incoming voice call'),
     hideRoomName: ({ state }) => {
@@ -99,16 +360,80 @@
       !(Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc),
     hideAvatarInitials: ({ state }) =>
       Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc,
-    hideTimeout: ({ state }) => state.variant !== 'timeout'
+    actionsDisabled: ({ state }) => Boolean(state.busy || state.variant === 'timeout'),
+    statusVisible: ({ state }) => String(Boolean(state.busy || state.variant === 'timeout')),
+    statusText: ({ state, i18n }) => {
+      if (state.busy) return state.busyLabel || i18n.t('calls.connecting')
+      if (state.variant === 'timeout') return state.timeoutLabel || i18n.t('calls.autoDeclined')
+      if (!state.announced) return ''
+      const name = String(state.callerName ?? '').trim() || i18n.t('calls.unknownCaller')
+      const count = Math.round(Number(state.roomMemberCount) || 0)
+      const display = count > 2 ? i18n.t('calls.callerPlusOthers', { name, count: count - 1 }) : name
+      return i18n.t(state.variant === 'video' ? 'calls.incomingVideoFrom' : 'calls.incomingVoiceFrom', { name: display })
+    },
+    hideError: ({ state }) => !state.error,
+    errorText: ({ state }) => state.error
   }
 
   export function client({ root, refs, state, signal }) {
     const host = root?.host ?? root
+    const modal = refs('modal')
     const emit = (name) => host?.dispatchEvent?.(new CustomEvent(name, { bubbles: true, composed: true }))
 
     refs('declineBtn').addEventListener('click', () => emit('call-decline'), { signal })
     refs('acceptBtn').addEventListener('click', () => emit('call-accept'), { signal })
     refs('messageBtn').addEventListener('click', () => emit('call-message'), { signal })
+
+    const phoneQuery = globalThis.matchMedia?.('(max-width: 767px)')
+    const resolvePresentation = () => {
+      const explicit = host?.getAttribute?.('presentation')
+      if (explicit === 'fullscreen' || explicit === 'modal') return explicit
+      return phoneQuery?.matches ? 'fullscreen' : 'modal'
+    }
+    let pendingPresentation = ''
+    const ensureModalPresentation = () => {
+      if (!pendingPresentation || signal.aborted) return
+      if (typeof modal.setModalProps !== 'function') {
+        requestAnimationFrame(ensureModalPresentation)
+        return
+      }
+      modal.setModalProps({ presentation: pendingPresentation })
+      pendingPresentation = ''
+    }
+    let lastPresentation = ''
+    const syncPresentation = () => {
+      const next = resolvePresentation()
+      state.presentation = next
+      if (next === lastPresentation) return
+      lastPresentation = next
+      pendingPresentation = next
+      ensureModalPresentation()
+    }
+    syncPresentation()
+    phoneQuery?.addEventListener?.('change', syncPresentation, { signal })
+
+    const focusDialogSurface = () => {
+      modal.querySelector?.('[role="dialog"]')?.focus?.({ preventScroll: true })
+    }
+    let lastBusy = false
+    const syncBusy = (raw) => {
+      const busy = raw !== null && raw !== 'false' && raw !== '0'
+      if (busy === lastBusy) return
+      lastBusy = busy
+      if (typeof modal.setModalProps === 'function') modal.setModalProps({ busy })
+      if (busy) focusDialogSurface()
+    }
+    const activityObserver = new MutationObserver(() => {
+      syncBusy(host.getAttribute('busy'))
+      if (host.getAttribute('variant') === 'timeout') focusDialogSurface()
+    })
+    activityObserver.observe(host, { attributes: true, attributeFilter: ['busy', 'variant'] })
+    signal.addEventListener('abort', () => activityObserver.disconnect(), { once: true })
+    syncBusy(host.getAttribute('busy'))
+
+    requestAnimationFrame(() => {
+      if (!signal.aborted) state.announced = true
+    })
 
     const img = refs('avatarImg')
     let lastSrc = ''
@@ -130,10 +455,8 @@
       if (src) state.failedSrc = src
     }, { signal })
     const observer = new MutationObserver(sync)
-    if (host?.getAttribute) {
-      observer.observe(host, { attributes: true, attributeFilter: ['avatar-src'] })
-      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
-    }
+    observer.observe(host, { attributes: true, attributeFilter: ['avatar-src'] })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
     sync()
 
     // The design gallery drives the variants through the URL hash; the app

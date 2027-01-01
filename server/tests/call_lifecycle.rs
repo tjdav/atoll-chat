@@ -227,7 +227,13 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     let (app, pool, mock_sockudo, call_occupancy) = setup_test_app(true).await;
     let (alice_id, alice_token) =
         create_test_user(&app, &pool, "alice_join", "client_alice_join_101").await;
+    let (bob_id, _bob_token) =
+        create_test_user(&app, &pool, "bob_join", "client_bob_join_102").await;
+    let (carol_id, _carol_token) =
+        create_test_user(&app, &pool, "carol_join", "client_carol_join_103").await;
     let room_id = create_room(&app, &alice_token).await;
+    add_room_member(&app, &alice_token, &room_id, &bob_id).await;
+    add_room_member(&app, &alice_token, &room_id, &carol_id).await;
 
     let call_id = format!("c_join_{}", ulid::Ulid::new());
 
@@ -302,6 +308,7 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     assert_eq!(data_json["room_id"], room_id);
     assert_eq!(data_json["initiator_id"], alice_id);
     assert_eq!(data_json["mode"], "video");
+    assert_eq!(data_json["room_member_count"], 3);
     assert!(data_json["started_at"].is_string());
 
     // Verify call.start audit entry
