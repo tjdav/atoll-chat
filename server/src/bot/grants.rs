@@ -149,6 +149,31 @@ pub async fn require_capability(
     }
 }
 
+pub async fn require_any_capability(
+    pool: &SqlitePool,
+    bot_id: &str,
+    room_id: &str,
+    capabilities: &[&str],
+) -> Result<(), ApiError> {
+    let Some(scopes) = active_grant_scopes(pool, bot_id, room_id).await? else {
+        return Err(ApiError::Forbidden(format!(
+            "missing_capability:{}",
+            capabilities.join("|")
+        )));
+    };
+    if capabilities
+        .iter()
+        .any(|capability| scopes.iter().any(|scope| scope == capability))
+    {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(format!(
+            "missing_capability:{}",
+            capabilities.join("|")
+        )))
+    }
+}
+
 pub async fn queue_mls_trigger(
     pool: &SqlitePool,
     room_id: &str,

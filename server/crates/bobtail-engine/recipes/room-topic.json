@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "1.0",
+  "id": "room-topic",
+  "version": "1.0.0",
+  "label": "Room Topic",
+  "description": "A per-room topic anyone can set and show.",
+  "category": "utility",
+  "tags": [
+    "room",
+    "topic",
+    "settings",
+    "utility"
+  ],
+  "intents": [
+    "room topic",
+    "set the room topic",
+    "show the room topic",
+    "what is the room topic",
+    "topic for this room"
+  ],
+  "translations": {
+    "en": {
+      "label": "Room Topic",
+      "description": "A per-room topic anyone can set and show.",
+      "intents": [
+        "room topic",
+        "set the room topic",
+        "show the room topic",
+        "what is the room topic",
+        "topic for this room"
+      ]
+    },
+    "fr": {
+      "label": "Sujet du salon",
+      "description": "Un sujet propre à chaque salon que chacun peut définir et afficher.",
+      "intents": [
+        "sujet du salon",
+        "définir le sujet du salon",
+        "afficher le sujet du salon",
+        "quel est le sujet du salon",
+        "sujet de ce salon"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state",
+    "post_message"
+  ],
+  "settings": [
+    {
+      "key": "topic",
+      "type": "text",
+      "scope": "room",
+      "default": "No topic set.",
+      "label": "Room topic",
+      "description": "The text shown by the topic-show command."
+    }
+  ],
+  "handlers": {
+    "topic": {
+      "type": "expose-command",
+      "config": {
+        "name": "topic",
+        "description": "Set the room's topic",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "write-topic",
+          "type": "settings-write",
+          "config": {
+            "key": "topic",
+            "scope": "room",
+            "value": "{{ctx.command.args.text}}"
+          }
+        },
+        {
+          "id": "confirm-topic",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Topic updated for this room."
+          }
+        }
+      ]
+    },
+    "topic-show": {
+      "type": "expose-command",
+      "config": {
+        "name": "topic-show",
+        "description": "Show the room's topic",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "read-topic",
+          "type": "settings-read",
+          "config": {
+            "key": "topic",
+            "scope": "room",
+            "as": "topicText"
+          }
+        },
+        {
+          "id": "post-topic",
+          "type": "post-response",
+          "config": {
+            "text": "{{ctx.vars.topicText}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The topic is a room-scoped setting; each granted room has its own value.",
+    "The topic defaults to \"No topic set.\" when it has not been saved.",
+    "The update confirmation is private to the invoker, while topic-show posts publicly."
+  ]
+}
