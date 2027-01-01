@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "id": "coin-flip",
+  "version": "1.0.0",
+  "label": "Coin Flip",
+  "description": "Flips a coin and replies privately with heads or tails.",
+  "category": "fun",
+  "tags": [
+    "coin",
+    "flip",
+    "random",
+    "fun"
+  ],
+  "intents": [
+    "flip a coin",
+    "coin flip",
+    "heads or tails",
+    "toss a coin",
+    "call it heads or tails"
+  ],
+  "translations": {
+    "en": {
+      "label": "Coin Flip",
+      "description": "Flips a coin and replies privately with heads or tails.",
+      "intents": [
+        "flip a coin",
+        "coin flip",
+        "heads or tails",
+        "toss a coin",
+        "call it heads or tails"
+      ]
+    },
+    "fr": {
+      "label": "Pile ou face",
+      "description": "Lance une pièce et répond en privé pile ou face.",
+      "intents": [
+        "pile ou face",
+        "lancer une pièce",
+        "tirer à pile ou face",
+        "jouer à pile ou face",
+        "choisir pile ou face"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "flip": {
+      "type": "expose-command",
+      "config": {
+        "name": "flip",
+        "description": "Flip a coin",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-side",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Heads",
+              "Tails"
+            ],
+            "as": "side"
+          }
+        },
+        {
+          "id": "reply-side",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "🪙 {{ctx.vars.side}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The result is private to the invoker.",
+    "Heads and tails are selected with the OS CSPRNG."
+  ]
+}

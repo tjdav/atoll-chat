@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "1.0",
+  "id": "random-picker",
+  "version": "1.0.0",
+  "label": "Random Picker",
+  "description": "Picks one option from a comma-separated list.",
+  "category": "fun",
+  "tags": [
+    "random",
+    "picker",
+    "choice",
+    "fun"
+  ],
+  "intents": [
+    "pick an option",
+    "random picker",
+    "choose for me",
+    "pick one of these",
+    "decide for me"
+  ],
+  "translations": {
+    "en": {
+      "label": "Random Picker",
+      "description": "Picks one option from a comma-separated list.",
+      "intents": [
+        "pick an option",
+        "random picker",
+        "choose for me",
+        "pick one of these",
+        "decide for me"
+      ]
+    },
+    "fr": {
+      "label": "Choix aléatoire",
+      "description": "Choisit une option parmi une liste séparée par des virgules.",
+      "intents": [
+        "choisir une option",
+        "choix aléatoire",
+        "choisis pour moi",
+        "tire au sort",
+        "décide pour moi"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "pick": {
+      "type": "expose-command",
+      "config": {
+        "name": "pick",
+        "description": "Pick one option from a comma-separated list",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "options"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "options": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "split-options",
+          "type": "transform",
+          "config": {
+            "op": "split",
+            "args": {
+              "value": "{{ctx.command.args.options}}",
+              "separator": ","
+            },
+            "as": "choices"
+          }
+        },
+        {
+          "id": "pick-choice",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": "{{ctx.vars.choices}}",
+            "as": "choice"
+          }
+        },
+        {
+          "id": "reply-choice",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "👉 {{ctx.vars.choice}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Options are split on commas; leading and trailing spaces are preserved.",
+    "The choice is private to the invoker."
+  ]
+}

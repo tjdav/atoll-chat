@@ -11,9 +11,25 @@ fn normalize(s: &str) -> String {
         .join(" ")
 }
 
+fn is_stopword(token: &str) -> bool {
+    matches!(
+        token,
+        "the" | "and" | "for" | "with" | "this" | "that" | "something" | "anything"
+            | "please" | "tell" | "give" | "make" | "what" | "are" | "how" | "who"
+            | "when" | "where" | "why" | "you" | "your" | "can" | "could" | "would"
+            | "should" | "have" | "has" | "from" | "into" | "about" | "some" | "any"
+            | "one" | "all" | "out" | "get" | "let" | "not" | "but" | "too" | "very"
+            | "une" | "des" | "les" | "pour" | "avec" | "dans" | "est" | "pas"
+            | "que" | "qui" | "sur" | "par" | "plus" | "moins" | "dis" | "moi"
+            | "toi" | "lui" | "nous" | "vous" | "ils" | "elles" | "cet" | "cette"
+            | "aux" | "ces" | "mon" | "mes" | "ton" | "tes" | "son" | "ses"
+            | "nos" | "vos" | "leur" | "leurs" | "faire"
+    )
+}
+
 fn push_keyword_tokens(words: &mut Vec<String>, text: &str) {
     for tok in normalize(text).split_whitespace() {
-        if tok.len() > 2 && !words.iter().any(|w| w == tok) {
+        if tok.len() > 2 && !is_stopword(tok) && !words.iter().any(|w| w == tok) {
             words.push(tok.to_string());
         }
     }
@@ -76,14 +92,34 @@ pub fn match_intent(intent: &str) -> Value {
         if !normalized.is_empty() && !label.is_empty() && normalized.contains(&label) {
             score += 2.0;
         }
-        if let Some(intents) = recipe.get("intents").and_then(Value::as_array) {
-            for i in intents {
-                let ni = normalize(i.as_str().unwrap_or(""));
-                if !ni.is_empty()
-                    && (normalized.contains(&ni) || ni.contains(&normalized) && normalized.len() >= 4)
-                {
-                    score += 2.5;
+        let mut phrases: Vec<String> = recipe
+            .get("intents")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        if let Some(translations) = recipe.get("translations").and_then(Value::as_object) {
+            for translation in translations.values() {
+                if let Some(intents) = translation.get("intents").and_then(Value::as_array) {
+                    phrases.extend(
+                        intents
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string),
+                    );
                 }
+            }
+        }
+        let mut seen_phrases = std::collections::HashSet::new();
+        for phrase in phrases {
+            let ni = normalize(&phrase);
+            if !ni.is_empty()
+                && seen_phrases.insert(ni.clone())
+                && (normalized.contains(&ni) || ni.contains(&normalized) && normalized.len() >= 4)
+            {
+                score += 2.5;
             }
         }
         if !normalized.is_empty() && normalized.contains(id.replace('-', " ").as_str()) {
