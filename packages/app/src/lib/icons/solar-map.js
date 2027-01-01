@@ -77,7 +77,7 @@ import { SubtitlesLineDuotoneIcon } from '@solar-icons/static/line-duotone/subti
 import { LoaderLineDuotoneIcon } from '@solar-icons/static/line-duotone/loader'
 import { AltArrowRightLineDuotoneIcon } from '@solar-icons/static/line-duotone/alt-arrow-right'
 import { MinusCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/minus-circle'
-import { AddCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/add-circle'
+import { PlusCircleLineDuotoneIcon as AddCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/plus-circle'
 import { MaximizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/maximize-square'
 import { MinimizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/minimize-square'
 import { ChatRoundLineBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-line'
@@ -150,7 +150,7 @@ import { LoaderBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/loader'
 
 import { AltArrowRightBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/alt-arrow-right'
 import { MinusCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minus-circle'
-import { AddCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/add-circle'
+import { PlusCircleBoldDuotoneIcon as AddCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/plus-circle'
 import { MaximizeSquareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/maximize-square'
 import { MinimizeSquareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minimize-square'
 export const SOLAR_ICONS = Object.freeze({
