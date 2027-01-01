@@ -379,6 +379,7 @@ impl Interpreter {
                 let result = apply_transform(&rendered_config)?;
                 Ok(RunOutcome::completed(result))
             }
+            "random" => Ok(RunOutcome::completed(eval_random(&rendered_config)?)),
             "sleep" => {
                 let ms = rendered_config
                     .get("durationMs")
@@ -1477,6 +1478,91 @@ fn eval_math_float(op: &str, args: &[Value], cfg: &Value) -> Result<Value, ExecE
     Ok(json!(result))
 }
 
+fn numeric_i64(value: Option<&Value>, default: i64) -> Result<i64, ExecError> {
+    match value {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .ok_or_else(|| math_error("math_invalid_number", "expected an integer")),
+        Some(Value::String(text)) => text
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| math_error("math_invalid_number", "expected an integer")),
+        _ => Err(math_error("math_invalid_number", "expected an integer")),
+    }
+}
+
+fn numeric_f64(value: Option<&Value>, default: f64) -> Result<f64, ExecError> {
+    match value {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| math_error("math_invalid_number", "expected a finite number")),
+        Some(Value::String(text)) => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| math_error("math_invalid_number", "expected a finite number")),
+        _ => Err(math_error("math_invalid_number", "expected a finite number")),
+    }
+}
+
+fn eval_random(cfg: &Value) -> Result<Value, ExecError> {
+    use rand::Rng;
+    let op = cfg.get("op").and_then(Value::as_str).unwrap_or("integer");
+    let mut rng = rand::rngs::OsRng;
+    match op {
+        "integer" => {
+            let min = numeric_i64(cfg.get("min"), 0)?;
+            let max = numeric_i64(cfg.get("max"), 1)?;
+            if min > max {
+                return Err(ExecError::Primitive {
+                    code: "random_invalid_range".into(),
+                    message: "random integer min must be <= max".into(),
+                });
+            }
+            Ok(json!(rng.gen_range(min..=max)))
+        }
+        "float" => {
+            let min = numeric_f64(cfg.get("min"), 0.0)?;
+            let max = numeric_f64(cfg.get("max"), 1.0)?;
+            if min > max {
+                return Err(ExecError::Primitive {
+                    code: "random_invalid_range".into(),
+                    message: "random float min must be <= max".into(),
+                });
+            }
+            if min == max {
+                return Ok(json!(min));
+            }
+            Ok(json!(rng.gen_range(min..max)))
+        }
+        "boolean" => Ok(json!(rng.gen::<bool>())),
+        "pick" => {
+            let items = cfg
+                .get("items")
+                .and_then(Value::as_array)
+                .ok_or_else(|| ExecError::Primitive {
+                    code: "random_invalid_items".into(),
+                    message: "random pick requires a non-empty items array".into(),
+                })?;
+            if items.is_empty() {
+                return Err(ExecError::Primitive {
+                    code: "random_invalid_items".into(),
+                    message: "random pick requires a non-empty items array".into(),
+                });
+            }
+            let index = rng.gen_range(0..items.len());
+            Ok(items[index].clone())
+        }
+        other => Err(ExecError::Validation(format!(
+            "unsupported random op: {other}"
+        ))),
+    }
+}
+
 fn eval_math(cfg: &Value) -> Result<Value, ExecError> {
     let op = cfg.get("op").and_then(Value::as_str).unwrap_or("add");
     let args = cfg
@@ -1774,5 +1860,34 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(float_default, json!(5.0));
+    }
+
+    #[test]
+    fn random_supports_integer_float_boolean_and_pick() {
+        for _ in 0..32 {
+            let value = eval_random(&json!({"op": "integer", "min": 3, "max": 5})).unwrap();
+            let number = value.as_i64().unwrap();
+            assert!((3..=5).contains(&number));
+        }
+        assert_eq!(
+            eval_random(&json!({"op": "integer", "min": 7, "max": 7})).unwrap(),
+            json!(7)
+        );
+        for _ in 0..16 {
+            let value = eval_random(&json!({"op": "float", "min": 0.5, "max": 1.5})).unwrap();
+            let number = value.as_f64().unwrap();
+            assert!((0.5..1.5).contains(&number));
+        }
+        assert!(eval_random(&json!({"op": "boolean"})).unwrap().is_boolean());
+        for _ in 0..16 {
+            let value = eval_random(&json!({
+                "op": "pick",
+                "items": ["a", "b", "c"]
+            }))
+            .unwrap();
+            assert!(["a", "b", "c"].contains(&value.as_str().unwrap()));
+        }
+        assert!(eval_random(&json!({"op": "integer", "min": 5, "max": 1})).is_err());
+        assert!(eval_random(&json!({"op": "pick", "items": []})).is_err());
     }
 }
