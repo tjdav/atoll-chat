@@ -471,7 +471,13 @@ impl Interpreter {
                     .get("asType")
                     .and_then(Value::as_str)
                     .unwrap_or("string");
-                let formatted = format_value(&value, as_type, &rendered_config);
+                let formatted = format_value(
+                    &value,
+                    as_type,
+                    &rendered_config,
+                    ctx.locale.as_deref(),
+                    ctx.timezone.as_deref(),
+                )?;
                 Ok(RunOutcome::completed(json!(formatted)))
             }
             "lookup-user" => {
@@ -1581,36 +1587,354 @@ fn eval_math(cfg: &Value) -> Result<Value, ExecError> {
     }
 }
 
-fn format_value(value: &Value, as_type: &str, cfg: &Value) -> String {
-    match as_type {
-        "date" | "datetime" => {
-            if let Some(s) = value.as_str() {
-                if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
-                    return dt.to_rfc3339();
-                }
-                return s.to_string();
+fn parse_datetime_value(value: &Value) -> Option<chrono::DateTime<chrono::Utc>> {
+    use chrono::{NaiveDate, NaiveDateTime, TimeZone, Utc};
+    match value {
+        Value::String(text) => {
+            if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(text) {
+                return Some(dt.with_timezone(&Utc));
             }
-            value.to_string()
+            if let Ok(naive) = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S") {
+                return Some(Utc.from_utc_datetime(&naive));
+            }
+            if let Ok(naive) = NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S") {
+                return Some(Utc.from_utc_datetime(&naive));
+            }
+            if let Ok(date) = NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+                return Some(Utc.from_utc_datetime(&date.and_hms_opt(0, 0, 0)?));
+            }
+            None
         }
+        Value::Number(number) => number
+            .as_i64()
+            .and_then(|millis| Utc.timestamp_millis_opt(millis).single()),
+        _ => None,
+    }
+}
+
+fn locale_language(locale: &str) -> String {
+    locale
+        .trim()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("en")
+        .to_ascii_lowercase()
+}
+
+fn locale_uses_comma(language: &str) -> bool {
+    matches!(
+        language,
+        "fr" | "de" | "es" | "it" | "pt" | "nl" | "ru" | "pl" | "sv" | "no" | "da" | "fi"
+    )
+}
+
+fn month_name(language: &str, month: u32, short: bool) -> String {
+    let index = (month.clamp(1, 12) - 1) as usize;
+    let names: [&str; 12] = if language == "fr" {
+        if short {
+            [
+                "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.",
+                "oct.", "nov.", "déc.",
+            ]
+        } else {
+            [
+                "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                "septembre", "octobre", "novembre", "décembre",
+            ]
+        }
+    } else if short {
+        [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+            "Dec",
+        ]
+    } else {
+        [
+            "January", "February", "March", "April", "May", "June", "July", "August",
+            "September", "October", "November", "December",
+        ]
+    };
+    names[index].to_string()
+}
+
+fn group_integer_digits(integer: &str, separator: char) -> String {
+    let mut grouped = String::new();
+    let len = integer.len();
+    for (index, ch) in integer.chars().enumerate() {
+        if index > 0 && (len - index) % 3 == 0 {
+            grouped.push(separator);
+        }
+        grouped.push(ch);
+    }
+    grouped
+}
+
+fn format_number_digits(
+    number: f64,
+    language: &str,
+    minimum_digits: u32,
+    maximum_digits: u32,
+) -> String {
+    if !number.is_finite() {
+        return number.to_string();
+    }
+    let (decimal_separator, group_separator) = if locale_uses_comma(language) {
+        (',', '\u{202f}')
+    } else {
+        ('.', ',')
+    };
+    let negative = number < 0.0;
+    let raw = format!("{:.*}", maximum_digits as usize, number.abs());
+    let (integer_part, fraction_part) = raw.split_once('.').unwrap_or((raw.as_str(), ""));
+    let mut fraction = fraction_part.to_string();
+    while fraction.len() > minimum_digits as usize && fraction.ends_with('0') {
+        fraction.pop();
+    }
+    let mut out = String::new();
+    if negative && number.abs() != 0.0 {
+        out.push('-');
+    }
+    out.push_str(&group_integer_digits(integer_part, group_separator));
+    if !fraction.is_empty() {
+        out.push(decimal_separator);
+        out.push_str(&fraction);
+    }
+    out
+}
+
+fn option_u32(cfg: &Value, key: &str, max: u32) -> Option<u32> {
+    cfg.get("options")
+        .and_then(|options| options.get(key))
+        .and_then(Value::as_u64)
+        .map(|value| (value as u32).min(max))
+}
+
+fn fraction_digits(cfg: &Value, default_digits: u32) -> (u32, u32) {
+    let max_specified = option_u32(cfg, "maximumFractionDigits", 20);
+    let maximum = max_specified.unwrap_or(default_digits);
+    let minimum = option_u32(cfg, "minimumFractionDigits", maximum)
+        .unwrap_or(if max_specified.is_some() { 0 } else { default_digits })
+        .min(maximum);
+    (minimum, maximum)
+}
+
+fn numeric_value(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+fn format_date_value(
+    value: &Value,
+    cfg: &Value,
+    language: &str,
+    timezone: &str,
+) -> Result<String, ExecError> {
+    use chrono::Datelike;
+    let Some(utc) = parse_datetime_value(value) else {
+        return Ok(match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        });
+    };
+    let tz: chrono_tz::Tz = timezone.parse().map_err(|_| ExecError::Primitive {
+        code: "format_invalid_timezone".into(),
+        message: format!("invalid timezone: {timezone}"),
+    })?;
+    let dt = utc.with_timezone(&tz);
+    let style = cfg
+        .get("options")
+        .and_then(|options| options.get("dateStyle"))
+        .and_then(Value::as_str)
+        .unwrap_or("medium");
+    if style == "short" {
+        return Ok(if language == "en" {
+            format!("{:02}/{:02}/{:04}", dt.month(), dt.day(), dt.year())
+        } else {
+            format!("{:02}/{:02}/{:04}", dt.day(), dt.month(), dt.year())
+        });
+    }
+    let short_month = style != "long" && style != "full";
+    let month = month_name(language, dt.month(), short_month);
+    Ok(match language {
+        "fr" => format!("{} {} {}", dt.day(), month, dt.year()),
+        _ => format!("{} {}, {}", month, dt.day(), dt.year()),
+    })
+}
+
+fn format_time_value(
+    value: &Value,
+    cfg: &Value,
+    timezone: &str,
+) -> Result<String, ExecError> {
+    use chrono::Timelike;
+    let Some(utc) = parse_datetime_value(value) else {
+        return Ok(match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        });
+    };
+    let tz: chrono_tz::Tz = timezone.parse().map_err(|_| ExecError::Primitive {
+        code: "format_invalid_timezone".into(),
+        message: format!("invalid timezone: {timezone}"),
+    })?;
+    let dt = utc.with_timezone(&tz);
+    let style = cfg
+        .get("options")
+        .and_then(|options| options.get("timeStyle"))
+        .and_then(Value::as_str)
+        .unwrap_or("medium");
+    if style == "short" {
+        Ok(format!("{:02}:{:02}", dt.hour(), dt.minute()))
+    } else {
+        Ok(format!(
+            "{:02}:{:02}:{:02}",
+            dt.hour(),
+            dt.minute(),
+            dt.second()
+        ))
+    }
+}
+
+fn format_value(
+    value: &Value,
+    as_type: &str,
+    cfg: &Value,
+    context_locale: Option<&str>,
+    context_timezone: Option<&str>,
+) -> Result<String, ExecError> {
+    if value.is_null() {
+        return Ok(cfg
+            .get("nullText")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string());
+    }
+    let locale = cfg
+        .get("locale")
+        .and_then(Value::as_str)
+        .or(context_locale)
+        .unwrap_or("en");
+    let language = locale_language(locale);
+    let timezone = cfg
+        .get("timezone")
+        .and_then(Value::as_str)
+        .or(context_timezone)
+        .unwrap_or("UTC");
+    match as_type {
+        "date" => format_date_value(value, cfg, &language, timezone),
+        "datetime" => {
+            let date = format_date_value(value, cfg, &language, timezone)?;
+            let time = format_time_value(value, cfg, timezone)?;
+            Ok(format!("{date}, {time}"))
+        }
+        "time" => format_time_value(value, cfg, timezone),
         "number" => {
-            if let Some(n) = value.as_f64() {
-                format!("{n:.2}")
+            let Some(number) = numeric_value(value) else {
+                return Ok(match value {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                });
+            };
+            let (min_digits, max_digits) = fraction_digits(cfg, 2);
+            Ok(format_number_digits(
+                number, &language, min_digits, max_digits,
+            ))
+        }
+        "currency" => {
+            let Some(number) = numeric_value(value) else {
+                return Ok(match value {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                });
+            };
+            let code = cfg
+                .get("options")
+                .and_then(|options| options.get("currency"))
+                .and_then(Value::as_str)
+                .unwrap_or("USD")
+                .to_ascii_uppercase();
+            let symbol = match code.as_str() {
+                "USD" => "$".to_string(),
+                "EUR" => "€".to_string(),
+                "GBP" => "£".to_string(),
+                "JPY" => "¥".to_string(),
+                "CAD" => "CA$".to_string(),
+                "AUD" => "A$".to_string(),
+                other => other.to_string(),
+            };
+            let (min_digits, max_digits) = fraction_digits(cfg, 2);
+            let amount = format_number_digits(number, &language, min_digits, max_digits);
+            if locale_uses_comma(&language) {
+                Ok(format!("{amount} {symbol}"))
             } else {
-                value.to_string()
+                Ok(format!("{symbol}{amount}"))
             }
         }
         "percent" => {
-            if let Some(n) = value.as_f64() {
-                format!("{:.0}%", n * 100.0)
+            let Some(number) = numeric_value(value) else {
+                return Ok(match value {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                });
+            };
+            let (min_digits, max_digits) = fraction_digits(cfg, 0);
+            let percent = format_number_digits(
+                number * 100.0,
+                &language,
+                min_digits,
+                max_digits,
+            );
+            if locale_uses_comma(&language) {
+                Ok(format!("{percent} %"))
             } else {
-                value.to_string()
+                Ok(format!("{percent}%"))
             }
         }
-        _ => match value {
-            Value::String(s) => s.clone(),
-            Value::Null => cfg.get("nullText").and_then(Value::as_str).unwrap_or("").to_string(),
+        "list" => {
+            let items: Vec<String> = match value {
+                Value::Array(items) => items
+                    .iter()
+                    .map(|item| match item {
+                        Value::String(text) => text.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect(),
+                Value::String(text) => vec![text.clone()],
+                other => return Ok(other.to_string()),
+            };
+            let conjunction = cfg
+                .get("options")
+                .and_then(|options| options.get("type"))
+                .and_then(Value::as_str)
+                .unwrap_or("conjunction")
+                == "conjunction";
+            let (and_word, or_word) = match language.as_str() {
+                "fr" => ("et", "ou"),
+                "de" => ("und", "oder"),
+                "es" => ("y", "o"),
+                _ => ("and", "or"),
+            };
+            let joiner = if conjunction { and_word } else { or_word };
+            match items.len() {
+                0 => Ok(String::new()),
+                1 => Ok(items[0].clone()),
+                2 => Ok(format!("{} {} {}", items[0], joiner, items[1])),
+                len => {
+                    let head = items[..len - 1].join(", ");
+                    if language == "en" {
+                        Ok(format!("{}, {} {}", head, joiner, items[len - 1]))
+                    } else {
+                        Ok(format!("{} {} {}", head, joiner, items[len - 1]))
+                    }
+                }
+            }
+        }
+        _ => Ok(match value {
+            Value::String(text) => text.clone(),
             other => other.to_string(),
-        },
+        }),
     }
 }
 
@@ -1889,5 +2213,139 @@ mod tests {
         }
         assert!(eval_random(&json!({"op": "integer", "min": 5, "max": 1})).is_err());
         assert!(eval_random(&json!({"op": "pick", "items": []})).is_err());
+    }
+
+    #[tokio::test]
+    async fn format_uses_execution_context_locale_and_timezone() {
+        let ast_value = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd",
+                "type": "expose-command",
+                "config": { "name": "when" },
+                "children": [
+                    {
+                        "id": "fmt",
+                        "type": "format",
+                        "config": {
+                            "value": "2027-01-01T00:30:00Z",
+                            "asType": "date",
+                            "as": "formatted"
+                        }
+                    },
+                    {
+                        "id": "reply",
+                        "type": "reply-local",
+                        "config": { "body": "{{ctx.vars.formatted}}" }
+                    }
+                ]
+            }]
+        });
+        let ast = parse_ast(&ast_value, 100, 10).unwrap();
+        let host = TestHost::default();
+        let mut ctx = default_context(
+            json!({}),
+            json!({}),
+            json!({"roles": ["member"]}),
+            "r".into(),
+            None,
+            Some("fr-FR".into()),
+            Some("UTC".into()),
+        );
+        let mut interp = Interpreter::new(100);
+        interp
+            .run_nodes(&ast.nodes[0].children, &mut ctx, &host, false)
+            .await
+            .unwrap();
+        assert_eq!(ctx.vars["formatted"], json!("1 janv. 2027"));
+    }
+
+    #[test]
+    fn format_supports_locale_numbers_currency_percent_and_lists() {
+        let en_number = format_value(&json!(1234567.89), "number", &json!({}), Some("en-US"), None).unwrap();
+        assert_eq!(en_number, "1,234,567.89");
+        let fr_number = format_value(&json!(1234567.89), "number", &json!({}), Some("fr-FR"), None).unwrap();
+        assert_eq!(fr_number, "1\u{202f}234\u{202f}567,89");
+
+        let fr_currency = format_value(
+            &json!(1234.5),
+            "currency",
+            &json!({"options": {"currency": "EUR"}}),
+            Some("fr-FR"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(fr_currency, "1\u{202f}234,50 €");
+
+        let en_percent = format_value(&json!(0.126), "percent", &json!({}), Some("en-US"), None).unwrap();
+        assert_eq!(en_percent, "13%");
+
+        let en_list = format_value(
+            &json!(["a", "b", "c"]),
+            "list",
+            &json!({}),
+            Some("en-US"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(en_list, "a, b, and c");
+        let fr_list = format_value(
+            &json!(["a", "b", "c"]),
+            "list",
+            &json!({}),
+            Some("fr-FR"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(fr_list, "a, b et c");
+    }
+
+    #[test]
+    fn format_supports_timezone_and_locale_dates_times() {
+        let value = json!("2027-01-01T00:30:00Z");
+        let date = format_value(
+            &value,
+            "date",
+            &json!({"timezone": "America/New_York"}),
+            Some("en-US"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(date, "Dec 31, 2026");
+        let time = format_value(
+            &value,
+            "time",
+            &json!({"timezone": "America/New_York"}),
+            Some("en-US"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(time, "19:30:00");
+        let datetime = format_value(
+            &value,
+            "datetime",
+            &json!({"timezone": "America/New_York"}),
+            Some("en-US"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(datetime, "Dec 31, 2026, 19:30:00");
+        let fr_date = format_value(
+            &value,
+            "date",
+            &json!({"timezone": "UTC"}),
+            Some("fr-FR"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(fr_date, "1 janv. 2027");
+        let invalid = format_value(
+            &value,
+            "date",
+            &json!({"timezone": "Not/AZone"}),
+            Some("en-US"),
+            None,
+        );
+        assert!(invalid.is_err());
     }
 }

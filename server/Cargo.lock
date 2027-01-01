@@ -656,6 +656,7 @@ dependencies = [
  "base64 0.22.1",
  "bot-proto",
  "chrono",
+ "chrono-tz",
  "ed25519-dalek",
  "futures-util",
  "hkdf 0.12.4",
