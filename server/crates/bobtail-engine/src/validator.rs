@@ -72,7 +72,21 @@ fn walk_primitive_instance(value: &Value, errors: &mut Vec<ValidationError>, pat
             path,
             format!("primitive {ty} is {} and cannot appear in a deployable composition", p.status),
         )),
-        _ => {}
+        Some(p) => {
+            if let Some(ports) = obj.get("ports").and_then(Value::as_object) {
+                if let Some(allowed) = p.allowed_ports {
+                    for name in ports.keys() {
+                        if !allowed.contains(&name.as_str()) {
+                            errors.push(ValidationResult::err(
+                                "port_not_allowed",
+                                &format!("{path}.ports.{name}"),
+                                format!("port {name} is not allowed for {ty}"),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
     if let Some(children) = obj.get("children").and_then(Value::as_array) {
         for (i, child) in children.iter().enumerate() {
@@ -412,6 +426,37 @@ pub fn validate_request(body: &Value, max_ui_bytes: usize) -> (ValidationResult,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recipe_validation_rejects_disallowed_primitive_ports() {
+        let recipe = json!({
+            "schemaVersion": "1.0",
+            "id": "port-test",
+            "version": "1.0.0",
+            "label": "Port test",
+            "description": "Rejects invalid primitive ports.",
+            "kind": "pure",
+            "target": "capsule",
+            "capabilities": ["read_commands"],
+            "handlers": {
+                "run": {
+                    "type": "expose-command",
+                    "config": { "name": "run" },
+                    "children": [{
+                        "id": "gate",
+                        "type": "interlock",
+                        "config": { "require": { "op": "exists", "path": "ctx.event" } },
+                        "ports": {
+                            "bogus": [{ "id": "reply", "type": "reply-local", "config": { "body": "x" } }]
+                        }
+                    }]
+                }
+            }
+        });
+        let result = validate_recipe(&recipe);
+        assert!(!result.valid);
+        assert!(result.errors.iter().any(|e| e.code == "port_not_allowed"));
+    }
 
     #[test]
     fn shared_capsule_ui_validation_fixtures() {

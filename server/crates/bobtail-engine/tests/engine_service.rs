@@ -103,6 +103,13 @@ async fn service_auth_catalog_match_and_compose() {
     .await;
     assert_eq!(status, StatusCode::OK, "{matched_fr}");
     assert_eq!(matched_fr["recipeId"], "magic-8-ball");
+    let interlock = catalog["primitives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "interlock")
+        .unwrap();
+    assert_eq!(interlock["allowedPorts"], json!(["then", "else"]));
     let reserved = catalog["primitives"]
         .as_array()
         .unwrap()

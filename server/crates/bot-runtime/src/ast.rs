@@ -1,63 +1,6 @@
+pub use bot_proto::primitives::{spec_for, PrimitiveSpec, PRIMITIVES};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-
-#[derive(Debug, Clone, Copy)]
-pub struct PrimitiveSpec {
-    pub id: &'static str,
-    pub kind: &'static str,
-    pub capabilities: &'static [&'static str],
-    pub trigger: bool,
-}
-
-pub const PRIMITIVES: &[PrimitiveSpec] = &[
-    PrimitiveSpec { id: "expose-command", kind: "trigger", capabilities: &["read_commands"], trigger: true },
-    PrimitiveSpec { id: "watch-pattern", kind: "trigger", capabilities: &["read_content"], trigger: true },
-    PrimitiveSpec { id: "schedule-task", kind: "trigger", capabilities: &["manage_schedules"], trigger: true },
-    PrimitiveSpec { id: "webhook-receive", kind: "trigger", capabilities: &["receive_webhooks"], trigger: true },
-    PrimitiveSpec { id: "on-timer", kind: "trigger", capabilities: &["manage_schedules"], trigger: true },
-    PrimitiveSpec { id: "session-event", kind: "trigger", capabilities: &["manage_sessions"], trigger: true },
-    PrimitiveSpec { id: "branch", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "interlock", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "retry", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "try", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "lock", kind: "control", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "transform", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "sleep", kind: "control", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "keyed-store", kind: "state", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "settings-read", kind: "state", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "settings-write", kind: "state", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "math", kind: "state", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "dedup", kind: "state", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "history-read", kind: "state", capabilities: &["read_history"], trigger: false },
-    PrimitiveSpec { id: "format", kind: "state", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "lookup-user", kind: "state", capabilities: &["read_metadata"], trigger: false },
-    PrimitiveSpec { id: "check-role", kind: "state", capabilities: &[], trigger: false },
-    PrimitiveSpec { id: "ledger-append", kind: "state", capabilities: &["manage_state"], trigger: false },
-    PrimitiveSpec { id: "post-response", kind: "action", capabilities: &["post_message"], trigger: false },
-    PrimitiveSpec { id: "post-attachment", kind: "action", capabilities: &["post_attachment", "post_message"], trigger: false },
-    PrimitiveSpec { id: "reply-local", kind: "action", capabilities: &["read_commands"], trigger: false },
-    PrimitiveSpec { id: "send-local", kind: "action", capabilities: &["send_direct_messages"], trigger: false },
-    PrimitiveSpec { id: "send-direct-message", kind: "action", capabilities: &["send_direct_messages"], trigger: false },
-    PrimitiveSpec { id: "publish-surface", kind: "action", capabilities: &["manage_surfaces"], trigger: false },
-    PrimitiveSpec { id: "edit-message", kind: "action", capabilities: &["edit_message", "read_content"], trigger: false },
-    PrimitiveSpec { id: "delete-message", kind: "action", capabilities: &["delete_message", "read_content"], trigger: false },
-    PrimitiveSpec { id: "react", kind: "action", capabilities: &["post_reaction", "read_content"], trigger: false },
-    PrimitiveSpec { id: "queue-for-operator", kind: "action", capabilities: &["use_operator_queue"], trigger: false },
-    PrimitiveSpec { id: "manage-session", kind: "action", capabilities: &["manage_sessions"], trigger: false },
-    PrimitiveSpec { id: "http-fetch", kind: "integration", capabilities: &["network_http"], trigger: false },
-    PrimitiveSpec { id: "llm-complete", kind: "integration", capabilities: &["use_llm"], trigger: false },
-    PrimitiveSpec { id: "await-ack", kind: "integration", capabilities: &[], trigger: false },
-];
-
-pub const RESERVED_PRIMITIVES: &[&str] = &[
-    "threshold", "loop", "phase", "state-query", "generate", "oauth-token",
-    "calendar-check", "multi-source-reconcile", "stream-subscribe", "compute",
-    "device-command", "device-telemetry",
-];
-
-pub fn spec_for(id: &str) -> Option<&'static PrimitiveSpec> {
-    PRIMITIVES.iter().find(|p| p.id == id)
-}
 
 #[derive(Debug, Clone)]
 pub struct AstNode {
@@ -125,11 +68,9 @@ fn parse_node(
         .and_then(Value::as_str)
         .ok_or_else(|| AstError::Node(id.clone(), "missing type".into()))?
         .to_string();
-    if RESERVED_PRIMITIVES.contains(&kind.as_str()) {
+    let spec = spec_for(&kind).ok_or_else(|| AstError::UnsupportedPrimitive(kind.clone()))?;
+    if spec.status != "normative" {
         return Err(AstError::ReservedPrimitive(kind));
-    }
-    if spec_for(&kind).is_none() {
-        return Err(AstError::UnsupportedPrimitive(kind));
     }
     let config = obj.get("config").cloned().unwrap_or(Value::Object(Default::default()));
     validate_templates(&config)?;
@@ -151,17 +92,7 @@ fn parse_node(
             }
             ports.insert(name.clone(), parsed);
         }
-        let allowed: &[&str] = match kind.as_str() {
-            "branch" => &[],
-            "interlock" => &["then", "else"],
-            "retry" => &["on_failure"],
-            "try" => &["on_error"],
-            "lock" => &["acquired", "busy"],
-            "queue-for-operator" => &["on_response", "on_timeout"],
-            "await-ack" => &["on_timeout", "on_received"],
-            _ => &[],
-        };
-        if kind != "branch" {
+        if let Some(allowed) = spec.allowed_ports {
             for name in ports.keys() {
                 if !allowed.contains(&name.as_str()) {
                     return Err(AstError::Node(id.clone(), format!("port not allowed: {name}")));
@@ -245,7 +176,7 @@ pub fn parse_ast(
         for n in root_nodes {
             let parsed = parse_node(n, 0, max_depth, &mut count, max_nodes, &mut ids)?;
             let spec = spec_for(&parsed.kind).unwrap();
-            if !spec.trigger {
+            if spec.kind != "trigger" {
                 return Err(AstError::Node(parsed.id.clone(), "root node must be a trigger".into()));
             }
             nodes.push(parsed);
@@ -305,6 +236,18 @@ mod tests {
             "nodes": [{ "id": "reply", "type": "reply-local" }]
         });
         assert!(parse_ast(&bad_root, 100, 10).is_err());
+
+        let bad_port = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd", "type": "expose-command",
+                "children": [{
+                    "id": "bad", "type": "interlock",
+                    "ports": { "bogus": [{ "id": "r", "type": "reply-local" }] }
+                }]
+            }]
+        });
+        assert!(matches!(parse_ast(&bad_port, 100, 10), Err(AstError::Node(_, _))));
 
         let bad_template = json!({
             "schemaVersion": "1.0",
