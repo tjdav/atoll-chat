@@ -370,6 +370,134 @@ async fn notes_recipe_matches_localizes_compiles_and_previews() {
 }
 
 #[tokio::test]
+async fn slot_substitution_flows_through_compose_compile_and_preview() {
+    let recipe = json!({
+        "schemaVersion": "1.0",
+        "id": "slot-test",
+        "version": "1.0.0",
+        "label": "Slot test",
+        "description": "Tests recipe slot substitution.",
+        "kind": "pure",
+        "target": "capsule",
+        "capabilities": ["read_commands"],
+        "slots": [
+            {
+                "name": "commandName",
+                "type": "string",
+                "question": "Command name",
+                "default": "greet"
+            },
+            {
+                "name": "message",
+                "type": "string",
+                "question": "Message",
+                "required": true
+            },
+            {
+                "name": "attempts",
+                "type": "number",
+                "question": "Attempts",
+                "default": 3
+            }
+        ],
+        "handlers": {
+            "run": {
+                "type": "expose-command",
+                "config": {
+                    "name": "{commandName}",
+                    "description": "Say {message}",
+                    "argsSchema": {"type": "object"}
+                },
+                "children": [
+                    {
+                        "id": "retry",
+                        "type": "retry",
+                        "config": {"maxAttempts": "{attempts}", "backoff": "fixed"},
+                        "children": [
+                            {
+                                "id": "reply",
+                                "type": "reply-local",
+                                "config": {
+                                    "resultType": "text",
+                                    "body": "{message} / {{ctx.command.args.name}}"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        "ui": {"mode": "none"}
+    });
+    let composition = bobtail_engine::composer::compose_recipe_with_mode(
+        recipe,
+        Some(&json!({"message": "Hello"})),
+        "recipe",
+        None,
+    )
+    .unwrap();
+    assert_eq!(composition["kind"], "composition");
+    assert_eq!(composition["recipe"]["handlers"]["run"]["config"]["name"], "greet");
+    assert_eq!(
+        composition["recipe"]["handlers"]["run"]["children"][0]["config"]["maxAttempts"],
+        json!(3)
+    );
+
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composition,
+            "capsuleId": "cap_slots_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "slot-test",
+            "name": "Slot Test"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(compiled["manifest"]["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        bundle["ast"]["nodes"][0]["children"][0]["config"]["maxAttempts"],
+        json!(3)
+    );
+    assert_eq!(
+        bundle["ast"]["nodes"][0]["children"][0]["children"][0]["config"]["body"],
+        "Hello / {{ctx.command.args.name}}"
+    );
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composition,
+            "command": "greet",
+            "args": {"name": "Ada"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "command_result" && effect["payload"]["body"] == "Hello / Ada"
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
