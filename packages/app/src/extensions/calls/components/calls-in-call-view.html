@@ -16,7 +16,7 @@
 <style>
   :host { display: block; height: 100%; }
   .calls-stage { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
-  .calls-stage[data-active="true"] { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--color-call-bg); }
+  .calls-stage[data-active="true"] { position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 10); background: var(--color-call-bg); }
   .calls-stage__active { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   calls-in-call { flex: 1; min-height: 0; }
   .calls-media { position: relative; flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; container-type: inline-size; }
@@ -29,6 +29,7 @@
   .incall__badge--action:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .incall__badge--action:hover { background: var(--color-call-control-hover); }
   .incall__timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-call-text); font-weight: var(--font-weight-semibold); }
+  .incall__top-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
   .calls-media { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; container-type: inline-size; }
   .calls-media[data-call="video-1to1"] { padding: 0; }
   .calls-media[data-call="video-1to1"] .incall__big { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; border-radius: 0; background: var(--color-call-bg); }
@@ -91,7 +92,7 @@
     hideActive: ({ state }) => !state.isActive
   }
 
-  export async function client({ state, refs, call, chat, extensions, platform, router, i18n, voiceEnhance, signal }) {
+  export async function client({ state, refs, call, chat, extensions, platform, router, i18n, voiceEnhance, capsule, floating, signal }) {
     void voiceEnhance.preload()
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
@@ -155,7 +156,96 @@
     let renderAbort = new AbortController()
     let durationTimer = null
     let pinnedPeer = null
+    let appsEnabled = false
+    let renderCallId = null
+    let activeOverlay = null
+    let overlaySeq = 0
     const connectedPeers = new Set()
+    const MOBILE_OVERLAY_QUERY = '(max-width: 767px), (max-width: 1023px) and (orientation: portrait)'
+
+    const styleCallOverlay = (element) => {
+      if (!element?.style) return
+      element.dataset.callOverlay = 'true'
+      const variables = {
+        '--color-surface-0': 'var(--color-call-tile)',
+        '--color-surface-1': 'var(--color-call-raised)',
+        '--color-surface-2': 'var(--color-call-control)',
+        '--color-surface-3': 'var(--color-call-control-hover)',
+        '--color-border': 'var(--color-call-control-border)',
+        '--color-divider': 'var(--color-call-control-border)',
+        '--color-text-primary': 'var(--color-call-text)',
+        '--color-text-muted': 'var(--color-call-muted)',
+        '--color-accent-500': 'var(--color-call-focus-ring)',
+        '--color-accent-text': 'var(--color-call-focus-ring)',
+        '--color-focus-ring': 'var(--color-call-focus-ring)',
+        '--color-danger-text': 'var(--color-call-danger-text)'
+      }
+      for (const [key, value] of Object.entries(variables)) {
+        element.style.setProperty(key, value)
+      }
+    }
+
+    const closeOverlay = () => {
+      const current = activeOverlay
+      activeOverlay = null
+      if (!current) return
+      try {
+        current.surface?.close?.()
+      } catch {}
+    }
+
+    const openOverlay = async (kind, content) => {
+      if (activeOverlay?.kind === kind) {
+        closeOverlay()
+        return null
+      }
+      const seq = ++overlaySeq
+      closeOverlay()
+      const narrow = Boolean(globalThis.matchMedia?.(MOBILE_OVERLAY_QUERY)?.matches)
+      let wrapped = content
+      if (narrow) {
+        const sheet = document.createElement('ui-sheet')
+        sheet.appendChild(content)
+        content.setAttribute('presentation', 'sheet')
+        wrapped = sheet
+      } else {
+        content.setAttribute('presentation', 'modal')
+      }
+      const entry = { seq, kind, surface: null, content }
+      let surface = null
+      surface = await floating.openSurface(narrow ? 'sheet' : 'modal', {
+        content: wrapped,
+        onClose: () => {
+          if (activeOverlay === entry) activeOverlay = null
+        }
+      })
+      if (seq !== overlaySeq || signal.aborted || !call.active()) {
+        surface?.close?.()
+        return null
+      }
+      entry.surface = surface
+      styleCallOverlay(surface.element)
+      content.addEventListener('call-overlay-close', () => {
+        if (activeOverlay === entry) surface.close()
+      }, { signal })
+      activeOverlay = entry
+      return surface
+    }
+
+    const openCallSettings = async () => {
+      const settings = document.createElement('calls-in-call-settings')
+      await openOverlay('settings', settings)
+    }
+
+    const openCallApps = async () => {
+      if (!appsEnabled) return
+      const active = call.active()
+      if (!active?.roomId) return
+      const apps = document.createElement('calls-in-call-apps')
+      apps.setAttribute('room-id', active.roomId)
+      await openOverlay('apps', apps)
+    }
+
     const releaseMedia = (root) => {
       if (!root?.querySelectorAll) return
       for (const media of root.querySelectorAll('audio, video')) {
@@ -168,9 +258,18 @@
     }
     signal.addEventListener('abort', () => {
       renderAbort.abort()
+      closeOverlay()
       releaseMedia(bodyEl)
       if (durationTimer) clearInterval(durationTimer)
     }, { once: true })
+
+    void capsule.enabled().then((enabled) => {
+      if (signal.aborted) return
+      const next = Boolean(enabled)
+      if (next === appsEnabled) return
+      appsEnabled = next
+      if (call.active()) render()
+    })
 
     const WAVE_WEIGHTS = [0.55, 0.82, 1, 0.9, 0.72, 0.48]
     const setWaveformLevel = (wave, level, speaking) => {
@@ -231,9 +330,12 @@
 
       const active = call.active()
       if (!active) {
+        closeOverlay()
         state.isActive = false
         return
       }
+      if (renderCallId && renderCallId !== active.callId) closeOverlay()
+      renderCallId = active.callId
       state.isActive = true
 
       // Connect the mesh: only the lexicographically smaller user id offers,
@@ -264,40 +366,41 @@
       incall.dataset.callState = 'active'
       const isPhone = platform.category() === 'mobile' || (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
       incall.setAttribute('auto-hide', 'true')
-      incall.setAttribute('can-flip', String(Boolean(isVideoMode && active.canFlip === true)))
+      incall.setAttribute('phone', String(isPhone))
       incall.setAttribute('hide-speaker', String(!isPhone))
-      incall.setAttribute('flip-label', i18n.t('calls.switchCamera'))
+      incall.setAttribute('hide-apps', String(!appsEnabled))
       incall.dataset.callMuted = String(active.muted)
       incall.setAttribute('call-layout', layout)
       incall.setAttribute('muted', String(active.muted))
-      const noiseEnabled = active.noiseCancellation !== false
-      incall.setAttribute('noise-cancellation-enabled', String(noiseEnabled))
       incall.setAttribute('speaker-on', String(active.speakerOn !== false))
       incall.setAttribute('video-enabled', String(active.videoEnabled))
+      incall.setAttribute('mute-text', i18n.t('calls.mute'))
+      incall.setAttribute('speaker-text', i18n.t('calls.speaker'))
+      incall.setAttribute('camera-text', i18n.t('calls.camera'))
+      incall.setAttribute('apps-text', i18n.t('calls.apps'))
+      incall.setAttribute('settings-text', i18n.t('calls.settings'))
+      incall.setAttribute('end-text', i18n.t('calls.end'))
       incall.setAttribute('mute-label', i18n.t(active.muted ? 'calls.unmuteMic' : 'calls.muteMic'))
-      incall.setAttribute('noise-cancellation-label', i18n.t(noiseEnabled ? 'voice.disableNoiseCancellation' : 'voice.enableNoiseCancellation'))
       incall.setAttribute('speaker-label', i18n.t('calls.toggleSpeaker'))
       incall.setAttribute('video-label', i18n.t(active.videoEnabled ? 'calls.cameraOffAction' : 'calls.cameraOnAction'))
-      incall.setAttribute('minimize-label', i18n.t('calls.minimize'))
+      incall.setAttribute('apps-label', i18n.t('calls.openApps'))
+      incall.setAttribute('settings-label', i18n.t('calls.callSettings'))
       incall.setAttribute('end-label', i18n.t('calls.endCall'))
 
       // The shared surface renders the control bar; the app keeps the call
       // behavior behind the events.
       incall.addEventListener('call-toggle-mute', () => call.toggleMute(), { signal: renderAbort.signal })
-      incall.addEventListener('call-toggle-noise-cancellation', () => call.toggleNoiseCancellation(), { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-speaker', async () => {
         const speakerOn = call.toggleSpeaker()
         await routeCallAudio(incall, isPhone ? speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       }, { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
-      incall.addEventListener('call-flip-camera', () => { void call.switchCamera() }, { signal: renderAbort.signal })
-      incall.addEventListener('call-minimize', () => {
-        call.setMinimized(true)
-        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
-      }, { signal: renderAbort.signal })
+      incall.addEventListener('call-open-apps', () => { void openCallApps() }, { signal: renderAbort.signal })
+      incall.addEventListener('call-open-settings', () => { void openCallSettings() }, { signal: renderAbort.signal })
       incall.addEventListener('call-end', async () => {
         const endedRoom = active.roomId
         const endedId = active.callId
+        closeOverlay()
         await call.end()
         ctx.emit('calls:ended', { roomId: endedRoom, callId: endedId })
         router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
@@ -345,13 +448,33 @@
         topLeft.appendChild(layoutBtn)
       }
 
-      top.append(topLeft, timerEl)
+      const topActions = document.createElement('div')
+      topActions.className = 'incall__top-actions'
+      const minimizeBtn = document.createElement('button')
+      minimizeBtn.type = 'button'
+      minimizeBtn.className = 'incall__badge incall__badge--action'
+      minimizeBtn.dataset.action = 'minimize-call'
+      const minimizeLabel = i18n.t('calls.minimize')
+      minimizeBtn.setAttribute('aria-label', minimizeLabel)
+      minimizeBtn.title = minimizeLabel
+      const minimizeIcon = document.createElement('ui-icon')
+      minimizeIcon.setAttribute('name', 'pip')
+      minimizeIcon.setAttribute('size', 'md')
+      minimizeIcon.setAttribute('aria-hidden', 'true')
+      minimizeBtn.appendChild(minimizeIcon)
+      minimizeBtn.addEventListener('click', () => {
+        closeOverlay()
+        call.setMinimized(true)
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
+      }, { signal: renderAbort.signal })
+      topActions.append(timerEl, minimizeBtn)
+      top.append(topLeft, topActions)
       top.slot = 'top'
       incall.appendChild(top)
 
       // Stage
       const stage = document.createElement('div')
-      stage.className = 'calls-media'
+      stage.className = 'calls-media incall__stage'
       stage.slot = 'stage'
       stage.dataset.call = layout
       const mediaEntries = []
@@ -567,7 +690,12 @@
       self.className = 'incall__self'
       const selfHasVideo = Boolean(hasLocalVideo && active.videoEnabled)
       self.toggleAttribute('has-video', selfHasVideo)
+      self.setAttribute('can-flip', String(Boolean(isVideoMode && active.canFlip === true)))
+      self.setAttribute('flip-label', i18n.t('calls.switchCamera'))
       self.setAttribute('label', active.videoEnabled ? i18n.t('calls.you') : i18n.t('calls.cameraOff'))
+      self.addEventListener('call-flip-camera', () => {
+        if (active.canFlip) void call.switchCamera()
+      }, { signal: renderAbort.signal })
       if (selfHasVideo) {
         const selfVideo = document.createElement('video')
         selfVideo.slot = 'video'

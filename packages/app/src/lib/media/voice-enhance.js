@@ -29,18 +29,23 @@ export function voiceEnhanceSettingKey (scope) {
   return `app:voiceEnhance.${normalizeVoiceEnhanceScope(scope)}.noiseCancellation`
 }
 
-/** GigaEdge feature set for a scope and current noise-cancellation preference. */
-export function voiceEnhanceScopeFeatures (scope, noiseCancellation = true) {
+/** Preferences key for a scope's persistent echo-cancellation toggle. */
+export function voiceEnhanceEchoSettingKey (scope) {
+  return `app:voiceEnhance.${normalizeVoiceEnhanceScope(scope)}.echoCancellation`
+}
+
+/** GigaEdge feature set for a scope and current audio processing preferences. */
+export function voiceEnhanceScopeFeatures (scope, noiseCancellation = true, echoCancellation = true) {
   const normalized = normalizeVoiceEnhanceScope(scope)
   return {
     normalization: true,
-    echoCancellation: LIVE_SCOPES.has(normalized),
+    echoCancellation: LIVE_SCOPES.has(normalized) && echoCancellation !== false,
     noiseCancellation: noiseCancellation ? QUALITY_MODEL : false
   }
 }
 
 /** Browser getUserMedia constraints for the enhanced or fallback path. */
-export function microphoneConstraints ({ scope = 'calls', noiseCancellation = true, enhanced = false } = {}) {
+export function microphoneConstraints ({ scope = 'calls', noiseCancellation = true, echoCancellation = true, enhanced = false } = {}) {
   if (enhanced) {
     return {
       echoCancellation: false,
@@ -50,7 +55,7 @@ export function microphoneConstraints ({ scope = 'calls', noiseCancellation = tr
   }
   const normalized = normalizeVoiceEnhanceScope(scope)
   return {
-    echoCancellation: LIVE_SCOPES.has(normalized),
+    echoCancellation: LIVE_SCOPES.has(normalized) && echoCancellation !== false,
     noiseSuppression: Boolean(noiseCancellation),
     autoGainControl: true
   }
@@ -186,7 +191,7 @@ function stopTracks (stream) {
   }
 }
 
-function noOpHandle ({ stream = null, mediaState = 'no-device', error = null, errorName = null, noiseCancellation = true, state = 'fallback' } = {}) {
+function noOpHandle ({ stream = null, mediaState = 'no-device', error = null, errorName = null, noiseCancellation = true, echoCancellation = true, state = 'fallback' } = {}) {
   const handle = {
     stream,
     mediaState,
@@ -194,10 +199,15 @@ function noOpHandle ({ stream = null, mediaState = 'no-device', error = null, er
     errorName,
     state,
     noiseCancellation: Boolean(noiseCancellation),
+    echoCancellation: Boolean(echoCancellation),
     usesAudioContext: false,
     async setNoiseCancellation (enabled) {
       handle.noiseCancellation = Boolean(enabled)
       return handle.noiseCancellation
+    },
+    async setEchoCancellation (enabled) {
+      handle.echoCancellation = Boolean(enabled)
+      return handle.echoCancellation
     },
     setReferences () {
     },
@@ -216,11 +226,13 @@ async function acquireFallbackStream ({
   mediaDevices,
   scope,
   noiseCancellation,
+  echoCancellation = true,
   MediaStreamCtor
 }) {
   const constraints = microphoneConstraints({
     scope,
     noiseCancellation,
+    echoCancellation,
     enhanced: false
   })
   let activeTrack = rawAudioTrack
@@ -261,12 +273,49 @@ function createFallbackHandle ({
   mediaDevices,
   scope,
   noiseCancellation,
+  echoCancellation = true,
   MediaStreamCtor
 }) {
   let track = activeTrack
   let currentNoise = Boolean(noiseCancellation)
+  let currentEcho = Boolean(echoCancellation)
   let disposed = false
   const ownedStreams = new Set([rawStream, outputStream, extraStream].filter(Boolean))
+
+  const syncConstraints = async () => {
+    const constraints = microphoneConstraints({
+      scope,
+      noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
+      enhanced: false
+    })
+    if (await applyTrackConstraints(track, constraints)) {
+      return
+    }
+    if (typeof mediaDevices?.getUserMedia === 'function') {
+      try {
+        const media = await mediaDevices.getUserMedia({
+          audio: constraints,
+          video: false
+        })
+        const nextTrack = media?.getAudioTracks?.()[0] ?? null
+        if (nextTrack) {
+          ownedStreams.add(media)
+          const nextOutput = replaceAudioTrack(handle.stream, track, nextTrack, MediaStreamCtor)
+          if (nextOutput && nextOutput !== handle.stream) {
+            ownedStreams.add(nextOutput)
+            handle.stream = nextOutput
+          }
+          try {
+            track?.stop?.()
+          } catch {
+          }
+          track = nextTrack
+        }
+      } catch {
+      }
+    }
+  }
 
   const handle = {
     stream: outputStream,
@@ -275,6 +324,7 @@ function createFallbackHandle ({
     errorName: null,
     state: 'fallback',
     noiseCancellation: currentNoise,
+    echoCancellation: currentEcho,
     usesAudioContext: false,
     async setNoiseCancellation (enabled) {
       const next = Boolean(enabled)
@@ -283,37 +333,17 @@ function createFallbackHandle ({
       if (disposed) {
         return next
       }
-      const constraints = microphoneConstraints({
-        scope,
-        noiseCancellation: next,
-        enhanced: false
-      })
-      if (await applyTrackConstraints(track, constraints)) {
+      await syncConstraints()
+      return next
+    },
+    async setEchoCancellation (enabled) {
+      const next = Boolean(enabled)
+      currentEcho = next
+      handle.echoCancellation = next
+      if (disposed) {
         return next
       }
-      if (typeof mediaDevices?.getUserMedia === 'function') {
-        try {
-          const media = await mediaDevices.getUserMedia({
-            audio: constraints,
-            video: false
-          })
-          const nextTrack = media?.getAudioTracks?.()[0] ?? null
-          if (nextTrack) {
-            ownedStreams.add(media)
-            const nextOutput = replaceAudioTrack(handle.stream, track, nextTrack, MediaStreamCtor)
-            if (nextOutput && nextOutput !== handle.stream) {
-              ownedStreams.add(nextOutput)
-              handle.stream = nextOutput
-            }
-            try {
-              track?.stop?.()
-            } catch {
-            }
-            track = nextTrack
-          }
-        } catch {
-        }
-      }
+      await syncConstraints()
       return next
     },
     setReferences () {
@@ -345,6 +375,7 @@ function createFallbackHandle ({
  *   videoConstraints?: boolean | object,
  *   mediaDevices?: object,
  *   noiseCancellation?: boolean,
+ *   echoCancellation?: boolean,
  *   references?: object[],
  *   audioContext?: object | null,
  *   env?: object,
@@ -359,6 +390,7 @@ export async function acquireEnhancedMedia ({
   videoConstraints,
   mediaDevices = globalThis.navigator?.mediaDevices,
   noiseCancellation = true,
+  echoCancellation = true,
   references = [],
   audioContext = null,
   env = globalThis,
@@ -366,12 +398,14 @@ export async function acquireEnhancedMedia ({
   logger = globalThis.console
 } = {}) {
   const normalizedScope = normalizeVoiceEnhanceScope(scope)
-  const currentNoise = Boolean(noiseCancellation)
+  let currentNoise = Boolean(noiseCancellation)
+  let currentEcho = Boolean(echoCancellation)
   if (typeof mediaDevices?.getUserMedia !== 'function') {
     return noOpHandle({
       mediaState: 'no-device',
       error: 'MediaDevices unavailable',
-      noiseCancellation: currentNoise
+      noiseCancellation: currentNoise,
+      echoCancellation: currentEcho
     })
   }
 
@@ -382,6 +416,7 @@ export async function acquireEnhancedMedia ({
     audioConstraint = microphoneConstraints({
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       enhanced: Boolean(canUseGigaEdge)
     })
   }
@@ -398,7 +433,8 @@ export async function acquireEnhancedMedia ({
       mediaState: name === 'NotAllowedError' || name === 'PermissionDeniedError' ? 'denied' : 'no-device',
       error: error?.message ?? name ?? 'Media unavailable',
       errorName: name || null,
-      noiseCancellation: currentNoise
+      noiseCancellation: currentNoise,
+      echoCancellation: currentEcho
     })
   }
 
@@ -408,6 +444,7 @@ export async function acquireEnhancedMedia ({
         stream: rawStream,
         mediaState: 'live',
         noiseCancellation: currentNoise,
+        echoCancellation: currentEcho,
         state: 'bypass'
       })
     }
@@ -420,6 +457,7 @@ export async function acquireEnhancedMedia ({
       mediaDevices,
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       MediaStreamCtor: env?.MediaStream ?? globalThis.MediaStream
     })
   }
@@ -434,6 +472,7 @@ export async function acquireEnhancedMedia ({
       mediaDevices,
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       MediaStreamCtor: env?.MediaStream ?? globalThis.MediaStream
     })
   }
@@ -485,8 +524,8 @@ export async function acquireEnhancedMedia ({
     }
   }
 
-  const setNodeFeatures = async (enabled) => {
-    const features = voiceEnhanceScopeFeatures(normalizedScope, enabled)
+  const setNodeFeatures = async (enabled, echo = currentEcho) => {
+    const features = voiceEnhanceScopeFeatures(normalizedScope, enabled, echo)
     if (enabled) {
       features.noiseCancellation = model ?? QUALITY_MODEL
     }
@@ -500,6 +539,7 @@ export async function acquireEnhancedMedia ({
     const browserConstraints = microphoneConstraints({
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       enhanced: false
     })
     try {
@@ -580,6 +620,40 @@ export async function acquireEnhancedMedia ({
     await maybeReconnectFallback()
   }
 
+  const applyFellBackConstraints = async () => {
+    const constraints = microphoneConstraints({
+      scope: normalizedScope,
+      noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
+      enhanced: false
+    })
+    if (!(await applyTrackConstraints(activeRawTrack, constraints)) && typeof mediaDevices.getUserMedia === 'function') {
+      try {
+        const media = await mediaDevices.getUserMedia({
+          audio: constraints,
+          video: false
+        })
+        const nextTrack = media?.getAudioTracks?.()[0] ?? null
+        if (nextTrack) {
+          rawStreams.add(media)
+          rawTracks.add(nextTrack)
+          try {
+            activeRawTrack?.stop?.()
+          } catch {
+          }
+          activeRawTrack = nextTrack
+          try {
+            sourceNode.disconnect()
+          } catch {
+          }
+          sourceNode = audioContext.createMediaStreamSource(media)
+          sourceNode.connect(destinationNode)
+        }
+      } catch {
+      }
+    }
+  }
+
   const handleLowPerformance = () => {
     if (disposed || fellBack || switchingModel) {
       return
@@ -587,7 +661,7 @@ export async function acquireEnhancedMedia ({
     if (model === QUALITY_MODEL) {
       model = FAST_MODEL
       switchingModel = true
-      void setNodeFeatures(currentNoise)
+      void setNodeFeatures(currentNoise, currentEcho)
         .catch(() => fallbackToBrowser())
         .finally(() => {
           switchingModel = false
@@ -601,7 +675,7 @@ export async function acquireEnhancedMedia ({
   try {
     const sdkModule = loadSdk ? await loadSdk() : await loadVoiceEnhanceSdk()
     const sdk = sdkModule.GigaEdgeEnhanceSDK.create(audioContext, { loggerVerbosity: 'silent' })
-    const features = voiceEnhanceScopeFeatures(normalizedScope, currentNoise)
+    const features = voiceEnhanceScopeFeatures(normalizedScope, currentNoise, currentEcho)
     gigaEdgeNode = await sdk.createAudioNode(features)
     if (!gigaEdgeNode || gigaEdgeNode instanceof Error || typeof gigaEdgeNode.connect !== 'function') {
       throw gigaEdgeNode instanceof Error ? gigaEdgeNode : new Error('GigaEdge node unavailable')
@@ -633,6 +707,7 @@ export async function acquireEnhancedMedia ({
       mediaDevices,
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       MediaStreamCtor: env?.MediaStream ?? globalThis.MediaStream
     })
     try {
@@ -647,6 +722,7 @@ export async function acquireEnhancedMedia ({
       mediaDevices,
       scope: normalizedScope,
       noiseCancellation: currentNoise,
+      echoCancellation: currentEcho,
       MediaStreamCtor: env?.MediaStream ?? globalThis.MediaStream
     })
   }
@@ -695,51 +771,42 @@ export async function acquireEnhancedMedia ({
     errorName: null,
     state,
     noiseCancellation: currentNoise,
+    echoCancellation: currentEcho,
     usesAudioContext: true,
     async setNoiseCancellation (enabled) {
       const next = Boolean(enabled)
+      currentNoise = next
       handle.noiseCancellation = next
       if (disposed) {
         return next
       }
       if (fellBack) {
-        const constraints = microphoneConstraints({
-          scope: normalizedScope,
-          noiseCancellation: next,
-          enhanced: false
-        })
-        if (!(await applyTrackConstraints(activeRawTrack, constraints)) && typeof mediaDevices.getUserMedia === 'function') {
-          try {
-            const media = await mediaDevices.getUserMedia({
-              audio: constraints,
-              video: false
-            })
-            const nextTrack = media?.getAudioTracks?.()[0] ?? null
-            if (nextTrack) {
-              rawStreams.add(media)
-              rawTracks.add(nextTrack)
-              try {
-                activeRawTrack?.stop?.()
-              } catch {
-              }
-              activeRawTrack = nextTrack
-              try {
-                sourceNode.disconnect()
-              } catch {
-              }
-              sourceNode = audioContext.createMediaStreamSource(media)
-              sourceNode.connect(destinationNode)
-            }
-          } catch {
-          }
-        }
+        await applyFellBackConstraints()
         return next
       }
       if (next && !model) {
         model = QUALITY_MODEL
       }
       try {
-        await setNodeFeatures(next)
+        await setNodeFeatures(next, currentEcho)
+      } catch {
+        await fallbackToBrowser()
+      }
+      return next
+    },
+    async setEchoCancellation (enabled) {
+      const next = Boolean(enabled)
+      currentEcho = next
+      handle.echoCancellation = next
+      if (disposed) {
+        return next
+      }
+      if (fellBack) {
+        await applyFellBackConstraints()
+        return next
+      }
+      try {
+        await setNodeFeatures(currentNoise, next)
       } catch {
         await fallbackToBrowser()
       }

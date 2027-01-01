@@ -8831,10 +8831,25 @@ test('calls run from the room header through the in-call controls, a draggable P
     ])
     expect(topLeftBox.x).toBeGreaterThanOrEqual(backBox.x + backBox.width)
   }
+  // Primary controls carry text labels; End lives in its own centered row and
+  // the minimize control moved into the call header.
+  const visibleLabels = await page.locator('calls-in-call .incall__primary .incall__control:not([hidden]) .incall__ctrl-label').allTextContents()
+  expect(visibleLabels).toEqual(isMobile
+    ? ['Mute', 'Speaker', 'Camera', 'Settings']
+    : ['Mute', 'Camera', 'Settings'])
+  await expect(page.locator('calls-in-call .incall__end-row [data-action="end-call"]')).toBeVisible()
+  await expect(page.locator('calls-in-call .incall__controls [data-action="minimize-call"]')).toHaveCount(0)
+  await expect(page.locator('calls-in-call-view .incall__top [data-action="minimize-call"]')).toBeVisible()
+  await expect(page.locator('calls-in-call [data-action="toggle-noise-cancellation"]')).toHaveCount(0)
+  await expect(page.locator('calls-in-call [data-action="open-call-apps"]')).toBeHidden()
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
-  if (isMobile) await page.locator('[data-action="toggle-speaker"]').click()
-  else await expect(page.locator('[data-action="toggle-speaker"]')).toBeHidden()
+  if (isMobile) {
+    await expect(page.locator('[data-action="toggle-speaker"]')).toBeVisible()
+    await page.locator('[data-action="toggle-speaker"]').click()
+  } else {
+    await expect(page.locator('[data-action="toggle-speaker"]')).toBeHidden()
+  }
 
   // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
@@ -8907,6 +8922,8 @@ test('desktop video calls show the pre-call preview and waiting self-view @calls
   const selfVideo = page.locator('calls-in-call-view .incall__self video')
   await expect(selfVideo).toBeVisible()
   await expect.poll(() => selfVideo.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+  await expect(page.locator('calls-in-call-view .incall__self [data-action="flip-camera"]')).toHaveCount(1)
+  await expect(page.locator('calls-in-call-view .incall__controls [data-action="flip-camera"]')).toHaveCount(0)
 
   // Turning the camera off and on while waiting keeps the self-view in sync.
   await page.locator('[data-action="toggle-video"]').click()

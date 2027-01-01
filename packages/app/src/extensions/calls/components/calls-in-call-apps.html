@@ -1,0 +1,254 @@
+<template id="calls-in-call-apps">
+  <section class="call-apps" data-testid="call-apps" data-state="{{ stateValue }}" aria-label="{{ heading }}">
+    <header class="call-apps__header">
+      <div class="call-apps__heading">
+        <button type="button" class="c-btn--icon call-apps__back" ref="backBtn" data-action="call-apps-back" aria-label="{{ backLabel }}" hidden="{{ hideBack }}">
+          <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
+        </button>
+        <h2 class="call-apps__title">{{ heading }}</h2>
+      </div>
+      <button type="button" class="c-btn--icon call-apps__close" ref="closeBtn" data-action="close-call-apps" aria-label="{{ closeLabel }}">
+        <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+    </header>
+    <p class="call-apps__status" ref="statusEl" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <div class="call-apps__list" ref="listEl" hidden="{{ hideList }}"></div>
+    <div class="call-apps__surface" ref="surfaceEl" hidden="{{ hideSurface }}"></div>
+    <div class="call-apps__error" ref="errorEl" role="alert" hidden="{{ hideError }}">
+      <p class="call-apps__error-text">{{ errorText }}</p>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="retryBtn" data-action="call-apps-retry">{{ retryLabel }}</button>
+    </div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; width: 100%; color: var(--color-text-primary); }
+  .call-apps { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; min-width: 0; }
+  .call-apps__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .call-apps__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .call-apps__title { margin: 0; font-size: var(--font-size-lg); line-height: 1.2; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .call-apps__back, .call-apps__close { flex: none; color: var(--color-text-muted); }
+  .call-apps__list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; max-height: min(55dvh, 460px); overflow-y: auto; }
+  .call-apps__group { margin: var(--space-1) 0 0; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .call-apps__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; text-align: start; }
+  .call-apps__item:hover, .call-apps__item:focus-visible { border-color: var(--color-accent-500); }
+  .call-apps__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .call-apps__surface { min-width: 0; max-height: min(60dvh, 520px); overflow-y: auto; }
+  .call-apps__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .call-apps__status[data-error="true"] { color: var(--color-danger-text); }
+  .call-apps__error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .call-apps__error-text { margin: 0; font-size: var(--font-size-sm); line-height: 1.4; color: var(--color-danger-text); overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    roomId: { type: String, default: '' }
+  }
+
+  export function server() {
+    return { roomId: '', mode: 'loading', statusText: '', statusIsError: false }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('calls.appsTitle'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    retryLabel: ({ i18n }) => i18n.t('calls.appsRetry'),
+    stateValue: ({ state }) => state.mode,
+    statusError: ({ state }) => String(Boolean(state.statusIsError)),
+    hideStatus: ({ state }) => state.mode === 'error' || !state.statusText,
+    hideList: ({ state }) => state.mode !== 'list',
+    hideSurface: ({ state }) => state.mode !== 'surface',
+    hideBack: ({ state }) => state.mode !== 'surface',
+    hideError: ({ state }) => state.mode !== 'error',
+    errorText: ({ state, i18n }) => state.statusText || i18n.t('calls.appsLoadFailed')
+  }
+
+  export async function client({ root, state, refs, capsule, bot, chat, session, i18n, signal }) {
+    const {
+      collectRoomCapsuleSurfaces,
+      isShellDockedSurfaceKind,
+      normalizeDisabledSurfaceKeys,
+      runtimeSurfaceFor
+    } = await import('../../../lib/bot/capsule-surfaces.js')
+    const { createCapsuleSurfaceSession } = await import('../../../lib/bot/capsule-surface-session.js')
+    const host = root?.host ?? root
+    const roomId = String(state.roomId || host?.getAttribute?.('room-id') || '')
+    const listEl = refs('listEl')
+    const surfaceEl = refs('surfaceEl')
+    const backBtn = refs('backBtn')
+    const closeBtn = refs('closeBtn')
+    const retryBtn = refs('retryBtn')
+    let models = []
+    let activeSession = null
+    let loadGeneration = 0
+    let lastSurfaceId = ''
+
+    const emitClose = () => {
+      host?.dispatchEvent?.(new CustomEvent('call-overlay-close', { bubbles: true, composed: true }))
+    }
+
+    const setStatus = (text, error = false) => {
+      state.statusText = text
+      state.statusIsError = Boolean(error)
+    }
+
+    const clearSurface = () => {
+      if (activeSession) activeSession.destroy()
+      activeSession = null
+      surfaceEl.replaceChildren()
+    }
+
+    const showList = (restoreFocus = false) => {
+      loadGeneration += 1
+      clearSurface()
+      setStatus('')
+      if (models.length === 0) {
+        state.mode = 'empty'
+        return
+      }
+      state.mode = 'list'
+      renderList()
+      if (restoreFocus && lastSurfaceId) {
+        listEl.querySelector(`button[data-surface-id="${lastSurfaceId}"]`)?.focus?.()
+      }
+    }
+
+    const renderList = () => {
+      listEl.replaceChildren()
+      if (models.length === 0) return
+      const byBot = new Map()
+      for (const model of models) {
+        if (!byBot.has(model.botId)) byBot.set(model.botId, [])
+        byBot.get(model.botId).push(model)
+      }
+      for (const group of byBot.values()) {
+        const header = document.createElement('p')
+        header.className = 'call-apps__group'
+        const first = group[0]
+        header.textContent = `${first.botLabel}${first.handle ? ` (@${first.handle})` : ''}`
+        listEl.appendChild(header)
+        for (const model of group) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'call-apps__item'
+          btn.dataset.surfaceId = model.surface.id
+          btn.dataset.surfaceKind = model.surface.kind
+          const label = document.createElement('span')
+          label.textContent = model.surface.label || model.surface.id
+          const meta = document.createElement('span')
+          meta.className = 'call-apps__summary'
+          const sessionLabel = model.sessionName || ''
+          meta.textContent = [model.surface.kind, model.surface.scope, sessionLabel].filter(Boolean).join(' · ')
+          btn.append(label, meta)
+          btn.addEventListener('click', () => openSurface(model), { signal })
+          listEl.appendChild(btn)
+        }
+      }
+    }
+
+    const openSurface = (model) => {
+      if (isShellDockedSurfaceKind(model.surface.kind) || model.surface.kind === 'slot') return
+      state.mode = 'surface'
+      lastSurfaceId = model.surface.id
+      const surfaceGeneration = ++loadGeneration
+      clearSurface()
+      listEl.replaceChildren()
+      setStatus('')
+      activeSession = createCapsuleSurfaceSession({
+        capsule,
+        bot,
+        i18n,
+        roomId,
+        model,
+        signal,
+        onClose: () => showList(true),
+        onStatus: (text, error = false) => {
+          if (surfaceGeneration !== loadGeneration || state.mode !== 'surface') return
+          setStatus(text, error)
+        }
+      })
+      surfaceEl.appendChild(activeSession.host)
+    }
+
+    const load = async () => {
+      const generation = ++loadGeneration
+      clearSurface()
+      listEl.replaceChildren()
+      if (!roomId) {
+        state.mode = 'error'
+        setStatus(i18n.t('calls.appsNoRoom'), true)
+        return
+      }
+      state.mode = 'loading'
+      setStatus(i18n.t('calls.appsLoading'))
+      try {
+        const enabled = await capsule.enabled()
+        if (signal.aborted || generation !== loadGeneration) return
+        if (!enabled) {
+          state.mode = 'disabled'
+          setStatus(i18n.t('capsuleHost.disabled'))
+          return
+        }
+        const grantsRaw = await bot.listRoomBots(roomId)
+        const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
+        const active = grants.filter((grant) => !grant?.status || grant.status === 'active')
+        const [metas, runtimeSurfaces, sessions] = await Promise.all([
+          Promise.all(active.map((grant) => {
+            const botId = grant.bot_id ?? grant.botId
+            return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+          })),
+          Promise.resolve(bot.listRoomSurfaces(roomId)).catch(() => []),
+          Promise.resolve(session.list(roomId)).catch(() => [])
+        ])
+        if (signal.aborted || generation !== loadGeneration) return
+        const role = chat.roomRole(roomId) ?? null
+        const metadata = await chat.roomMetadata(roomId).catch(() => null) ?? null
+        if (signal.aborted || generation !== loadGeneration) return
+        const sessionsById = new Map((Array.isArray(sessions) ? sessions : [])
+          .filter((entry) => entry?.id)
+          .map((entry) => [entry.id, entry.name || entry.title || entry.id]))
+        models = collectRoomCapsuleSurfaces({
+          grants: active,
+          metas,
+          role,
+          disabledKeys: normalizeDisabledSurfaceKeys(metadata)
+        })
+          .filter((model) => model.surface.kind !== 'slot' && !isShellDockedSurfaceKind(model.surface.kind))
+          .map((model) => {
+            const runtime = runtimeSurfaceFor(runtimeSurfaces, {
+              botId: model.botId,
+              surfaceId: model.surface.id
+            })
+            return {
+              ...model,
+              runtime,
+              sessionName: runtime?.sessionId ? (sessionsById.get(runtime.sessionId) ?? '') : ''
+            }
+          })
+        if (models.length === 0) {
+          state.mode = 'empty'
+          setStatus(i18n.t('calls.appsEmpty'))
+          return
+        }
+        state.mode = 'list'
+        setStatus('')
+        renderList()
+      } catch (err) {
+        if (signal.aborted || generation !== loadGeneration) return
+        state.mode = 'error'
+        setStatus(err?.message ?? i18n.t('calls.appsLoadFailed'), true)
+      }
+    }
+
+    backBtn.addEventListener('click', () => showList(true), { signal })
+    closeBtn.addEventListener('click', emitClose, { signal })
+    retryBtn.addEventListener('click', () => { void load() }, { signal })
+    signal.addEventListener('abort', () => {
+      clearSurface()
+    }, { once: true })
+
+    void load()
+  }
+</script>

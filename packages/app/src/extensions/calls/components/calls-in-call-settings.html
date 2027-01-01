@@ -1,0 +1,94 @@
+<template id="calls-in-call-settings">
+  <section class="call-settings" data-testid="call-settings" aria-label="{{ heading }}">
+    <header class="call-settings__header">
+      <div class="call-settings__heading">
+        <h2 class="call-settings__title">{{ heading }}</h2>
+        <p class="call-settings__subtitle">{{ subtitle }}</p>
+      </div>
+      <button type="button" class="c-btn--icon call-settings__close" ref="closeBtn" data-action="close-call-settings" aria-label="{{ closeLabel }}">
+        <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+    </header>
+    <div class="call-settings__row">
+      <div class="call-settings__copy">
+        <span class="call-settings__label">{{ noiseLabel }}</span>
+        <span class="call-settings__hint">{{ noiseHint }}</span>
+      </div>
+      <ui-switch ref="noiseSwitch" data-setting-key="voiceEnhance.calls.noiseCancellation" label="{{ noiseLabel }}"></ui-switch>
+    </div>
+    <div class="call-settings__row">
+      <div class="call-settings__copy">
+        <span class="call-settings__label">{{ echoLabel }}</span>
+        <span class="call-settings__hint">{{ echoHint }}</span>
+      </div>
+      <ui-switch ref="echoSwitch" data-setting-key="voiceEnhance.calls.echoCancellation" label="{{ echoLabel }}"></ui-switch>
+    </div>
+    <p class="call-settings__warning" ref="echoWarning" role="status" hidden="{{ hideEchoWarning }}">{{ echoWarningText }}</p>
+  </section>
+</template>
+
+<style>
+  :host { display: block; width: 100%; color: var(--color-text-primary); }
+  .call-settings { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; }
+  .call-settings__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+  .call-settings__heading { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  .call-settings__title { margin: 0; font-size: var(--font-size-lg); line-height: 1.2; font-weight: var(--font-weight-semibold); }
+  .call-settings__subtitle { margin: 0; font-size: var(--font-size-sm); line-height: 1.35; color: var(--color-text-muted); }
+  .call-settings__close { flex: none; color: var(--color-text-muted); }
+  .call-settings__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .call-settings__copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .call-settings__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .call-settings__hint { font-size: var(--font-size-xs); line-height: 1.35; color: var(--color-text-muted); }
+  .call-settings__warning { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-danger-tint); color: var(--color-danger-text); font-size: var(--font-size-xs); line-height: 1.4; }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { echoWarning: false }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('calls.callSettings'),
+    subtitle: ({ i18n }) => i18n.t('calls.callSettingsHint'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    noiseLabel: ({ i18n }) => i18n.t('voice.noiseCancellation'),
+    noiseHint: ({ i18n }) => i18n.t('calls.noiseCancellationHint'),
+    echoLabel: ({ i18n }) => i18n.t('voice.echoCancellation'),
+    echoHint: ({ i18n }) => i18n.t('calls.echoCancellationHint'),
+    echoWarningText: ({ i18n }) => i18n.t('voice.echoCancellationOffWarning'),
+    hideEchoWarning: ({ state }) => !state.echoWarning
+  }
+
+  export function client({ root, state, refs, call, signal }) {
+    const host = root?.host ?? root
+    const noiseSwitch = refs('noiseSwitch')
+    const echoSwitch = refs('echoSwitch')
+    const closeBtn = refs('closeBtn')
+
+    const sync = () => {
+      const active = call.active()
+      if (!active) return
+      const noiseEnabled = active.noiseCancellation !== false
+      const echoEnabled = active.echoCancellation !== false
+      noiseSwitch.checked = noiseEnabled
+      echoSwitch.checked = echoEnabled
+      state.echoWarning = !echoEnabled
+    }
+
+    noiseSwitch.addEventListener('change', (event) => {
+      const checked = event?.detail?.checked ?? noiseSwitch.checked
+      call.setNoiseCancellation(Boolean(checked))
+    }, { signal })
+    echoSwitch.addEventListener('change', (event) => {
+      const checked = event?.detail?.checked ?? echoSwitch.checked
+      call.setEchoCancellation(Boolean(checked))
+    }, { signal })
+    closeBtn.addEventListener('click', () => {
+      host?.dispatchEvent?.(new CustomEvent('call-overlay-close', { bubbles: true, composed: true }))
+    }, { signal })
+
+    call.onChange(sync, signal)
+    sync()
+  }
+</script>

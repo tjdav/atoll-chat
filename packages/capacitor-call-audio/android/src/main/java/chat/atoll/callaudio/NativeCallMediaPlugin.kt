@@ -21,7 +21,9 @@ import io.livekit.android.audio.AudioProcessorInterface
 import io.livekit.android.audio.AudioProcessorOptions
 import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalAudioTrackOptions
+import io.livekit.android.room.track.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +47,8 @@ class NativeCallMediaPlugin : Plugin() {
     private var generation = 0
     private var speakerOn = false
     private var muted = false
+    private var echoCancellation = true
+    private var gigaEdgeEnabled = true
     private var captureProcessor: GigaEdgeCaptureProcessor? = null
     private var routeJob: Job? = null
 
@@ -301,6 +305,29 @@ class NativeCallMediaPlugin : Plugin() {
         }
     }
 
+    private fun captureOptions(echo: Boolean): LocalAudioTrackOptions =
+        LocalAudioTrackOptions(
+            noiseSuppression = false,
+            echoCancellation = echo,
+            autoGainControl = false,
+            highPassFilter = false
+        )
+
+    private suspend fun applyEchoCancellation(target: Room, enabled: Boolean) {
+        val nextOptions = if (gigaEdgeEnabled) {
+            captureOptions(enabled)
+        } else {
+            target.localParticipant.audioTrackCaptureDefaults.copy(echoCancellation = enabled)
+        }
+        target.localParticipant.audioTrackCaptureDefaults = nextOptions
+        val publication = target.localParticipant.getTrackPublication(Track.Source.MICROPHONE)
+        val track = publication?.track as? LocalAudioTrack ?: return
+        val result = track.applyOptions(nextOptions)
+        if (result.isFailure) {
+            throw result.exceptionOrNull() ?: IllegalStateException("echo_cancellation_update_failed")
+        }
+    }
+
     @PluginMethod
     fun isAvailable(call: PluginCall) {
         val result = JSObject()
@@ -321,6 +348,7 @@ class NativeCallMediaPlugin : Plugin() {
         val initialSpeaker = call.getBoolean("speakerOn", false) ?: false
         val useGigaEdge = (call.getBoolean("useGigaEdge", true) ?: true) && Build.VERSION.SDK_INT >= 26
         val noiseCancellation = call.getBoolean("noiseCancellation", true) ?: true
+        val nextEchoCancellation = call.getBoolean("echoCancellation", true) ?: true
         val currentGeneration = ++generation
         val previousRoom = room
         val previousProcessor = captureProcessor
@@ -332,6 +360,8 @@ class NativeCallMediaPlugin : Plugin() {
         scope = null
         muted = initialMuted
         speakerOn = initialSpeaker
+        echoCancellation = nextEchoCancellation
+        gigaEdgeEnabled = useGigaEdge
 
         val runScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = runScope
@@ -364,15 +394,14 @@ class NativeCallMediaPlugin : Plugin() {
                 )
                 val roomOptions = if (useGigaEdge) {
                     RoomOptions(
-                        audioTrackCaptureDefaults = LocalAudioTrackOptions(
-                            noiseSuppression = false,
-                            echoCancellation = true,
-                            autoGainControl = false,
-                            highPassFilter = false
-                        )
+                        audioTrackCaptureDefaults = captureOptions(echoCancellation)
                     )
                 } else {
-                    RoomOptions()
+                    RoomOptions(
+                        audioTrackCaptureDefaults = LocalAudioTrackOptions(
+                            echoCancellation = echoCancellation
+                        )
+                    )
                 }
                 val newRoom = LiveKit.create(
                     context.applicationContext,
@@ -392,7 +421,7 @@ class NativeCallMediaPlugin : Plugin() {
                 Log.i(
                     TAG,
                     "Connected participants=${newRoom.remoteParticipants.size} speakerOn=$speakerOn " +
-                        "gigaEdge=$useGigaEdge noiseCancellation=$noiseCancellation"
+                        "gigaEdge=$useGigaEdge noiseCancellation=$noiseCancellation echoCancellation=$echoCancellation"
                 )
                 val result = JSObject()
                 result.put("connected", true)
@@ -448,6 +477,26 @@ class NativeCallMediaPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setEchoCancellation(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", true) ?: true
+        echoCancellation = enabled
+        val currentRoom = room
+        val runScope = scope
+        if (currentRoom == null || runScope == null) {
+            call.resolve()
+            return
+        }
+        runScope.launch {
+            try {
+                applyEchoCancellation(currentRoom, enabled)
+                call.resolve()
+            } catch (error: Exception) {
+                call.reject("native_call_media_echo_failed", error)
+            }
+        }
+    }
+
+    @PluginMethod
     fun getState(call: PluginCall) {
         val currentRoom = room
         val result = JSObject()
@@ -455,6 +504,7 @@ class NativeCallMediaPlugin : Plugin() {
         result.put("participants", currentRoom?.remoteParticipants?.size ?: 0)
         result.put("muted", muted)
         result.put("speakerOn", speakerOn)
+        result.put("echoCancellation", echoCancellation)
         val capture = captureProcessor
         if (capture != null) {
             val stats = JSObject()

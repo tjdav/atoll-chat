@@ -40,6 +40,7 @@ test('native call media transport forwards join, mute, speaker, and teardown to 
     setMicrophoneMuted: async (opts) => { calls.push(['muted', opts.muted]) },
     setSpeaker: async (opts) => { calls.push(['speaker', opts.enabled]) },
     setNoiseCancellation: async (opts) => { calls.push(['noise', opts.enabled]) },
+    setEchoCancellation: async (opts) => { calls.push(['echo', opts.enabled]) },
     stop: async () => { calls.push(['stop']) },
     getState: async () => ({ connected: true })
   }
@@ -50,6 +51,7 @@ test('native call media transport forwards join, mute, speaker, and teardown to 
     speakerOn: true,
     useGigaEdge: true,
     noiseCancellation: false,
+    echoCancellation: false,
     onPeerState: (key, state) => states.push([key, state])
   })
 
@@ -60,7 +62,8 @@ test('native call media transport forwards join, mute, speaker, and teardown to 
     muted: true,
     speakerOn: true,
     useGigaEdge: true,
-    noiseCancellation: false
+    noiseCancellation: false,
+    echoCancellation: false
   }])
   assert.equal(transport.native, true)
   assert.deepEqual(transport.getLocalStream(), null)
@@ -69,6 +72,7 @@ test('native call media transport forwards join, mute, speaker, and teardown to 
   assert.equal(transport.setAudioMuted(false), false)
   assert.equal(await transport.setSpeaker(false), false)
   assert.equal(await transport.setNoiseCancellation(true), true)
+  assert.equal(await transport.setEchoCancellation(true), true)
   assert.equal(await transport.addLocalTrack({}), false)
   assert.equal(await transport.switchCamera(), false)
   transport.closeAll()
@@ -81,11 +85,13 @@ test('native call media transport forwards join, mute, speaker, and teardown to 
       muted: true,
       speakerOn: true,
       useGigaEdge: true,
-      noiseCancellation: false
+      noiseCancellation: false,
+      echoCancellation: false
     }],
     ['muted', false],
     ['speaker', false],
     ['noise', true],
+    ['echo', true],
     ['stop']
   ])
   assert.deepEqual(states, [['self', 'connected'], ['self', 'disconnected']])
@@ -106,6 +112,7 @@ test('call plugin routes Android voice calls through NativeCallMedia by default'
     setMicrophoneMuted: async (opts) => { pluginCalls.push(['muted', opts.muted]) },
     setSpeaker: async (opts) => { pluginCalls.push(['speaker', opts.enabled]) },
     setNoiseCancellation: async (opts) => { pluginCalls.push(['noise', opts.enabled]) },
+    setEchoCancellation: async (opts) => { pluginCalls.push(['echo', opts.enabled]) },
     stop: async () => { pluginCalls.push(['stop']) }
   }
   const values = new Map([
@@ -148,6 +155,7 @@ test('call plugin routes Android voice calls through NativeCallMedia by default'
     assert.equal(api.toggleMute(), true)
     assert.equal(api.toggleSpeaker(), true)
     assert.equal(api.toggleNoiseCancellation(), false)
+    assert.equal(api.toggleEchoCancellation(), false)
     await api.end()
     await new Promise((resolve) => setImmediate(resolve))
 
@@ -158,13 +166,15 @@ test('call plugin routes Android voice calls through NativeCallMedia by default'
       muted: false,
       speakerOn: false,
       useGigaEdge: true,
-      noiseCancellation: true
+      noiseCancellation: true,
+      echoCancellation: true
     }])
     assert.deepEqual(pluginCalls.slice(1), [
       ['speaker', false],
       ['muted', true],
       ['speaker', true],
       ['noise', false],
+      ['echo', false],
       ['stop']
     ])
   } finally {

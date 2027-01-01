@@ -278,6 +278,9 @@ const defaults = {
     isNoiseCancellationEnabled: () => true,
     setNoiseCancellation: () => true,
     subscribe: () => unsubscribe(),
+    isEchoCancellationEnabled: () => true,
+    setEchoCancellation: () => true,
+    subscribeEcho: () => unsubscribe(),
     preload: async () => false,
     prime: () => null,
     acquire: async () => ({
@@ -287,8 +290,10 @@ const defaults = {
       errorName: null,
       state: 'fallback',
       noiseCancellation: true,
+      echoCancellation: true,
       usesAudioContext: false,
       setNoiseCancellation: async () => true,
+      setEchoCancellation: async () => true,
       setReferences: () => {},
       dispose: () => {}
     })
