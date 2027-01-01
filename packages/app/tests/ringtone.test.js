@@ -7,6 +7,7 @@ import { test } from 'node:test'
 
 import {
   BUILTIN_RINGTONE_SOUNDS,
+  RINGBACK_ASSET_PATH,
   RINGTONE_DEFAULT,
   RINGTONE_SYSTEM,
   availableRingtoneSounds,
@@ -14,6 +15,7 @@ import {
   detectCallPlatform,
   fallbackRingtoneSound,
   normalizeRingtoneSound,
+  playWebRingback,
   playWebRingtone,
   ringtoneAssetPath,
   ringtoneOptionLabelKey,
@@ -92,10 +94,17 @@ test('web ringtone playback loops or plays once and cleans up', () => {
   const once = playWebRingtone('default', { loop: false, AudioCtor: FakeAudio })
   assert.equal(once.loop, false)
   assert.equal(playWebRingtone('default', { AudioCtor: null }), null)
+
+  const ringback = playWebRingback('ringback', { loop: true, AudioCtor: FakeAudio })
+  assert.equal(ringback.src, RINGBACK_ASSET_PATH)
+  assert.equal(ringback.loop, true)
+  assert.equal(ringback.paused, false)
+  stopWebRingtone(ringback)
+  assert.equal(ringback.paused, true)
 })
 
 test('canonical WAV assets are present and valid', async () => {
-  const files = ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav']
+  const files = ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav', 'ringtone-ringback.wav']
   for (const name of files) {
     const bytes = await readFile(new URL(`../public/sounds/${name}`, import.meta.url))
     assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${name} is a RIFF file`)
@@ -109,7 +118,7 @@ test('sound sync script generates native copies once and cleans stale files', as
   try {
     const sourceDir = join(root, 'packages', 'app', 'public', 'sounds')
     await mkdir(sourceDir, { recursive: true })
-    for (const name of ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav']) {
+    for (const name of ['notification-message.wav', 'notification-mention.wav', 'ringtone-default.wav', 'ringtone-ringback.wav']) {
       await copyFile(new URL(`../public/sounds/${name}`, import.meta.url), join(sourceDir, name))
     }
     const androidDir = join(root, 'packages', 'capacitor-call-ui', 'android', 'src', 'main', 'res', 'raw')
@@ -124,7 +133,8 @@ test('sound sync script generates native copies once and cleans stale files', as
     assert.deepEqual(result.files, [
       'notification-mention.wav',
       'notification-message.wav',
-      'ringtone-default.wav'
+      'ringtone-default.wav',
+      'ringtone-ringback.wav'
     ])
     assert.equal(androidSoundFileName('notification-message.wav'), 'atoll_notification_message.wav')
     assert.equal(existsSync(join(androidDir, 'atoll_ringtone_stale.wav')), false)

@@ -596,3 +596,84 @@ test('native answered/cancel actions and queued background dismissals clear inco
     assert.ok(events.some((event) => event[0] === 'dismiss' && event[1] === 'native-resumed'))
   })
 })
+
+test('outgoing calls play a web ringback tone and stop it when the callee answers', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) })
+  try {
+    await withAudio(FakeAudio, async () => {
+      await withCapacitor(undefined, async () => {
+        const { socket, handlers } = makeSocket()
+        const preferences = makePreferences({
+          'app:ringtoneEnabled': true,
+          'app:ringtoneSound': 'default',
+          'app:notificationSound': true,
+          'app:notificationVibration': true
+        })
+        const api = await createApi({ preferences, socket })
+        await api.start('r1', 'voice', { callId: 'out-1' })
+        await tick()
+        await tick()
+        const ringback = played.at(-1)
+        assert.equal(ringback?.src, '/sounds/ringtone-ringback.wav')
+        assert.equal(ringback?.loop, true)
+        assert.equal(ringback?.paused, false)
+
+        handlers.get('call.answered')({ call_id: 'out-1', answered_by: 'u2' })
+        await tick()
+        assert.equal(ringback?.paused, true)
+        await api.end()
+      })
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('outgoing calls use the native ringback bridge and stop it on end', async () => {
+  const events = []
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async () => {},
+    startOutgoingRingtone: async () => { events.push('start'); return { handled: true } },
+    stopOutgoingRingtone: async () => { events.push('stop') }
+  }
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) })
+  try {
+    await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+      const { socket } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'default',
+        'app:notificationSound': true,
+        'app:notificationVibration': true
+      })
+      const api = await createApi({ preferences, socket })
+      await api.start('r1', 'voice', { callId: 'out-native' })
+      await tick()
+      await tick()
+      assert.ok(events.includes('start'))
+      await api.end()
+      await tick()
+      assert.ok(events.includes('stop'))
+      assert.equal(events.filter((type) => type === 'stop').length >= 1, true)
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
