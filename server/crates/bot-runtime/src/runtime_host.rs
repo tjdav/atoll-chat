@@ -8,7 +8,7 @@ use crate::server_api::{ApiError, ServerApi};
 use async_trait::async_trait;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
-use bot_proto::crypto::{seal_to_public_key, SETTINGS_INFO};
+use bot_proto::crypto::{open_json, seal_to_public_key, SealedEnvelope, SETTINGS_INFO};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -104,6 +104,70 @@ pub struct RuntimeHost {
     /// When set, all state primitive operations are forced to this scope path
     /// (used to execute migration steps per partition).
     pub forced_scope: Option<String>,
+}
+
+fn decode_room_ciphertext(input: &str) -> Option<Vec<u8>> {
+    URL_SAFE_NO_PAD
+        .decode(input)
+        .or_else(|_| STANDARD.decode(input))
+        .ok()
+}
+
+fn decrypt_message_payload(keys: &BotKeys, ciphertext: Option<&Value>) -> Option<Value> {
+    let encoded = ciphertext?.as_str()?;
+    let raw = decode_room_ciphertext(encoded)?;
+    let envelope: SealedEnvelope = serde_json::from_slice(&raw).ok()?;
+    open_json::<Value>(
+        &keys.command_secret(),
+        b"bot-room-message-v1",
+        &envelope,
+    )
+    .ok()
+}
+
+fn normalized_history_message(keys: &BotKeys, message: &Value) -> Value {
+    let ciphertext = message.get("ciphertext").cloned().unwrap_or(Value::Null);
+    let decrypted_payload = decrypt_message_payload(keys, Some(&ciphertext));
+    let decrypted = decrypted_payload.is_some();
+    let text = decrypted_payload.as_ref().and_then(|payload| match payload {
+        Value::String(text) => Some(text.clone()),
+        Value::Object(object) => object
+            .get("text")
+            .or_else(|| object.get("content"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        _ => None,
+    });
+    let mut attachments = message
+        .get("attachment_ids")
+        .or_else(|| message.get("attachments"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    if attachments.is_null() {
+        if let Some(Value::Object(object)) = decrypted_payload.as_ref() {
+            if let Some(value) = object.get("attachments") {
+                attachments = value.clone();
+            }
+        }
+    }
+    json!({
+        "messageId": message.get("id"),
+        "roomId": message.get("room_id"),
+        "senderId": message.get("sender_id"),
+        "senderType": message.get("sender_type"),
+        "botId": message.get("bot_id"),
+        "epoch": message.get("epoch"),
+        "seq": message.get("seq"),
+        "contentType": message.get("content_type"),
+        "timestamp": message.get("created_at"),
+        "ciphertext": ciphertext,
+        "replyTo": message.get("reply_to"),
+        "attachments": attachments,
+        "deletedAt": message.get("deleted_at").cloned().unwrap_or(Value::Null),
+        "decrypted": decrypted,
+        "text": text,
+        "content": text
+    })
 }
 
 impl RuntimeHost {
@@ -712,21 +776,8 @@ impl Host for RuntimeHost {
             .map_err(map_api_err)?;
         let mut out = Vec::new();
         if let Some(messages) = value.as_array() {
-            for m in messages {
-                out.push(json!({
-                    "messageId": m.get("id"),
-                    "roomId": m.get("room_id"),
-                    "senderId": m.get("sender_id"),
-                    "senderType": m.get("sender_type"),
-                    "botId": m.get("bot_id"),
-                    "epoch": m.get("epoch"),
-                    "seq": m.get("seq"),
-                    "contentType": m.get("content_type"),
-                    "timestamp": m.get("created_at"),
-                    "ciphertext": m.get("ciphertext"),
-                    "replyTo": m.get("reply_to"),
-                    "attachments": m.get("attachment_ids"),
-                }));
+            for message in messages {
+                out.push(normalized_history_message(&self.keys, message));
             }
         }
         Ok(Value::Array(out))
@@ -1039,5 +1090,73 @@ impl Host for RuntimeHost {
             Err(ApiError::Server { status: 404, .. }) => Ok(true),
             Err(e) => Err(map_api_err(e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sealed_message(keys: &BotKeys, payload: Value) -> String {
+        let plaintext = serde_json::to_vec(&payload).unwrap();
+        let envelope = seal_to_public_key(
+            &keys.public_keys().command_pubkey,
+            b"bot-room-message-v1",
+            &plaintext,
+        )
+        .unwrap();
+        let encoded_envelope = serde_json::to_vec(&envelope).unwrap();
+        URL_SAFE_NO_PAD.encode(encoded_envelope)
+    }
+
+    fn history_row(ciphertext: String) -> Value {
+        json!({
+            "id": "msg_1",
+            "room_id": "room_1",
+            "sender_id": "bot_1",
+            "sender_type": "bot",
+            "bot_id": "bot_1",
+            "epoch": 1,
+            "seq": 2,
+            "content_type": "text",
+            "ciphertext": ciphertext,
+            "reply_to": null,
+            "attachment_ids": null,
+            "created_at": "2027-01-01T00:00:00Z",
+            "deleted_at": null
+        })
+    }
+
+    #[test]
+    fn history_normalization_decrypts_bot_command_sealed_messages_locally() {
+        let keys = BotKeys::generate();
+        let ciphertext = sealed_message(
+            &keys,
+            json!({"text": "hello room", "contentType": "text", "attachments": [{"id": "a1"}]}),
+        );
+        let normalized = normalized_history_message(&keys, &history_row(ciphertext));
+        assert_eq!(normalized["messageId"], "msg_1");
+        assert_eq!(normalized["decrypted"], true);
+        assert_eq!(normalized["text"], "hello room");
+        assert_eq!(normalized["content"], "hello room");
+        assert_eq!(normalized["attachments"][0]["id"], "a1");
+        assert!(normalized["deletedAt"].is_null());
+    }
+
+    #[test]
+    fn history_normalization_keeps_opaque_or_foreign_ciphertext_unmodified() {
+        let keys = BotKeys::generate();
+        let other = BotKeys::generate();
+        let opaque = URL_SAFE_NO_PAD.encode(b"opaque-mls-ciphertext");
+        let normalized = normalized_history_message(&keys, &history_row(opaque.clone()));
+        assert_eq!(normalized["decrypted"], false);
+        assert!(normalized["text"].is_null());
+        assert!(normalized["content"].is_null());
+        assert_eq!(normalized["ciphertext"], opaque);
+
+        let foreign = sealed_message(&other, json!({"text": "not for this bot"}));
+        let normalized_foreign = normalized_history_message(&keys, &history_row(foreign));
+        assert_eq!(normalized_foreign["decrypted"], false);
+        assert!(normalized_foreign["text"].is_null());
     }
 }
