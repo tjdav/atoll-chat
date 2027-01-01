@@ -2263,9 +2263,21 @@ mod tests {
             Ok(json!({"version": 1}))
         }
         async fn state_delete(&self, _s: &str, _n: &str, _k: &str, _iv: Option<i64>) -> Result<Value, ExecError> { Ok(Value::Null) }
-        async fn state_list(&self, _s: &str, _n: &str, _p: Option<&str>, _l: i64) -> Result<Value, ExecError> { Ok(json!([])) }
+        async fn state_list(&self, _s: &str, _n: &str, prefix: Option<&str>, limit: i64) -> Result<Value, ExecError> {
+            let state = self.state.lock().unwrap();
+            let mut entries: Vec<Value> = state
+                .iter()
+                .filter(|(key, _)| prefix.map(|p| key.starts_with(p)).unwrap_or(true))
+                .map(|(key, value)| json!({"key": key, "value": value, "version": 1}))
+                .collect();
+            entries.sort_by(|a, b| a["key"].as_str().cmp(&b["key"].as_str()));
+            entries.truncate(limit.max(0) as usize);
+            Ok(Value::Array(entries))
+        }
         async fn state_transaction(&self, _ops: Vec<Value>) -> Result<Value, ExecError> { Ok(json!({})) }
-        async fn get_setting(&self, key: &str, _sk: &str, _si: &str) -> Result<Value, ExecError> { Ok(json!({"key": key})) }
+        async fn get_setting(&self, key: &str, _sk: &str, _si: &str) -> Result<Value, ExecError> {
+            Ok(self.state.lock().unwrap().get(key).cloned().unwrap_or(Value::Null))
+        }
         async fn write_setting(&self, key: &str, _sk: &str, _si: &str, v: Value) -> Result<Value, ExecError> { Ok(json!({"key": key, "value": v})) }
         async fn post_message(&self, room_id: &str, text: &str, _ct: &str, _rt: Option<&str>) -> Result<Value, ExecError> {
             self.calls.lock().unwrap().push(format!("post:{room_id}:{text}"));
@@ -2287,7 +2299,10 @@ mod tests {
         async fn history_read(&self, _r: &str, _l: i64, _f: Value) -> Result<Value, ExecError> { Ok(json!([])) }
         async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> { Ok(json!({"userId": id})) }
         async fn ledger_append(&self, _s: &str, _e: Value) -> Result<Value, ExecError> { Ok(json!({"seq": 1})) }
-        async fn http_fetch(&self, _r: Value) -> Result<Value, ExecError> { Ok(json!({})) }
+        async fn http_fetch(&self, request: Value) -> Result<Value, ExecError> {
+            self.calls.lock().unwrap().push(format!("http:{}", request["url"]));
+            Ok(json!({"status": 200, "body": request["url"]}))
+        }
         async fn llm_complete(&self, _r: Value) -> Result<Value, ExecError> { Ok(json!({"text": "stub"})) }
         async fn queue_for_operator(&self, key: &str, _p: Value, _t: Value) -> Result<Value, ExecError> { Ok(json!({"requestId": key})) }
         async fn await_ack(&self, key: &str, _ms: i64) -> Result<Value, ExecError> { Ok(json!({"ackId": key})) }
@@ -2670,4 +2685,136 @@ mod tests {
         assert_eq!(host.state.lock().unwrap().get("k"), Some(&json!("v")));
     }
 
+
+    async fn run_command_children(children: Value, host: &TestHost, vars: &mut Value) -> Result<RunOutcome, ExecError> {
+        let ast_value = json!({
+            "schemaVersion": "1.0",
+            "nodes": [{
+                "id": "cmd",
+                "type": "expose-command",
+                "config": {"name": "run"},
+                "children": children
+            }]
+        });
+        let ast = parse_ast(&ast_value, 200, 16).expect("ast parses");
+        let mut ctx = default_context(
+            json!({}),
+            json!({}),
+            json!({"id": "u1", "roles": ["owner"]}),
+            "room_1".into(),
+            None,
+            None,
+            None,
+        );
+        for (key, value) in vars.as_object().cloned().unwrap_or_default() {
+            ctx.vars.insert(key, value);
+        }
+        let mut interp = Interpreter::new(500);
+        interp.run_nodes(&ast.nodes[0].children, &mut ctx, host, false).await
+    }
+
+    #[tokio::test]
+    async fn promoted_primitives_execute_deterministically() {
+        let host = TestHost::default();
+
+        // Threshold hysteresis + reset.
+        let mut vars = json!({});
+        let outcome = run_command_children(json!([
+            {"id": "t1", "type": "threshold", "config": {"value": 9, "threshold": 8, "hysteresis": 2, "resetBelow": 5, "key": "metric"}},
+            {"id": "t2", "type": "threshold", "config": {"value": 6, "threshold": 8, "hysteresis": 2, "resetBelow": 5, "key": "metric"}},
+            {"id": "t3", "type": "threshold", "config": {"value": 5, "threshold": 8, "hysteresis": 2, "resetBelow": 5, "key": "metric"}}
+        ]), &host, &mut vars).await.unwrap();
+        assert_eq!(outcome.result["triggered"], false);
+        assert_eq!(host.state.lock().unwrap()["metric"], json!(false));
+
+        // Loop bound + child execution.
+        let outcome = run_command_children(json!([
+            {"id": "loop", "type": "loop", "config": {"maxIterations": 3}, "children": [
+                {"id": "avg", "type": "compute", "config": {"op": "average", "args": [2, 4, 6]}}
+            ]}
+        ]), &host, &mut vars).await.unwrap();
+        assert_eq!(outcome.result, json!({"iterations": 3, "result": 4.0}));
+
+        // Phase state machine transitions.
+        let outcome = run_command_children(json!([
+            {"id": "p1", "type": "phase", "config": {"key": "game", "initial": "idle", "event": "boot", "transitions": {"idle": {"boot": "running"}}}},
+            {"id": "p2", "type": "phase", "config": {"key": "game", "initial": "idle", "event": "stop", "transitions": {"running": {"stop": "done"}}}}
+        ]), &host, &mut vars).await.unwrap();
+        assert_eq!(outcome.result, json!({"phase": "done", "previous": "running", "changed": true}));
+        assert_eq!(host.state.lock().unwrap()["game"], json!("done"));
+
+        // State query prefix + filter + limit.
+        host.state.lock().unwrap().insert("alpha".into(), json!({"status": "ok", "n": 1}));
+        host.state.lock().unwrap().insert("beta".into(), json!({"status": "skip", "n": 2}));
+        host.state.lock().unwrap().insert("alpine".into(), json!({"status": "ok", "n": 3}));
+        let outcome = run_command_children(json!([
+            {"id": "query", "type": "state-query", "config": {"scope": "bot", "namespace": "main", "prefix": "al", "filter": {"status": "ok"}, "limit": 1}}
+        ]), &host, &mut vars).await.unwrap();
+        assert_eq!(outcome.result.as_array().unwrap().len(), 1);
+        assert_eq!(outcome.result[0]["key"], "alpha");
+
+        // Seeded generate is stable and bounded.
+        let a = run_command_children(json!([
+            {"id": "gen", "type": "generate", "config": {"op": "integer", "seed": "seed-1", "min": 1, "max": 10}}
+        ]), &host, &mut vars).await.unwrap().result;
+        let b = run_command_children(json!([
+            {"id": "gen", "type": "generate", "config": {"op": "integer", "seed": "seed-1", "min": 1, "max": 10}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(a, b);
+        assert!((1..=10).contains(&a.as_i64().unwrap()));
+        let pick = run_command_children(json!([
+            {"id": "gen", "type": "generate", "config": {"op": "pick", "seed": "seed-2", "items": ["x", "y", "z"]}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert!(["x", "y", "z"].contains(&pick.as_str().unwrap()));
+
+        // Compute aggregates.
+        for (op, expected) in [("sum", 6.0), ("min", 1.0), ("max", 3.0), ("average", 2.0)] {
+            let result = run_command_children(json!([
+                {"id": "calc", "type": "compute", "config": {"op": op, "args": [1, 2, 3]}}
+            ]), &host, &mut vars).await.unwrap().result;
+            assert_eq!(result.as_f64().unwrap(), expected, "compute {op}");
+        }
+
+        // OAuth token reads stored setting and fails clearly when absent.
+        let mut oauth_vars = json!({});
+        let missing = run_command_children(json!([
+            {"id": "oauth", "type": "oauth-token", "config": {"settingKey": "provider_token", "provider": "github", "scope": "bot"}}
+        ]), &host, &mut oauth_vars).await;
+        assert!(missing.is_err());
+        host.state.lock().unwrap().insert("provider_token".into(), json!("tok-123"));
+        let outcome = run_command_children(json!([
+            {"id": "oauth", "type": "oauth-token", "config": {"settingKey": "provider_token", "provider": "github", "scope": "bot"}}
+        ]), &host, &mut oauth_vars).await.unwrap();
+        assert_eq!(outcome.result["accessToken"], "tok-123");
+
+        // Calendar checks weekday/weekend/holiday rules.
+        let business = run_command_children(json!([
+            {"id": "cal", "type": "calendar-check", "config": {"date": "2027-01-04", "holidays": ["2027-01-01"]}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(business, json!({"date": "2027-01-04", "weekday": 0, "isBusinessDay": true}));
+        let holiday = run_command_children(json!([
+            {"id": "cal", "type": "calendar-check", "config": {"date": "2027-01-01", "holidays": ["2027-01-01"]}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(holiday["isBusinessDay"], false);
+        let weekend = run_command_children(json!([
+            {"id": "cal", "type": "calendar-check", "config": {"date": "2027-01-02"}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(weekend["isBusinessDay"], false);
+
+        // Multi-source reconcile reports disagreement with request URLs.
+        let reconcile = run_command_children(json!([
+            {"id": "reconcile", "type": "multi-source-reconcile", "config": {"urls": ["https://a.example/data", "https://b.example/data"]}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(reconcile["agree"], false);
+        assert_eq!(reconcile["count"], 2);
+        assert_eq!(reconcile["results"][0]["body"], "https://a.example/data");
+
+        // Stream subscription returns a stable registration record.
+        let stream = run_command_children(json!([
+            {"id": "stream", "type": "stream-subscribe", "config": {"streamId": "updates", "filter": {"room": "room_1"}}}
+        ]), &host, &mut vars).await.unwrap().result;
+        assert_eq!(stream["streamId"], "updates");
+        assert_eq!(stream["subscribed"], true);
+        assert_eq!(stream["filter"]["room"], "room_1");
+    }
 }

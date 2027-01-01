@@ -1191,19 +1191,8 @@ impl RuntimeEngine {
                 }
             }
             _ if event_type.starts_with("room.") => {
-                let event_name = event_type.strip_prefix("room.").unwrap_or(event_type);
                 for node in &ast.nodes {
-                    if node.kind != "room-event" {
-                        continue;
-                    }
-                    let applies = match node.config.get("events").and_then(Value::as_array) {
-                        Some(list) if !list.is_empty() => list.iter().any(|value| {
-                            value.as_str() == Some(event_name)
-                                || value.as_str() == Some(event_type)
-                        }),
-                        _ => true,
-                    };
-                    if applies {
+                    if matches_room_event(node, event_type) {
                         roots.push(node.clone());
                     }
                 }
@@ -1467,6 +1456,19 @@ fn runtime_failure_details(err: &RuntimeError) -> (&'static str, String) {
         RuntimeError::WebSocket(_) => "websocket_error",
     };
     (code, err.to_string().chars().take(512).collect())
+}
+
+fn matches_room_event(node: &AstNode, event_type: &str) -> bool {
+    if node.kind != "room-event" {
+        return false;
+    }
+    let event_name = event_type.strip_prefix("room.").unwrap_or(event_type);
+    match node.config.get("events").and_then(Value::as_array) {
+        Some(list) if !list.is_empty() => list.iter().any(|value| {
+            value.as_str() == Some(event_name) || value.as_str() == Some(event_type)
+        }),
+        _ => true,
+    }
 }
 
 fn find_node<'a>(nodes: &'a [AstNode], id: &str) -> Option<&'a AstNode> {
@@ -1981,5 +1983,37 @@ mod tests {
             engine.keystore.data().bots["bot_1"].active_version.as_deref(),
             Some("2.0.0")
         );
+    }
+
+    #[test]
+    fn room_event_trigger_matches_configured_events() {
+        let node = crate::ast::AstNode {
+            id: "welcome".into(),
+            kind: "room-event".into(),
+            config: json!({"events": ["member_added"]}),
+            children: vec![],
+            ports: HashMap::new(),
+            disabled: false,
+        };
+        assert!(matches_room_event(&node, "room.member_added"));
+        assert!(!matches_room_event(&node, "room.member_removed"));
+        let all_events = crate::ast::AstNode {
+            id: "all".into(),
+            kind: "room-event".into(),
+            config: json!({}),
+            children: vec![],
+            ports: HashMap::new(),
+            disabled: false,
+        };
+        assert!(matches_room_event(&all_events, "room.topic_changed"));
+        let non_trigger = crate::ast::AstNode {
+            id: "other".into(),
+            kind: "post-response".into(),
+            config: json!({}),
+            children: vec![],
+            ports: HashMap::new(),
+            disabled: false,
+        };
+        assert!(!matches_room_event(&non_trigger, "room.member_added"));
     }
 }
