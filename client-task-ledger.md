@@ -13,7 +13,7 @@ or modify the server's ledger.
 
 | Status | Count |
 |---|---|
-| Pending | 2 |
+| Pending | 3 |
 | Done | 55 |
 | Blocked | 0 |
 
@@ -68,6 +68,7 @@ or modify the server's ledger.
 | C-INFRA-25 | Establish Playwright Fixture Infrastructure and Resolve WASM CSP | done | C-INFRA-9, C-CHAT-8, C-INFRA-23, C-CHAT-7 | component-smoke |
 | C-AUTH-3b2 | Register Form Wiring & ALTCHA Integration | pending | C-AUTH-3b, C-AUTH-1 | component-smoke |
 | C-AUTH-3b3 | Recovery Code Display & Confirmation Screen | pending | C-AUTH-3b2 | component-smoke |
+| C-CALL-IOS-NATIVE | iOS Native Call Media (LiveKit Swift + GigaEdge) | pending | — | native-ios |
 | C-AUTH-4 | Session Persistence & Boot Sequence | done | C-AUTH-3a, C-INFRA-3 | unit-smoke, component-auth |
 | C-AUTH-5 | Account Recovery Flow and Session Revocation | done | C-AUTH-3a | — |
 | C-CHAT-1 | Messenger Shell & Three-Panel Layout | done | C-INFRA-2, C-INFRA-5 | unit-smoke, component-smoke |
@@ -242,6 +243,19 @@ Every future plugin task creates `packages/app/docs/plugins/<plugin>.md` in the 
 | CF-007 | C-INFRA-24 | Documentation bug (LLM reference omits `client.config` in plugin example) | T4 | filed-upstream; client-mitigated-by-architecture |
 
 ## Notes
+
+- **C-CALL-IOS-NATIVE — iOS Native Call Media (LiveKit Swift + GigaEdge): pending, not started**
+  - **Why:** Android voice calls now use the native LiveKit Android SDK + native GigaEdge capture processing (PR #1219) to eliminate WebView/WASM audio choppiness. iOS still uses WKWebView `livekit-client` + WASM GigaEdge, `CallAudioPlugin` (`AVAudioSession`) and `CallUIPlugin` (PushKit/CallKit). Native iOS is required for parity, reliable background audio, and to avoid WASM GigaEdge CPU load on older iPhones.
+  - **Verified SDK facts (2027-01-01):**
+    - LiveKit Swift `LiveKitClient` 2.21.0 (CocoaPods, iOS 13+) supports `AudioManager.shared.capturePostProcessingDelegate` (`AudioCustomProcessingDelegate`) and VoiceProcessingIO AEC.
+    - GigaEdge iOS `gigaedge-enhance-ios-v1.0.0.zip` (sha256 `ad94a1aead49af79b8ded60207c775ee199131d18174d9e0d541673cc2948e40`) ships `EnhanceAudioKit.xcframework` with `EnhanceProcessor(sampleRate:features:)`, `process(input:output:)`, models `quality48`, `hybrid48`, `fast8`, and minimum iOS 15.0 (app Podfile is already 16.4, so no deployment-target bump needed).
+  - **Integration issues to remember:**
+    - `CallUIPlugin` CallKit `didActivate` sets `.playAndRecord`/`.voiceChat`, and `CallAudioPlugin.setSpeaker` configures `AVAudioSession`. On native iOS calls LiveKit `AudioManager` should own the session and speaker route; the JS side must skip `CallAudioPlugin` routing when the native transport is active.
+    - GigaEdge runs as a capture post-processor after LiveKit/WebRTC AEC: convert float32 buffers (int16 scale, same as Android), preallocate output, bypass on processor-init failure, and expose frame/low-performance stats via `getState()`.
+    - Add iOS-only GigaEdge download/checksum/staging (must not download on Android-only builds), Podspec `LiveKitClient` dependency + vendored XCFramework/model bundles, third-party notices, and config tests.
+    - Keep `atoll_native_call_media` **off by default on iOS** until a device test confirms smooth audio and background behavior (unlike Android, where it is default-on with a kill switch).
+  - **Verification constraints:** No Mac/Xcode/iPhone and no iOS signing/TestFlight pipeline are available yet. `build-native.yml`'s `mobile-ios` job only builds an unsigned simulator app on `macos-latest` (via `workflow_dispatch` with `inputs.macos=true`), which can verify Swift/Pod compile and link. Linux-side JS unit tests cover bridge routing/fallback. Real call audio and backgrounding must be validated on an iPhone with a signed build by someone on the team before enabling by default.
+  - **Source of truth for the JS bridge contract:** `packages/app/src/lib/calls/native-call-media.js` (methods `start`, `stop`, `getState`, `setMicrophoneMuted`, `setSpeaker`, `setNoiseCancellation`, `isAvailable`).
 
 - **C-INFRA-7b Deliverables:**
   - Implemented `createStateStore({ initialState })` and `DEFAULT_SHELL_STATE` in `packages/app/src/lib/state/index.js` featuring Proxy-backed `$state` reactivity, subscriber notifications with `(newValue, oldValue)`, `{ signal }` auto-cleanup, `getSnapshot()`, `reset()`, and property deletion subscriber triggers.
