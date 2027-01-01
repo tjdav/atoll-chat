@@ -498,7 +498,12 @@ impl Interpreter {
                     .unwrap_or_default();
                 let ok = actor_roles.iter().any(|r| {
                     let s = r.as_str().unwrap_or("");
-                    s == role || (role == "member" && !s.is_empty())
+                    match role {
+                        "owner" => s == "owner",
+                        "admin" => matches!(s, "owner" | "admin"),
+                        "member" => !s.is_empty(),
+                        _ => s == role,
+                    }
                 });
                 Ok(RunOutcome::completed(json!(ok)))
             }

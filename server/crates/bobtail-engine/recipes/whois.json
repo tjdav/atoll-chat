@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.0",
+  "id": "whois",
+  "version": "1.0.0",
+  "label": "Who Is",
+  "description": "Looks up public metadata for a user or bot ID.",
+  "category": "utility",
+  "tags": [
+    "lookup",
+    "profile",
+    "whois",
+    "user",
+    "utility"
+  ],
+  "intents": [
+    "look up a user",
+    "who is this user",
+    "show user metadata",
+    "find user info",
+    "whois user"
+  ],
+  "translations": {
+    "en": {
+      "label": "Who Is",
+      "description": "Looks up public metadata for a user or bot ID.",
+      "intents": [
+        "look up a user",
+        "who is this user",
+        "show user metadata",
+        "find user info",
+        "whois user"
+      ]
+    },
+    "fr": {
+      "label": "Qui est-ce",
+      "description": "Recherche les métadonnées publiques d'un utilisateur ou d'un bot.",
+      "intents": [
+        "chercher un utilisateur",
+        "qui est cet utilisateur",
+        "afficher les métadonnées",
+        "trouver un utilisateur",
+        "fiche utilisateur"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "read_metadata"
+  ],
+  "handlers": {
+    "whois": {
+      "type": "expose-command",
+      "config": {
+        "name": "whois",
+        "description": "Look up public metadata for a user or bot",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "userId"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "lookup-profile",
+          "type": "lookup-user",
+          "config": {
+            "userId": "{{ctx.command.args.userId}}",
+            "as": "profile"
+          }
+        },
+        {
+          "id": "reply-whois",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.profile.userId}} — bot: {{ctx.vars.profile.isBot}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Requires read_metadata grant.",
+    "User display names are not exposed because they are encrypted server-side."
+  ]
+}

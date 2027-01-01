@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0",
+  "id": "react-command",
+  "version": "1.0.0",
+  "label": "React",
+  "description": "Adds an emoji reaction to a message.",
+  "category": "utility",
+  "tags": [
+    "react",
+    "emoji",
+    "reaction",
+    "utility"
+  ],
+  "intents": [
+    "react to a message",
+    "add a reaction",
+    "put an emoji on a message",
+    "react with emoji",
+    "message reaction"
+  ],
+  "translations": {
+    "en": {
+      "label": "React",
+      "description": "Adds an emoji reaction to a message.",
+      "intents": [
+        "react to a message",
+        "add a reaction",
+        "put an emoji on a message",
+        "react with emoji",
+        "message reaction"
+      ]
+    },
+    "fr": {
+      "label": "Réagir",
+      "description": "Ajoute une réaction emoji à un message.",
+      "intents": [
+        "réagir à un message",
+        "ajouter une réaction",
+        "mettre un emoji sur un message",
+        "réagir avec un emoji",
+        "réaction de message"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "post_reaction",
+    "read_content"
+  ],
+  "handlers": {
+    "react": {
+      "type": "expose-command",
+      "config": {
+        "name": "react",
+        "description": "Add a reaction to a message",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "messageId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "emoji": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "messageId",
+            "emoji"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "add-reaction",
+          "type": "react",
+          "config": {
+            "messageId": "{{ctx.command.args.messageId}}",
+            "emoji": "{{ctx.command.args.emoji}}",
+            "op": "add"
+          }
+        },
+        {
+          "id": "reply-react",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Reacted with {{ctx.command.args.emoji}}."
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Requires post_reaction and read_content grants.",
+    "The confirmation is private to the invoker."
+  ]
+}

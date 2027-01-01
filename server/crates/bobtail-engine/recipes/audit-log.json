@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "id": "audit-log",
+  "version": "1.0.0",
+  "label": "Audit Log",
+  "description": "Appends an entry to a room audit ledger.",
+  "category": "utility",
+  "tags": [
+    "audit",
+    "ledger",
+    "log",
+    "utility"
+  ],
+  "intents": [
+    "write an audit entry",
+    "add to the audit log",
+    "log an event",
+    "audit log entry",
+    "record an audit note"
+  ],
+  "translations": {
+    "en": {
+      "label": "Audit Log",
+      "description": "Appends an entry to a room audit ledger.",
+      "intents": [
+        "write an audit entry",
+        "add to the audit log",
+        "log an event",
+        "audit log entry",
+        "record an audit note"
+      ]
+    },
+    "fr": {
+      "label": "Journal d'audit",
+      "description": "Ajoute une entrée à un journal d'audit du salon.",
+      "intents": [
+        "écrire une entrée d'audit",
+        "ajouter au journal d'audit",
+        "enregistrer un événement",
+        "entrée du journal d'audit",
+        "noter un audit"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "audit": {
+      "type": "expose-command",
+      "config": {
+        "name": "audit",
+        "description": "Append an audit entry",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "entry": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "entry"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "append-audit",
+          "type": "ledger-append",
+          "config": {
+            "streamId": "room-audit",
+            "entry": {
+              "entry": "{{ctx.command.args.entry}}",
+              "actor": "{{ctx.actor.id}}"
+            }
+          }
+        },
+        {
+          "id": "reply-audit",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Audit entry appended."
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Ledger entries are hash-chained by the server.",
+    "Confirmation is private to the invoker."
+  ]
+}

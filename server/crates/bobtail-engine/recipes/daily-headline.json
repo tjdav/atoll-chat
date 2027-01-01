@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "1.0",
+  "id": "daily-headline",
+  "version": "1.0.0",
+  "label": "Daily Headline",
+  "description": "Fetches a JSON headline on a cron schedule and posts its title.",
+  "category": "integration",
+  "tags": [
+    "headline",
+    "schedule",
+    "http",
+    "news"
+  ],
+  "intents": [
+    "daily headline",
+    "fetch a headline every day",
+    "post a daily headline",
+    "headline reminder",
+    "news headline daily"
+  ],
+  "translations": {
+    "en": {
+      "label": "Daily Headline",
+      "description": "Fetches a JSON headline on a cron schedule and posts its title.",
+      "intents": [
+        "daily headline",
+        "fetch a headline every day",
+        "post a daily headline",
+        "headline reminder",
+        "news headline daily"
+      ]
+    },
+    "fr": {
+      "label": "Titre du jour",
+      "description": "Récupère un titre JSON selon une planification cron et le publie dans le salon.",
+      "intents": [
+        "titre du jour",
+        "récupérer un titre chaque jour",
+        "publier un titre quotidien",
+        "rappel de titre",
+        "titre d'actualité quotidien"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_schedules",
+    "network_http",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "endpoint",
+      "type": "string",
+      "question": "Which JSON endpoint returns a headline title?",
+      "required": false,
+      "default": "https://example.com/headline.json",
+      "hint": "The endpoint must return JSON with a title string field."
+    },
+    {
+      "name": "cron",
+      "type": "string",
+      "question": "When should the headline fire?",
+      "required": false,
+      "default": "0 9 * * *",
+      "hint": "Five-field cron expression."
+    },
+    {
+      "name": "timezone",
+      "type": "string",
+      "question": "Which timezone should the schedule use?",
+      "required": false,
+      "default": "UTC",
+      "hint": "IANA timezone name."
+    }
+  ],
+  "handlers": {
+    "headline": {
+      "type": "schedule-task",
+      "config": {
+        "name": "daily-headline",
+        "schedule": {
+          "kind": "recurring",
+          "when": "{cron}",
+          "timezone": "{timezone}",
+          "catchup": "skip"
+        },
+        "scope": "room"
+      },
+      "children": [
+        {
+          "id": "fetch-headline",
+          "type": "http-fetch",
+          "config": {
+            "url": "{endpoint}",
+            "method": "GET",
+            "responseType": "json",
+            "timeoutMs": 5000,
+            "as": "headline"
+          }
+        },
+        {
+          "id": "post-headline",
+          "type": "post-response",
+          "config": {
+            "text": "📰 {{ctx.vars.headline.body.title}}",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The endpoint must return JSON with a title string field.",
+    "Missed fires are skipped by default.",
+    "Outbound requests go through the server proxy and manifest allowlist."
+  ]
+}
