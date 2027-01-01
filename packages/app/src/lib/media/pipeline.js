@@ -66,7 +66,11 @@ export async function processAttachment(file, options = {}) {
     thumbnailMimeType: null,
     thumbnailSource: null,
     poster: null,
-    quality: 'original'
+    quality: 'original',
+    videoCodec: null,
+    audioCodec: null,
+    retainedOriginal: false,
+    fallbackAvailable: false
   }
 
   let metadataThumbnails = []
@@ -118,7 +122,11 @@ export async function processAttachment(file, options = {}) {
         mimeType: out.mimeType,
         width: out.width ?? result.width,
         height: out.height ?? result.height,
-        quality: 'transcoded'
+        quality: out.retainedOriginal ? 'original' : 'transcoded',
+        videoCodec: out.videoCodec ?? null,
+        audioCodec: out.audioCodec ?? null,
+        retainedOriginal: Boolean(out.retainedOriginal),
+        fallbackAvailable: Boolean(out.fallbackAvailable)
       })
     } catch (err) {
       if (isAbortError(err)) throw err

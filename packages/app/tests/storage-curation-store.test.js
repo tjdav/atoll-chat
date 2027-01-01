@@ -52,6 +52,8 @@ test('attachment metadata round-trips through the row mapping', () => {
     thumbnailData: 'data:image/jpeg;base64,/9j/AA==',
     roomId: 'r1',
     videoPreset: 'high',
+    videoCodec: 'avc',
+    audioCodec: 'aac',
     variants: [{
       preset: 'small',
       serverAttachmentId: 's-small',
@@ -79,6 +81,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(row.thumbnail_mime_type, 'image/webp')
   assert.equal(row.thumbnail_data, 'data:image/jpeg;base64,/9j/AA==')
   assert.equal(row.video_preset, 'high')
+  assert.equal(row.video_codec, 'avc')
+  assert.equal(row.audio_codec, 'aac')
   assert.equal(JSON.parse(row.variants)[0].preset, 'small')
 
   const restored = toAttachmentMeta(row)
@@ -92,6 +96,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(restored.thumbnailMimeType, 'image/webp')
   assert.equal(restored.thumbnailData, 'data:image/jpeg;base64,/9j/AA==')
   assert.equal(restored.videoPreset, 'high')
+  assert.equal(restored.videoCodec, 'avc')
+  assert.equal(restored.audioCodec, 'aac')
   assert.equal(restored.variants[0].preset, 'small')
   assert.equal(restored.variants[0].serverAttachmentId, 's-small')
   assert.equal(restored.createdAt, 12345)

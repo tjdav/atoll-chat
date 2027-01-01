@@ -188,6 +188,8 @@ test('attachment variant manifests and update envelopes round-trip', () => {
     mimeType: 'video/mp4',
     encrypted: true,
     videoBitrate: 1000000,
+    videoCodec: 'VP9',
+    audioCodec: 'Opus',
     extra: 'drop'
   }
   const wire = encodeMessage('clip', {
@@ -199,11 +201,15 @@ test('attachment variant manifests and update envelopes round-trip', () => {
       paddedSize: 2097152,
       mimeType: 'video/mp4',
       videoPreset: 'high',
+      videoCodec: 'avc',
+      audioCodec: 'aac',
       variants: [variant]
     }]
   })
   const decoded = decodeMessage(wire)
   assert.equal(decoded.attachments[0].videoPreset, 'high')
+  assert.equal(decoded.attachments[0].videoCodec, 'avc')
+  assert.equal(decoded.attachments[0].audioCodec, 'aac')
   assert.deepEqual(decoded.attachments[0].variants, [{
     preset: 'small',
     serverAttachmentId: 'srv-small',
@@ -215,7 +221,9 @@ test('attachment variant manifests and update envelopes round-trip', () => {
     encryptedSize: 525000,
     inputKey: 'key-small',
     encrypted: true,
-    videoBitrate: 1000000
+    videoBitrate: 1000000,
+    videoCodec: 'vp9',
+    audioCodec: 'opus'
   }].map((entry) => Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined))))
 
   const update = decodeMessage(encodeMessage('', {

@@ -2972,6 +2972,8 @@ export default definePlugin({
           ? JSON.stringify(meta.variants)
           : null,
         video_preset: meta.videoPreset ?? null,
+        video_codec: meta.videoCodec ?? null,
+        audio_codec: meta.audioCodec ?? null,
         created_at: meta.createdAt ?? meta.downloadedAt ?? null,
         downloaded_at: meta.downloadedAt ?? null
       })
@@ -2998,6 +3000,8 @@ export default definePlugin({
         messageId: row.message_id || null,
         variants: parseStoredVariants(row.variants),
         videoPreset: row.video_preset ?? null,
+        videoCodec: row.video_codec ?? null,
+        audioCodec: row.audio_codec ?? null,
         createdAt: row.created_at ?? row.downloaded_at ?? 0
       })
 
@@ -3043,10 +3047,12 @@ export default definePlugin({
         if (!row?.message_id) return null
         const original = await sqlite.repos.messages.get(row.message_id).catch(() => null)
         if (!original) return null
+        const originalRetained = !row.video_preset && Boolean(row.video_codec)
         const incoming = authorizeIncomingVideoVariants({
           senderId,
           originalSenderId: original.sender_id,
           primaryPreset: row.video_preset,
+          originalRetained,
           variants: update.variants
         })
         if (incoming.length === 0) return null
@@ -3943,7 +3949,9 @@ export default definePlugin({
           if (!roomId || !primaryMeta?.id || !source?.file) return
           const primaryIndex = VIDEO_PRESET_LADDER.indexOf(source.preset)
           if (primaryIndex < 0) return
-          const lowerPresets = VIDEO_PRESET_LADDER.slice(primaryIndex + 1)
+          const lowerPresets = source.retainedPrimary
+            ? VIDEO_PRESET_LADDER.slice(primaryIndex)
+            : VIDEO_PRESET_LADDER.slice(primaryIndex + 1)
           if (lowerPresets.length === 0) return
           const status = {
             state: 'preparing',
@@ -3951,7 +3959,7 @@ export default definePlugin({
             done: []
           }
           setVariantStatus(primaryMeta.id, roomId, status)
-          const { PRESETS } = await import('../lib/media/presets.js')
+          const { PRESETS, fileNameForMime } = await import('../lib/media/presets.js')
           const transcodeVideo = instanceContext.media.transcodeVideo
           let smallerSize = Number(primaryMeta.size) || Infinity
           const accumulated = []
@@ -3962,7 +3970,8 @@ export default definePlugin({
               let output = null
               try {
                 output = await transcodeVideo(source.file, preset, {
-                  stripMetadata: instanceContext.settings.get('stripMetadata') !== false
+                  stripMetadata: instanceContext.settings.get('stripMetadata') !== false,
+                  allowRetainedOriginal: false
                 })
               } catch {
                 status.pending = status.pending.filter((value) => value !== preset)
@@ -3979,8 +3988,7 @@ export default definePlugin({
                 continue
               }
               const mimeType = output.mimeType || 'video/mp4'
-              const name = String(primaryMeta.name || source.file.name || 'video.mp4')
-                .replace(/\.[^./\\]+$/, '') + '.mp4'
+              const name = fileNameForMime(primaryMeta.name || source.file.name || 'video.mp4', mimeType)
               let uploaded = null
               try {
                 uploaded = await uploadBlob(roomId, bytes, { name, type: mimeType })
@@ -4007,7 +4015,9 @@ export default definePlugin({
                 width: output.width ?? null,
                 height: output.height ?? null,
                 duration: source.duration ?? null,
-                videoBitrate: Number(PRESETS?.[preset]?.video?.videoBitrate) || 0
+                videoBitrate: Number(PRESETS?.[preset]?.video?.videoBitrate) || 0,
+                videoCodec: output.videoCodec ?? null,
+                audioCodec: output.audioCodec ?? null
               })
               const sqlite = await getSqlite(instanceContext)
               const payload = await writeAttachmentVariants(sqlite, primaryMeta.id, accumulated)
@@ -7196,6 +7206,8 @@ export default definePlugin({
             ...(processed.category === 'video'
               ? {
                   videoPreset: processed.quality === 'transcoded' ? presetName : null,
+                  videoCodec: processed.videoCodec ?? null,
+                  audioCodec: processed.audioCodec ?? null,
                   variants: []
                 }
               : {}),
@@ -7211,13 +7223,18 @@ export default definePlugin({
           blobCache.put(id, bytes, meta.mimeType)
           if (thumbnailBytes) cacheAttachmentThumbnail(id, thumbnailBytes, thumbnailMimeType)
 
-          if (processed.category === 'video' && processed.quality === 'transcoded' && presetName) {
+          const transcodedVideo = processed.category === 'video' && processed.quality === 'transcoded'
+          const retainedVideo = processed.category === 'video' && processed.retainedOriginal === true
+          if (processed.category === 'video' && presetName) {
             const index = VIDEO_PRESET_LADDER.indexOf(presetName)
-            if (index >= 0 && index < VIDEO_PRESET_LADDER.length - 1) {
+            const scheduleTranscoded = transcodedVideo && index >= 0 && index < VIDEO_PRESET_LADDER.length - 1
+            const scheduleRetained = retainedVideo && processed.fallbackAvailable === true && index >= 0
+            if (scheduleTranscoded || scheduleRetained) {
               pendingVideoVariantSources.set(id, {
                 file,
                 preset: presetName,
-                duration: processed.duration ?? meta.duration ?? null
+                duration: processed.duration ?? meta.duration ?? null,
+                retainedPrimary: scheduleRetained
               })
             }
           }

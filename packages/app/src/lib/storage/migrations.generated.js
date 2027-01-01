@@ -651,5 +651,12 @@ ALTER TABLE messages ADD COLUMN bot_signature_valid INTEGER;
 ALTER TABLE attachments ADD COLUMN variants TEXT;
 ALTER TABLE attachments ADD COLUMN video_preset TEXT;
 `
+  },
+  {
+    name: "0033_video_codec_metadata.sql",
+    sql: `-- Container/codec metadata for adaptive video attachments.
+ALTER TABLE attachments ADD COLUMN video_codec TEXT;
+ALTER TABLE attachments ADD COLUMN audio_codec TEXT;
+`
   }
 ])

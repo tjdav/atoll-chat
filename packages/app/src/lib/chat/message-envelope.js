@@ -28,6 +28,8 @@ const MANIFEST_FIELDS = Object.freeze([
   'thumbnailMimeType',
   'variants',
   'videoPreset',
+  'videoCodec',
+  'audioCodec',
   'width',
   'height',
   'duration'
@@ -47,13 +49,27 @@ const VARIANT_FIELDS = Object.freeze([
   'width',
   'height',
   'duration',
-  'videoBitrate'
+  'videoBitrate',
+  'videoCodec',
+  'audioCodec'
 ])
+
+const normalizeCodecName = (value) => {
+  if (typeof value !== 'string') return null
+  const normalized = value.trim().toLowerCase().slice(0, 64)
+  return normalized || null
+}
 
 export function normalizeAttachmentVariant (variant) {
   const out = {}
   for (const field of VARIANT_FIELDS) {
-    if (variant?.[field] !== undefined && variant?.[field] !== null) out[field] = variant[field]
+    if (variant?.[field] === undefined || variant?.[field] === null) continue
+    if (field === 'videoCodec' || field === 'audioCodec') {
+      const codec = normalizeCodecName(variant[field])
+      if (codec) out[field] = codec
+      continue
+    }
+    out[field] = variant[field]
   }
   const preset = String(out.preset ?? '')
   if (!['high', 'balanced', 'small'].includes(preset)) return null
@@ -89,6 +105,11 @@ const pick = (attachment) => {
     if (field === 'variants') {
       const variants = normalizeAttachmentVariants(attachment.variants)
       if (variants.length > 0) manifest.variants = variants
+      continue
+    }
+    if (field === 'videoCodec' || field === 'audioCodec') {
+      const codec = normalizeCodecName(attachment[field])
+      if (codec) manifest[field] = codec
       continue
     }
     manifest[field] = attachment[field]

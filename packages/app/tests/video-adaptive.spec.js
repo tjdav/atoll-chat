@@ -83,7 +83,7 @@ const startFixtureServer = async (ciphertext) => {
   }
 }
 
-const buildAdaptiveFixture = async () => {
+const buildAdaptiveFixture = async ({ primary = {}, variantPresets = ['small', 'balanced'], variantOverrides = {} } = {}) => {
   const video = await readFile(new URL('./fixtures/sample.mp4', import.meta.url))
   const plaintext = new Uint8Array(video.byteLength + 600_000)
   plaintext.set(video)
@@ -100,7 +100,10 @@ const buildAdaptiveFixture = async () => {
     paddedSize: encrypted.paddedSize,
     encryptedSize,
     mimeType: 'video/mp4',
-    encrypted: true
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    encrypted: true,
+    ...(variantOverrides[preset] ?? {})
   })
   const item = {
     id: 'att-adaptive-1',
@@ -118,15 +121,19 @@ const buildAdaptiveFixture = async () => {
     sender: 'You',
     createdAt: Date.now(),
     videoPreset: 'high',
-    variants: [variant('small'), variant('balanced')]
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    variants: variantPresets.map(variant),
+    ...primary
   }
   return { ciphertext: encrypted.ciphertext, item }
 }
 
-const openAdaptiveViewer = async (page, { connection }) => {
-  const { ciphertext, item } = await buildAdaptiveFixture()
+const openAdaptiveViewer = async (page, { connection, fixtureOptions = {}, init = null }) => {
+  const { ciphertext, item } = await buildAdaptiveFixture(fixtureOptions)
   const fixture = await startFixtureServer(ciphertext)
   try {
+    if (typeof init === 'function') await page.addInitScript(init)
     await page.addInitScript((network) => {
       Object.defineProperty(navigator, 'connection', { configurable: true, value: network })
       if (sessionStorage.getItem('atoll_test_token_seeded')) return
@@ -216,6 +223,69 @@ test('video viewer auto starts at the lowest rendition on a cellular connection 
     await expect.poll(() => fixture.requests.some((entry) => entry.id === 'serv-small')).toBe(true)
     expect(fixture.requests.some((entry) => entry.id === 'serv-high')).toBe(false)
     await expect(page.locator('media-viewer-panel .media-viewer__quality')).toHaveValue('auto')
+  } finally {
+    await fixture.close()
+  }
+})
+
+
+test('video viewer skips codecs the device reports unsupported @curation', async ({ page }) => {
+  const fixture = await openAdaptiveViewer(page, {
+    connection: { type: 'wifi', downlink: 100, effectiveType: '4g' },
+    fixtureOptions: {
+      variantOverrides: {
+        balanced: { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' },
+        small: { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' }
+      }
+    },
+    init: () => {
+      const original = HTMLVideoElement.prototype.canPlayType
+      HTMLVideoElement.prototype.canPlayType = function (type) {
+        if (String(type).includes('vp9') || String(type).includes('vp09')) return ''
+        return original.call(this, type)
+      }
+    }
+  })
+  try {
+    await page.locator('media-grid-view button.media-tile[data-kind="video"]').click()
+    const video = page.locator('media-viewer-panel video.media-viewer__preview:not([hidden])')
+    const quality = page.locator('media-viewer-panel .media-viewer__quality')
+    await expect(video).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => fixture.requests.some((entry) => entry.id === 'serv-high')).toBe(true)
+    await expect(quality).toBeVisible()
+    await quality.selectOption('small')
+    await page.waitForTimeout(300)
+    expect(fixture.requests.some((entry) => entry.id === 'serv-balanced' || entry.id === 'serv-small')).toBe(false)
+  } finally {
+    await fixture.close()
+  }
+})
+
+test('video viewer selects a playable variant when the primary codec is unsupported @curation', async ({ page }) => {
+  const fixture = await openAdaptiveViewer(page, {
+    connection: { type: 'wifi', downlink: 100, effectiveType: '4g' },
+    fixtureOptions: {
+      primary: { videoCodec: 'hevc', audioCodec: 'aac' },
+      variantPresets: ['balanced'],
+      variantOverrides: {
+        balanced: { mimeType: 'video/mp4', videoCodec: 'avc', audioCodec: 'aac' }
+      }
+    },
+    init: () => {
+      const original = HTMLVideoElement.prototype.canPlayType
+      HTMLVideoElement.prototype.canPlayType = function (type) {
+        if (String(type).includes('hvc1') || String(type).includes('hev1')) return ''
+        return original.call(this, type)
+      }
+    }
+  })
+  try {
+    await page.locator('media-grid-view button.media-tile[data-kind="video"]').click()
+    const video = page.locator('media-viewer-panel video.media-viewer__preview:not([hidden])')
+    await expect(video).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => fixture.requests.some((entry) => entry.id === 'serv-balanced')).toBe(true)
+    expect(fixture.requests.some((entry) => entry.id === 'serv-high')).toBe(false)
+    await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false)
   } finally {
     await fixture.close()
   }
