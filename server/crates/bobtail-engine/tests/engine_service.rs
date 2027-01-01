@@ -1926,6 +1926,96 @@ async fn production_recipe_only_mode_works_without_external_ai() {
 }
 
 #[tokio::test]
+async fn compile_includes_commands_triggers_and_room_event_handlers() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let recipe = json!({
+        "schemaVersion": "1.0",
+        "id": "event-command-recipe",
+        "version": "1.0.0",
+        "label": "Event and command recipe",
+        "description": "Exercises handlers, commands, triggers, and room-event roots.",
+        "kind": "pure",
+        "target": "capsule",
+        "capabilities": ["read_commands", "read_metadata"],
+        "handlers": {
+            "watch": {
+                "id": "watch-welcome",
+                "type": "room-event",
+                "config": {"events": ["member_added"]},
+                "children": [
+                    {"id": "welcome-reply", "type": "reply-local", "config": {"resultType": "text", "body": "Welcome!"}}
+                ]
+            }
+        },
+        "commands": {
+            "ping": {
+                "id": "ping-command",
+                "type": "expose-command",
+                "config": {"name": "ping", "description": "Ping", "argsSchema": {"type": "object"}},
+                "children": [
+                    {"id": "pong-reply", "type": "reply-local", "config": {"resultType": "text", "body": "pong"}}
+                ]
+            }
+        },
+        "triggers": [{
+            "id": "topic-trigger",
+            "type": "room-event",
+            "config": {"events": ["topic_changed"]},
+            "children": [
+                {"id": "topic-reply", "type": "reply-local", "config": {"resultType": "text", "body": "Topic updated"}}
+            ]
+        }],
+        "ui": {"mode": "none"}
+    });
+    let composition = json!({
+        "kind": "composition",
+        "recipeId": "event-command-recipe",
+        "recipeVersion": "1.0.0",
+        "recipe": recipe,
+        "slots": {},
+        "capabilities": ["read_commands", "read_metadata"],
+        "ui": {"mode": "none"},
+        "provenance": {
+            "recipeId": "event-command-recipe",
+            "recipeVersion": "1.0.0",
+            "mode": "recipe"
+        }
+    });
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composition,
+            "capsuleId": "cap_event_cmd",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    let nodes = compiled["ast"]["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(), 3, "{compiled}");
+    let ping = nodes
+        .iter()
+        .find(|node| node["type"] == "expose-command")
+        .expect("compiled command root");
+    assert_eq!(ping["config"]["name"], "ping");
+    let watched: Vec<&str> = nodes
+        .iter()
+        .filter(|node| node["type"] == "room-event")
+        .filter_map(|node| node["config"]["events"][0].as_str())
+        .collect();
+    assert!(watched.contains(&"member_added"), "{compiled}");
+    assert!(watched.contains(&"topic_changed"), "{compiled}");
+}
+
+#[tokio::test]
 async fn recipe_declarative_ui_template_drives_compiled_source() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),

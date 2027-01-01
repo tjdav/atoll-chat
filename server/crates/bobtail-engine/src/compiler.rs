@@ -99,6 +99,19 @@ fn primitive_instance_to_ast(instance: &Value, path: &str, counter: &mut usize) 
     Ok(Value::Object(node))
 }
 
+fn is_trigger_root(kind: &str) -> bool {
+    matches!(
+        kind,
+        "expose-command"
+            | "watch-pattern"
+            | "schedule-task"
+            | "webhook-receive"
+            | "on-timer"
+            | "session-event"
+            | "room-event"
+    )
+}
+
 pub fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
     let mut nodes = Vec::new();
     let mut counter = 0usize;
@@ -107,10 +120,7 @@ pub fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
             for (name, handler) in map {
                 let node = primitive_instance_to_ast(handler, name, &mut counter)?;
                 let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
-                if !matches!(
-                    kind,
-                    "expose-command" | "watch-pattern" | "schedule-task" | "webhook-receive" | "on-timer" | "session-event"
-                ) {
+                if !is_trigger_root(kind) {
                     return Err(EngineError::Validation(format!(
                         "handler {name} must compile to a trigger root, got {kind}"
                     )));
@@ -119,6 +129,34 @@ pub fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
             }
         }
         _ => return Err(EngineError::Validation("recipe missing handlers".into())),
+    }
+    if let Some(commands) = recipe.get("commands").and_then(Value::as_object) {
+        for (name, command) in commands {
+            let node = primitive_instance_to_ast(command, &format!("commands.{name}"), &mut counter)?;
+            let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
+            if kind != "expose-command" {
+                return Err(EngineError::Validation(format!(
+                    "command {name} must compile to expose-command, got {kind}"
+                )));
+            }
+            nodes.push(node);
+        }
+    }
+    if let Some(triggers) = recipe.get("triggers").and_then(Value::as_array) {
+        for (index, trigger) in triggers.iter().enumerate() {
+            let node = primitive_instance_to_ast(
+                trigger,
+                &format!("triggers[{index}]"),
+                &mut counter,
+            )?;
+            let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
+            if !is_trigger_root(kind) {
+                return Err(EngineError::Validation(format!(
+                    "trigger {index} must compile to a trigger root, got {kind}"
+                )));
+            }
+            nodes.push(node);
+        }
     }
     let ast = json!({
         "schemaVersion": "1.0",
