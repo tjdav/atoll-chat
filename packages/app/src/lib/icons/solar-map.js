@@ -74,6 +74,11 @@ import { PlayLineDuotoneIcon } from '@solar-icons/static/line-duotone/play'
 import { PauseLineDuotoneIcon } from '@solar-icons/static/line-duotone/pause'
 import { SubtitlesLineDuotoneIcon } from '@solar-icons/static/line-duotone/subtitles'
 import { LoaderLineDuotoneIcon } from '@solar-icons/static/line-duotone/loader'
+import { AltArrowRightLineDuotoneIcon } from '@solar-icons/static/line-duotone/alt-arrow-right'
+import { MinusCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/minus-circle'
+import { AddCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/add-circle'
+import { MaximizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/maximize-square'
+import { MinimizeSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/minimize-square'
 import { ChatRoundLineBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-line'
 import { GalleryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery'
 import { GalleryAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery-add'
@@ -141,6 +146,11 @@ import { PauseBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pause'
 import { SubtitlesBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/subtitles'
 import { LoaderBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/loader'
 
+import { AltArrowRightBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/alt-arrow-right'
+import { MinusCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minus-circle'
+import { AddCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/add-circle'
+import { MaximizeSquareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/maximize-square'
+import { MinimizeSquareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minimize-square'
 export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineLineDuotoneIcon,
   'chat-round-add': ChatRoundAddLineDuotoneIcon,
@@ -158,6 +168,11 @@ export const SOLAR_ICONS = Object.freeze({
   'alt-arrow-down': AltArrowDownLineDuotoneIcon,
   'arrow-left': ArrowLeftLineDuotoneIcon,
   'alt-arrow-left': AltArrowLeftLineDuotoneIcon,
+  'alt-arrow-right': AltArrowRightLineDuotoneIcon,
+  'minus-circle': MinusCircleLineDuotoneIcon,
+  'add-circle': AddCircleLineDuotoneIcon,
+  'maximize-square': MaximizeSquareLineDuotoneIcon,
+  'minimize-square': MinimizeSquareLineDuotoneIcon,
   copy: CopyLineDuotoneIcon,
   eye: EyeLineDuotoneIcon,
   'eye-closed': EyeClosedLineDuotoneIcon,
@@ -228,6 +243,11 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   'alt-arrow-down': AltArrowDownBoldDuotoneIcon,
   'arrow-left': ArrowLeftBoldDuotoneIcon,
   'alt-arrow-left': AltArrowLeftBoldDuotoneIcon,
+  'alt-arrow-right': AltArrowRightBoldDuotoneIcon,
+  'minus-circle': MinusCircleBoldDuotoneIcon,
+  'add-circle': AddCircleBoldDuotoneIcon,
+  'maximize-square': MaximizeSquareBoldDuotoneIcon,
+  'minimize-square': MinimizeSquareBoldDuotoneIcon,
   copy: CopyBoldDuotoneIcon,
   eye: EyeBoldDuotoneIcon,
   'eye-closed': EyeClosedBoldDuotoneIcon,

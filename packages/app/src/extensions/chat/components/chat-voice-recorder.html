@@ -13,7 +13,9 @@
     </div>
 
     <div class="voice__bar voice__preview" ref="previewBar" hidden="{{ hidePreview }}">
-      <audio class="voice__audio" ref="audioEl" controls></audio>
+      <ui-media-player class="voice__player" compact bare play-label="{{ playerPlayLabel }}" pause-label="{{ playerPauseLabel }}" mute-label="{{ playerMuteLabel }}" unmute-label="{{ playerUnmuteLabel }}" fullscreen-label="{{ playerFullscreenLabel }}" exit-fullscreen-label="{{ playerExitFullscreenLabel }}" seek-label="{{ playerSeekLabel }}" buffering-label="{{ playerBufferingLabel }}" error-label="{{ playerErrorLabel }}">
+        <audio slot="media" class="voice__audio" ref="audioEl"></audio>
+      </ui-media-player>
       <span class="voice__timer">{{ previewDuration }}</span>
       <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="discard-voice">{{ discardLabel }}</button>
       <button type="button" class="c-btn c-btn--primary c-btn--sm" data-action="send-voice" disabled="{{ sendDisabled }}">{{ sendLabel }}</button>
@@ -35,7 +37,7 @@
   .voice__live { flex: 1; display: flex; align-items: center; gap: 2px; height: 24px; overflow: hidden; }
   .voice__live span { width: 3px; border-radius: 2px; background: var(--color-accent-500); min-height: 2px; }
   .voice__hint { color: var(--color-danger-text); font-weight: var(--font-weight-semibold); }
-  .voice__audio { max-width: 220px; height: 32px; }
+  .voice__player { flex: 1; min-width: 0; }
   .voice__error { margin: 0; color: var(--color-danger-text); font-size: var(--font-size-xs); }
 </style>
 
@@ -57,6 +59,15 @@
   }
 
   export const getters = {
+    playerPlayLabel: ({ i18n }) => i18n.t('player.play'),
+    playerPauseLabel: ({ i18n }) => i18n.t('player.pause'),
+    playerMuteLabel: ({ i18n }) => i18n.t('player.mute'),
+    playerUnmuteLabel: ({ i18n }) => i18n.t('player.unmute'),
+    playerFullscreenLabel: ({ i18n }) => i18n.t('player.fullscreen'),
+    playerExitFullscreenLabel: ({ i18n }) => i18n.t('player.exitFullscreen'),
+    playerSeekLabel: ({ i18n }) => i18n.t('player.seek'),
+    playerBufferingLabel: ({ i18n }) => i18n.t('player.buffering'),
+    playerErrorLabel: ({ i18n }) => i18n.t('player.error'),
     modeAttr: ({ state }) => state.mode,
     hideMic: ({ state }) => state.mode === 'preview' || !state.mic,
     hideRecording: ({ state }) => state.mode !== 'recording',

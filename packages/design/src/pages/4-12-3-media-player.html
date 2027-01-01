@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>4.12.3 Media player — Atoll Chat</title>
+<link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"><style>
+  body { margin: 0; padding: 24px; display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
+  .player-demo { width: min(520px, 100%); }
+  .player-demo--compact { padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); }
+  .player-demo--dark { padding: var(--space-4); border-radius: var(--radius-panel); background: var(--color-call-bg); }
+  .player-demo--video { width: min(560px, 100%); }
+  .player-demo--video ui-media-player { display: block; width: 100%; height: 270px; }
+  .player-demo--video video { width: 100%; height: 100%; object-fit: cover; background: var(--color-call-bg); }
+  .player-demo__quality { max-width: 112px; min-height: 32px; padding: 0 var(--space-2); border: 1px solid var(--color-call-control-border); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-xs); color-scheme: dark; }
+</style>
+</head>
+<body>
+  <div class="player-demo">
+    <ui-media-player duration="180">
+      <audio slot="media"></audio>
+    </ui-media-player>
+  </div>
+  <div class="player-demo player-demo--compact">
+    <ui-media-player compact bare inherit duration="47">
+      <audio slot="media"></audio>
+    </ui-media-player>
+  </div>
+  <div class="player-demo player-demo--dark">
+    <ui-media-player tone="dark" duration="32">
+      <audio slot="media"></audio>
+    </ui-media-player>
+  </div>
+  <div class="player-demo player-demo--video">
+    <ui-media-player tone="dark" duration="65">
+      <video slot="media"></video>
+      <select slot="actions" class="player-demo__quality" aria-label="Video quality">
+        <option value="auto">Auto</option>
+        <option value="high">High</option>
+        <option value="balanced">Balanced</option>
+        <option value="small">Small</option>
+      </select>
+    </ui-media-player>
+  </div>
+</body></html>

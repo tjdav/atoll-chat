@@ -570,6 +570,11 @@ const screens = [
     ]
   },
   {
+    id: '4.12.3-media-player',
+    path: '/4-12-3-media-player/',
+    states: [{ name: 'default', ready: 'ui-media-player .ui-player__controls' }]
+  },
+  {
     id: '4.12.1-primitives',
     path: '/4-12-1-primitives/',
     states: [

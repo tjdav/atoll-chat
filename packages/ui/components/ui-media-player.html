@@ -1,0 +1,678 @@
+<template id="ui-media-player">
+  <div class="ui-player" ref="rootEl" data-kind="audio" data-tone="{{ toneAttr }}" data-compact="{{ compactAttr }}" data-bare="{{ bareAttr }}" data-inherit="{{ inheritAttr }}" data-state="idle" data-buffering-label="{{ bufferingLabelText }}" data-error-label="{{ errorLabelText }}" data-pause-label="{{ pauseLabelText }}" data-unmute-label="{{ unmuteLabelText }}" data-exit-fullscreen-label="{{ exitFullscreenLabelText }}">
+    <span class="ui-player__mark" aria-hidden="true">
+      <ui-icon name="music-note" size="lg" aria-hidden="true"></ui-icon>
+    </span>
+    <div class="ui-player__media" ref="mediaEl">
+      <slot name="media"></slot>
+    </div>
+    <div class="ui-player__controls">
+      <button type="button" class="ui-player__play" ref="playBtn" aria-label="{{ playLabelText }}" data-action="player-play">
+        <ui-icon name="play" variant="bold-duotone" size="lg" aria-hidden="true"></ui-icon>
+      </button>
+      <div class="ui-player__timeline">
+        <input type="range" class="ui-player__seek" ref="seekEl" min="0" max="1000" step="1" value="0" aria-label="{{ seekLabelText }}">
+        <div class="ui-player__times">
+          <span class="ui-player__time"><span ref="currentEl">0:00</span><span class="ui-player__sep" aria-hidden="true"> / </span><span ref="durationEl">0:00</span></span>
+        </div>
+      </div>
+      <button type="button" class="ui-player__mute" ref="muteBtn" aria-label="{{ muteLabelText }}" aria-pressed="false" data-action="player-mute" hidden="{{ hideMuteAttr }}">
+        <ui-icon name="volume-loud" variant="line-duotone" size="md" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="ui-player__fullscreen" ref="fullscreenBtn" aria-label="{{ fullscreenLabelText }}" data-action="player-fullscreen" hidden>
+        <ui-icon name="maximize-square" variant="line-duotone" size="md" aria-hidden="true"></ui-icon>
+      </button>
+      <div class="ui-player__actions"><slot name="actions"></slot></div>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; min-width: 0; }
+  :host([hidden]) { display: none !important; }
+  :host(:fullscreen) {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background: var(--color-call-bg);
+  }
+  :host(:fullscreen) .ui-player {
+    width: 100%;
+    height: 100%;
+  }
+  .ui-player {
+    --ui-player-fg: var(--color-text-primary);
+    --ui-player-muted: var(--color-text-muted);
+    --ui-player-surface: var(--color-surface-0);
+    --ui-player-border: var(--color-border);
+    --ui-player-accent: var(--color-accent-contrast);
+    --ui-player-accent-fg: var(--color-text-inverse);
+    --ui-player-focus: var(--color-focus-ring);
+    --ui-player-control: color-mix(in srgb, var(--ui-player-fg) 10%, transparent);
+    --ui-player-control-hover: color-mix(in srgb, var(--ui-player-fg) 18%, transparent);
+    --ui-player-progress: 0%;
+    --ui-player-buffered: 0%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--ui-player-border);
+    border-radius: var(--radius-panel);
+    background: var(--ui-player-surface);
+    color: var(--ui-player-fg);
+    box-shadow: var(--shadow-float);
+    box-sizing: border-box;
+  }
+  .ui-player[data-tone="dark"] {
+    --ui-player-fg: var(--color-call-text);
+    --ui-player-muted: var(--color-call-muted);
+    --ui-player-surface: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
+    --ui-player-border: var(--color-call-control-border);
+    --ui-player-accent: var(--color-call-focus-ring);
+    --ui-player-accent-fg: var(--color-call-bg);
+    --ui-player-focus: var(--color-call-focus-ring);
+    --ui-player-control: var(--color-call-control);
+    --ui-player-control-hover: var(--color-call-control-hover);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+  }
+  .ui-player[data-inherit="true"] {
+    --ui-player-fg: currentColor;
+    --ui-player-muted: color-mix(in srgb, currentColor 72%, transparent);
+    --ui-player-surface: transparent;
+    --ui-player-border: color-mix(in srgb, currentColor 24%, transparent);
+    --ui-player-accent: currentColor;
+    --ui-player-accent-fg: currentColor;
+    --ui-player-focus: var(--color-focus-ring);
+    --ui-player-control: color-mix(in srgb, currentColor 12%, transparent);
+    --ui-player-control-hover: color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .ui-player[data-bare="true"] {
+    gap: var(--space-2);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .ui-player[data-kind="audio"]:not([data-bare="true"]) {
+    box-shadow: var(--shadow-float);
+  }
+  .ui-player[data-kind="video"] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+    background: var(--color-call-bg);
+  }
+  .ui-player__mark {
+    display: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    border-radius: 50%;
+    background: var(--ui-player-control);
+    color: var(--ui-player-fg);
+  }
+  .ui-player[data-kind="audio"]:not([data-compact="true"]):not([data-bare="true"]) .ui-player__mark { display: grid; }
+  .ui-player[data-kind="audio"] .ui-player__media {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+  .ui-player[data-kind="video"] .ui-player__media {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ui-player__media > slot { display: contents; }
+  .ui-player__controls {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ui-player[data-kind="video"] .ui-player__controls {
+    position: absolute;
+    inset-inline: var(--space-3);
+    bottom: var(--space-3);
+    z-index: 2;
+    flex: none;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--ui-player-border);
+    border-radius: var(--radius-panel);
+    background: var(--ui-player-surface);
+    box-shadow: var(--shadow-float);
+  }
+  .ui-player__play,
+  .ui-player__mute,
+  .ui-player__fullscreen {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    font: inherit;
+    cursor: pointer;
+    transition: background var(--motion-duration-fast) var(--motion-ease-out), opacity var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .ui-player__play {
+    background: var(--ui-player-accent);
+    color: var(--ui-player-accent-fg);
+  }
+  .ui-player[data-inherit="true"] .ui-player__play {
+    background: var(--ui-player-control);
+    color: var(--ui-player-fg);
+  }
+  .ui-player__play:hover { opacity: 0.9; }
+  .ui-player[data-inherit="true"] .ui-player__play:hover { opacity: 1; background: var(--ui-player-control-hover); }
+  .ui-player__play:active,
+  .ui-player__mute:active,
+  .ui-player__fullscreen:active { transform: scale(0.96); }
+  .ui-player__mute,
+  .ui-player__fullscreen {
+    background: transparent;
+    color: var(--ui-player-fg);
+  }
+  .ui-player__mute:hover,
+  .ui-player__fullscreen:hover { background: var(--ui-player-control-hover); }
+  .ui-player__play:focus-visible,
+  .ui-player__mute:focus-visible,
+  .ui-player__fullscreen:focus-visible,
+  .ui-player__seek:focus-visible {
+    outline: 2px solid var(--ui-player-focus);
+    outline-offset: 2px;
+  }
+  .ui-player__timeline {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .ui-player__seek {
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+  .ui-player__seek::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(
+      to right,
+      var(--ui-player-accent) 0 var(--ui-player-progress),
+      color-mix(in srgb, var(--ui-player-fg) 28%, transparent) var(--ui-player-progress) var(--ui-player-buffered),
+      color-mix(in srgb, var(--ui-player-fg) 16%, transparent) var(--ui-player-buffered) 100%
+    );
+  }
+  .ui-player__seek::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border: 2px solid var(--ui-player-surface);
+    border-radius: 50%;
+    background: var(--ui-player-accent);
+    box-shadow: var(--shadow-float);
+  }
+  .ui-player__seek::-moz-range-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--ui-player-fg) 16%, transparent);
+  }
+  .ui-player__seek::-moz-range-progress {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--ui-player-accent);
+  }
+  .ui-player__seek::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--ui-player-surface);
+    border-radius: 50%;
+    background: var(--ui-player-accent);
+    box-shadow: var(--shadow-float);
+  }
+  .ui-player__seek:disabled { opacity: 0.5; cursor: default; }
+  .ui-player__times {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-inline: 2px;
+  }
+  .ui-player__time {
+    font-size: var(--font-size-xs);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-player-muted);
+    white-space: nowrap;
+  }
+  .ui-player__sep { opacity: 0.65; }
+  .ui-player[data-compact="true"] .ui-player__mute,
+  .ui-player[data-compact="true"] .ui-player__fullscreen { display: none !important; }
+  .ui-player[data-compact="true"] .ui-player__controls { gap: var(--space-1); }
+  .ui-player[data-compact="true"] .ui-player__timeline {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ui-player[data-compact="true"] .ui-player__seek { flex: 1; min-width: 32px; }
+  .ui-player[data-compact="true"] .ui-player__times { flex-shrink: 0; }
+  .ui-player__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-shrink: 0;
+  }
+  .ui-player__actions:empty { display: none; }
+  .ui-player[data-buffering="true"] .ui-player__play ui-icon { animation: ui-player-spin 0.9s linear infinite; }
+  @keyframes ui-player-spin { to { transform: rotate(360deg); } }
+  .ui-player[data-state="error"] .ui-player__play { opacity: 0.55; cursor: default; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-player__play,
+    .ui-player__mute,
+    .ui-player__fullscreen { transition: none; }
+    .ui-player__play:active,
+    .ui-player__mute:active,
+    .ui-player__fullscreen:active { transform: none; }
+    .ui-player[data-buffering="true"] .ui-player__play ui-icon { animation: none; }
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    tone: { type: String, default: 'auto' },
+    compact: { type: Boolean, default: false },
+    bare: { type: Boolean, default: false },
+    inherit: { type: Boolean, default: false },
+    duration: { type: Number, default: 0 },
+    playLabel: { type: String, default: 'Play' },
+    pauseLabel: { type: String, default: 'Pause' },
+    muteLabel: { type: String, default: 'Mute' },
+    unmuteLabel: { type: String, default: 'Unmute' },
+    fullscreenLabel: { type: String, default: 'Enter fullscreen' },
+    exitFullscreenLabel: { type: String, default: 'Exit fullscreen' },
+    seekLabel: { type: String, default: 'Seek' },
+    bufferingLabel: { type: String, default: 'Buffering' },
+    errorLabel: { type: String, default: 'Playback failed' }
+  }
+
+  export const getters = {
+    toneAttr: ({ state }) => state.tone || 'auto',
+    compactAttr: ({ state }) => String(state.compact === true || state.compact === '' || state.compact === 'true' || state.compact === '1'),
+    bareAttr: ({ state }) => String(state.bare === true || state.bare === '' || state.bare === 'true' || state.bare === '1'),
+    inheritAttr: ({ state }) => String(state.inherit === true || state.inherit === '' || state.inherit === 'true' || state.inherit === '1'),
+    hideMuteAttr: ({ state }) => state.compact === true || state.compact === '' || state.compact === 'true' || state.compact === '1',
+    playLabelText: ({ state }) => state.playLabel || 'Play',
+    pauseLabelText: ({ state }) => state.pauseLabel || 'Pause',
+    muteLabelText: ({ state }) => state.muteLabel || 'Mute',
+    unmuteLabelText: ({ state }) => state.unmuteLabel || 'Unmute',
+    fullscreenLabelText: ({ state }) => state.fullscreenLabel || 'Enter fullscreen',
+    exitFullscreenLabelText: ({ state }) => state.exitFullscreenLabel || 'Exit fullscreen',
+    seekLabelText: ({ state }) => state.seekLabel || 'Seek',
+    bufferingLabelText: ({ state }) => state.bufferingLabel || 'Buffering',
+    errorLabelText: ({ state }) => state.errorLabel || 'Playback failed'
+  }
+
+  export async function client({ root, state, refs, signal }) {
+    const host = root?.host ?? root
+    const findMedia = () => refs('mediaEl')?.querySelector?.('video, audio') ?? host?.querySelector?.('video, audio')
+    let uiRoot = refs('rootEl')
+    let media = findMedia()
+    if (!media || !uiRoot) {
+      await new Promise((resolve) => {
+        let settled = false
+        let observer = null
+        let timer = null
+        const finish = () => {
+          if (settled) return
+          media = findMedia()
+          uiRoot = refs('rootEl')
+          if (!media || !uiRoot) return
+          settled = true
+          observer?.disconnect()
+          if (timer) clearTimeout(timer)
+          signal.removeEventListener?.('abort', onAbort)
+          resolve(true)
+        }
+        const onAbort = () => {
+          if (settled) return
+          settled = true
+          observer?.disconnect()
+          if (timer) clearTimeout(timer)
+          resolve(true)
+        }
+        if (typeof MutationObserver === 'function') {
+          observer = new MutationObserver(finish)
+          observer.observe(host, { childList: true, subtree: true })
+        }
+        timer = setTimeout(finish, 0)
+        signal.addEventListener?.('abort', onAbort, { once: true })
+        finish()
+      })
+    }
+    if (!media || !uiRoot || signal.aborted) return
+
+    const playBtn = refs('playBtn')
+    const muteBtn = refs('muteBtn')
+    const fullscreenBtn = refs('fullscreenBtn')
+    const seekEl = refs('seekEl')
+    const currentEl = refs('currentEl')
+    const durationEl = refs('durationEl')
+    const playIcon = playBtn.querySelector('ui-icon')
+    const muteIcon = muteBtn.querySelector('ui-icon')
+    const fullscreenIcon = fullscreenBtn.querySelector('ui-icon')
+
+    const isVideo = media.tagName === 'VIDEO'
+    const flag = (value) => value === true || value === '' || value === 'true' || value === '1'
+    const compact = flag(state.compact) || host.hasAttribute('compact')
+    const bare = flag(state.bare) || host.hasAttribute('bare')
+    const inherit = flag(state.inherit) || host.hasAttribute('inherit')
+    uiRoot.dataset.kind = isVideo ? 'video' : 'audio'
+    uiRoot.dataset.tone = host.getAttribute('tone') || state.tone || 'auto'
+    uiRoot.dataset.compact = String(compact)
+    uiRoot.dataset.bare = String(bare)
+    uiRoot.dataset.inherit = String(inherit)
+    muteBtn.hidden = compact
+    if (compact) muteBtn.setAttribute('hidden', '')
+    else muteBtn.removeAttribute('hidden')
+    const canFullscreen = isVideo && (
+      typeof host.requestFullscreen === 'function' ||
+      typeof media.webkitEnterFullscreen === 'function'
+    )
+    fullscreenBtn.hidden = !canFullscreen || compact
+
+    const label = (attr, key, fallback) => host.getAttribute(attr) || state[key] || fallback
+    const labels = () => ({
+      play: label('play-label', 'playLabel', 'Play'),
+      pause: label('pause-label', 'pauseLabel', 'Pause'),
+      mute: label('mute-label', 'muteLabel', 'Mute'),
+      unmute: label('unmute-label', 'unmuteLabel', 'Unmute'),
+      fullscreen: label('fullscreen-label', 'fullscreenLabel', 'Enter fullscreen'),
+      exitFullscreen: label('exit-fullscreen-label', 'exitFullscreenLabel', 'Exit fullscreen'),
+      seek: label('seek-label', 'seekLabel', 'Seek'),
+      buffering: label('buffering-label', 'bufferingLabel', 'Buffering'),
+      error: label('error-label', 'errorLabel', 'Playback failed')
+    })
+
+    const formatTime = (value) => {
+      const total = Math.max(0, Math.floor(Number.isFinite(Number(value)) ? Number(value) : 0))
+      const hours = Math.floor(total / 3600)
+      const minutes = Math.floor((total % 3600) / 60)
+      const seconds = total % 60
+      return hours > 0
+        ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+        : `${minutes}:${String(seconds).padStart(2, '0')}`
+    }
+
+    const durationSeconds = () => {
+      const native = Number(media.duration)
+      if (Number.isFinite(native) && native > 0) return native
+      const fallback = Number(host.getAttribute('duration') || state.duration)
+      return Number.isFinite(fallback) && fallback > 0 ? fallback : 0
+    }
+
+    let seeking = false
+    let seekValue = 0
+    let buffering = false
+    let errorState = false
+    let webkitFullscreen = false
+
+    const setIcon = (icon, name, variant) => {
+      if (!icon) return
+      if (icon.getAttribute('name') !== name) icon.setAttribute('name', name)
+      if (variant && icon.getAttribute('variant') !== variant) icon.setAttribute('variant', variant)
+    }
+
+    const updatePlayButton = () => {
+      const text = labels()
+      const playing = !media.paused && !media.ended
+      if (errorState) {
+        setIcon(playIcon, 'danger-triangle', 'line-duotone')
+        playBtn.setAttribute('aria-label', text.error)
+        uiRoot.dataset.state = 'error'
+        uiRoot.removeAttribute('data-buffering')
+        return
+      }
+      uiRoot.dataset.state = media.ended ? 'ended' : (playing ? 'playing' : 'idle')
+      if (buffering && !media.paused) {
+        setIcon(playIcon, 'loader', 'bold-duotone')
+        playBtn.setAttribute('aria-label', text.buffering)
+        uiRoot.dataset.buffering = 'true'
+      } else {
+        setIcon(playIcon, playing ? 'pause' : 'play', 'bold-duotone')
+        playBtn.setAttribute('aria-label', playing ? text.pause : text.play)
+        uiRoot.removeAttribute('data-buffering')
+      }
+    }
+
+    const updateTime = () => {
+      const duration = durationSeconds()
+      const current = seeking ? (seekValue / 1000) * duration : (Number(media.currentTime) || 0)
+      if (!seeking) {
+        seekEl.value = duration > 0 ? String(Math.round((current / duration) * 1000)) : '0'
+      }
+      const progress = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0
+      seekEl.style.setProperty('--ui-player-progress', `${progress}%`)
+      currentEl.textContent = formatTime(current)
+      durationEl.textContent = formatTime(duration)
+      seekEl.setAttribute('aria-valuetext', `${formatTime(current)} / ${formatTime(duration)}`)
+      seekEl.setAttribute('aria-label', labels().seek)
+      seekEl.disabled = duration <= 0
+    }
+
+    const updateBuffered = () => {
+      const duration = durationSeconds()
+      let bufferedEnd = 0
+      try {
+        const ranges = media.buffered
+        for (let index = 0; index < ranges.length; index += 1) {
+          if (ranges.end(index) > bufferedEnd) bufferedEnd = ranges.end(index)
+        }
+      } catch {}
+      const percent = duration > 0 ? Math.max(0, Math.min(100, (bufferedEnd / duration) * 100)) : 0
+      seekEl.style.setProperty('--ui-player-buffered', `${percent}%`)
+    }
+
+    const updateVolume = () => {
+      const muted = Boolean(media.muted || media.volume === 0)
+      muteBtn.setAttribute('aria-pressed', String(muted))
+      muteBtn.setAttribute('aria-label', muted ? labels().unmute : labels().mute)
+      setIcon(muteIcon, muted ? 'volume-cross' : 'volume-loud', 'line-duotone')
+    }
+
+    const isFullscreen = () => globalThis.document?.fullscreenElement === host || webkitFullscreen
+
+    const updateFullscreen = () => {
+      const active = isFullscreen()
+      fullscreenBtn.setAttribute('aria-label', active ? labels().exitFullscreen : labels().fullscreen)
+      setIcon(fullscreenIcon, active ? 'minimize-square' : 'maximize-square', 'line-duotone')
+    }
+
+    const updateAll = () => {
+      updatePlayButton()
+      updateTime()
+      updateBuffered()
+      updateVolume()
+      updateFullscreen()
+    }
+
+    const togglePlay = async () => {
+      if (errorState) return
+      if (media.paused || media.ended) {
+        if (media.ended) {
+          try { media.currentTime = 0 } catch {}
+        }
+        try { await media.play() } catch {}
+      } else {
+        try { media.pause() } catch {}
+      }
+    }
+
+    const toggleMute = () => {
+      media.muted = !media.muted
+      updateVolume()
+    }
+
+    const toggleFullscreen = async () => {
+      if (fullscreenBtn.hidden) return
+      try {
+        if (globalThis.document?.fullscreenElement) {
+          await globalThis.document.exitFullscreen?.()
+          return
+        }
+        if (typeof host.requestFullscreen === 'function') {
+          await host.requestFullscreen()
+          return
+        }
+        if (typeof media.webkitEnterFullscreen === 'function') {
+          media.webkitEnterFullscreen()
+        }
+      } catch {}
+    }
+
+    const commitSeek = () => {
+      if (!seeking) return
+      const duration = durationSeconds()
+      seeking = false
+      if (duration > 0) {
+        try { media.currentTime = (seekValue / 1000) * duration } catch {}
+      }
+      updateTime()
+    }
+
+    const seekBy = (delta) => {
+      const duration = durationSeconds()
+      if (duration <= 0) return
+      const current = Number(media.currentTime) || 0
+      const next = Math.max(0, Math.min(duration, current + delta))
+      try { media.currentTime = next } catch {}
+      updateTime()
+    }
+
+    const syncVisibility = () => {
+      const hidden = Boolean(media.hidden)
+      uiRoot.hidden = hidden
+      if (host?.nodeType === 1) host.hidden = hidden
+      if (!hidden) updateAll()
+    }
+
+    playBtn.addEventListener('click', () => { void togglePlay() }, { signal })
+    muteBtn.addEventListener('click', toggleMute, { signal })
+    fullscreenBtn.addEventListener('click', () => { void toggleFullscreen() }, { signal })
+    seekEl.addEventListener('input', () => {
+      const duration = durationSeconds()
+      if (duration <= 0) return
+      seeking = true
+      seekValue = Number(seekEl.value) || 0
+      updateTime()
+    }, { signal })
+    seekEl.addEventListener('change', commitSeek, { signal })
+    seekEl.addEventListener('pointerup', commitSeek, { signal })
+    seekEl.addEventListener('pointercancel', commitSeek, { signal })
+    seekEl.addEventListener('blur', commitSeek, { signal })
+
+    if (isVideo) {
+      media.addEventListener('click', (event) => {
+        if (event.target !== media) return
+        void togglePlay()
+      }, { signal })
+    }
+
+    uiRoot.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      const tagName = target?.tagName
+      if (tagName === 'SELECT' || tagName === 'OPTION' || tagName === 'TEXTAREA') return
+      if (tagName === 'INPUT' && target.type !== 'range') return
+      if ((event.key === ' ' || event.key === 'Enter') && target?.closest?.('button')) return
+      if (event.key === ' ' || event.key === 'Spacebar' || event.key === 'k' || event.key === 'K') {
+        event.preventDefault()
+        void togglePlay()
+        return
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault()
+        seekBy(event.key === 'ArrowRight' ? 5 : -5)
+        return
+      }
+      if (event.key === 'm' || event.key === 'M') {
+        event.preventDefault()
+        toggleMute()
+        return
+      }
+      if ((event.key === 'f' || event.key === 'F') && !fullscreenBtn.hidden) {
+        event.preventDefault()
+        void toggleFullscreen()
+      }
+    }, { signal })
+
+    media.addEventListener('play', updateAll, { signal })
+    media.addEventListener('pause', updateAll, { signal })
+    media.addEventListener('ended', updateAll, { signal })
+    media.addEventListener('timeupdate', updateTime, { signal })
+    media.addEventListener('durationchange', () => { updateTime(); updateBuffered() }, { signal })
+    media.addEventListener('loadedmetadata', () => { buffering = false; errorState = false; updateAll() }, { signal })
+    media.addEventListener('loadeddata', () => { buffering = false; updateAll() }, { signal })
+    media.addEventListener('canplay', () => { buffering = false; updateAll() }, { signal })
+    media.addEventListener('playing', () => { buffering = false; errorState = false; updateAll() }, { signal })
+    media.addEventListener('waiting', () => { buffering = !media.paused; updatePlayButton() }, { signal })
+    media.addEventListener('stalled', () => { buffering = !media.paused; updatePlayButton() }, { signal })
+    media.addEventListener('seeking', () => { updateTime() }, { signal })
+    media.addEventListener('seeked', () => { buffering = false; updateAll() }, { signal })
+    media.addEventListener('progress', updateBuffered, { signal })
+    media.addEventListener('volumechange', updateVolume, { signal })
+    media.addEventListener('loadstart', () => { errorState = false; updateAll() }, { signal })
+    media.addEventListener('emptied', () => { buffering = false; errorState = false; seeking = false; updateAll() }, { signal })
+    media.addEventListener('error', () => { buffering = false; errorState = true; updatePlayButton() }, { signal })
+
+    globalThis.document?.addEventListener?.('fullscreenchange', updateFullscreen, { signal })
+    media.addEventListener?.('webkitbeginfullscreen', () => { webkitFullscreen = true; updateFullscreen() }, { signal })
+    media.addEventListener?.('webkitendfullscreen', () => { webkitFullscreen = false; updateFullscreen() }, { signal })
+
+    if (typeof globalThis.MutationObserver === 'function') {
+      const visibility = new globalThis.MutationObserver(syncVisibility)
+      visibility.observe(media, { attributes: true, attributeFilter: ['hidden'] })
+      signal.addEventListener('abort', () => visibility.disconnect(), { once: true })
+
+      const labelAttributes = ['play-label', 'pause-label', 'mute-label', 'unmute-label', 'fullscreen-label', 'exit-fullscreen-label', 'seek-label', 'buffering-label', 'error-label']
+      const labelObserver = new globalThis.MutationObserver(updateAll)
+      if (host?.nodeType === 1) labelObserver.observe(host, { attributes: true, attributeFilter: labelAttributes })
+      signal.addEventListener('abort', () => labelObserver.disconnect(), { once: true })
+    }
+
+    syncVisibility()
+    updateAll()
+  }
+</script>

@@ -28,15 +28,15 @@
           </div>
         </header>
         <div class="media-viewer__stage" data-media="{{ mediaState }}">
-          <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}">‹</button>
+          <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}"><ui-icon name="alt-arrow-left" size="lg" aria-hidden="true"></ui-icon></button>
           <slot name="media">
             <span class="viewer__media" data-testid="media">{{ mediaLabel }}</span>
           </slot>
-          <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}">›</button>
+          <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}"><ui-icon name="alt-arrow-right" size="lg" aria-hidden="true"></ui-icon></button>
           <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
-            <button type="button" class="media-viewer__zoom-btn" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
+            <button type="button" class="media-viewer__zoom-btn" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}"><ui-icon name="minus-circle" size="md" aria-hidden="true"></ui-icon></button>
             <button type="button" class="media-viewer__zoom-label" ref="zoomResetBtn" data-action="zoom-reset" data-zoom-label="true" aria-label="{{ zoomResetLabel }}">{{ zoomLabel }}</button>
-            <button type="button" class="media-viewer__zoom-btn" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+            <button type="button" class="media-viewer__zoom-btn" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}"><ui-icon name="add-circle" size="md" aria-hidden="true"></ui-icon></button>
           </div>
         </div>
         <div class="media-viewer__strip" role="group" aria-label="{{ thumbnailsLabel }}">
@@ -134,13 +134,11 @@
     height: 44px;
     display: grid;
     place-items: center;
-    padding: 0 0 3px;
+    padding: 0;
     border: 1px solid var(--color-call-control-border);
     border-radius: 50%;
     background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
     color: var(--color-call-text);
-    font-size: 24px;
-    line-height: 1;
     cursor: pointer;
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
