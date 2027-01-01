@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0",
+  "id": "translate-command",
+  "version": "1.0.0",
+  "label": "Translate",
+  "description": "Translates text using the configured LLM proxy.",
+  "category": "productivity",
+  "tags": [
+    "translate",
+    "language",
+    "llm",
+    "productivity"
+  ],
+  "intents": [
+    "translate this",
+    "translate to french",
+    "translate a message",
+    "language translation",
+    "translator bot"
+  ],
+  "translations": {
+    "en": {
+      "label": "Translate",
+      "description": "Translates text using the configured LLM proxy.",
+      "intents": [
+        "translate this",
+        "translate to french",
+        "translate a message",
+        "language translation",
+        "translator bot"
+      ]
+    },
+    "fr": {
+      "label": "Traduire",
+      "description": "Traduit un texte avec le proxy LLM configuré.",
+      "intents": [
+        "traduire ceci",
+        "traduire en français",
+        "traduire un message",
+        "traduction de texte",
+        "bot traducteur"
+      ]
+    }
+  },
+  "kind": "assisted",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "use_llm"
+  ],
+  "handlers": {
+    "translate": {
+      "type": "expose-command",
+      "config": {
+        "name": "translate",
+        "description": "Translate text into a target language",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "text",
+            "language"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "translate-llm",
+          "type": "llm-complete",
+          "config": {
+            "prompt": "Translate the following text into {{ctx.command.args.language}}. Return only the translation.\n\n{{ctx.command.args.text}}",
+            "maxTokens": 256,
+            "as": "translation"
+          }
+        },
+        {
+          "id": "reply-translation",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.translation.text}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Requires the use_llm capability and an enabled platform LLM proxy.",
+    "Dry-run previews skip the real LLM call.",
+    "The translation is returned privately to the invoker."
+  ]
+}

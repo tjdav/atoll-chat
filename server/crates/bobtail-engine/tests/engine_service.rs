@@ -1568,6 +1568,108 @@ async fn wave3_recipes_localize_match_and_preview() {
 }
 
 #[tokio::test]
+async fn wave4_recipes_complete_the_38_recipe_catalog() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    assert_eq!(catalog["recipes"].as_array().unwrap().len(), 38);
+    for (id, label) in [
+        ("translate-command", "Traduire"),
+        ("feedback-operator", "Envoyer un commentaire"),
+    ] {
+        let meta = catalog["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(meta["label"], label);
+    }
+    for (intent, recipe_id) in [
+        ("translate this message", "translate-command"),
+        ("leave feedback", "feedback-operator"),
+    ] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], recipe_id);
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "translate-command"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "command": "translate",
+            "args": {"text": "Hello", "language": "French"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "llm_call_skipped"
+    }));
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "command_result"
+            && effect["payload"]["body"] == "(dry-run response)"
+    }));
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "feedback-operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "command": "feedback",
+            "args": {"message": "Great app"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "operator_queue" && effect["payload"]["message"] == "Great app"
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
