@@ -38,6 +38,8 @@ export const toAttachmentMeta = (row) => ({
   messageId: row.message_id || null,
   variants: parseVariants(row.variants),
   videoPreset: row.video_preset ?? null,
+  videoCodec: row.video_codec ?? null,
+  audioCodec: row.audio_codec ?? null,
   createdAt: row.created_at ?? row.downloaded_at ?? 0
 })
 
@@ -63,6 +65,8 @@ export const toAttachmentRow = (meta) => ({
     ? JSON.stringify(meta.variants)
     : null,
   video_preset: meta.videoPreset ?? null,
+  video_codec: meta.videoCodec ?? null,
+  audio_codec: meta.audioCodec ?? null,
   created_at: meta.createdAt ?? meta.downloadedAt ?? null,
   downloaded_at: meta.downloadedAt ?? null
 })

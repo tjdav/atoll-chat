@@ -243,11 +243,13 @@
     const {
       VIDEO_PRESET_ORDER,
       chooseVideoRendition,
-      listVideoRenditions,
+      listVideoRenditionsForPlayback,
       nextLowerVideoRendition,
-      renditionForManualPreset,
       streamMetaForRendition
     } = await import('../../../lib/media/video-renditions.js')
+    const { createVideoPlaybackChecker } = await import('../../../lib/media/video-codec-profiles.js')
+    const videoPlayback = createVideoPlaybackChecker()
+    const videoRenditionsFor = (item) => listVideoRenditionsForPlayback(item, videoPlayback.canPlay)
     void prewarmVideoStream()
     const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
     const surface = refs('surface')
@@ -535,7 +537,6 @@
         qualityStatus.hidden = true
         return
       }
-      const renditions = listVideoRenditions(item)
       const status = item?.id ? chat.videoVariantStatus(item.id) : null
       const pending = Array.isArray(status?.pending) ? status.pending : []
       const hasVariants = Array.isArray(item?.variants) && item.variants.length > 0
@@ -2168,7 +2169,7 @@
       previewVideo.src = url
       const renditions = Array.isArray(availableRenditions) && availableRenditions.length > 0
         ? availableRenditions
-        : listVideoRenditions(item)
+        : videoRenditionsFor(item)
       const activeRendition = rendition ?? renditions.find((entry) => entry.primary) ?? renditions[0] ?? null
       const session = {
         token,
@@ -2500,12 +2501,13 @@
       }
       hideUnmute()
       hideVideoError()
-      const renditions = listVideoRenditions(item)
+      const renditions = videoRenditionsFor(item)
       const selectedRendition = chooseVideoRendition({
         item,
         preference: videoQualityPreference(),
         network: videoNetworkInfo(),
-        measuredRateBps: measuredVideoBitsPerSecond()
+        measuredRateBps: measuredVideoBitsPerSecond(),
+        canPlay: videoPlayback.canPlay
       })
       const cached = chat.attachmentPreviewUrl(item) ?? null
       if (cached && (renditions.length <= 1 || selectedRendition?.primary)) {
@@ -2591,7 +2593,7 @@
       const seq = session.seq
       const item = session.item
       const startAt = Number(previewVideo.currentTime) || 0
-      const renditions = session.availableRenditions ?? listVideoRenditions(item)
+      const renditions = session.availableRenditions ?? videoRenditionsFor(item)
       const previousTried = session.triedPresets
       const tried = preserveTried && !resetTried
         ? new Set(session.triedPresets ?? [])
@@ -2657,7 +2659,7 @@
     const maybeDownshiftStream = (session) => {
       if (!session || session.kind !== 'stream' || session.switching || !session.revealed || !session.playbackStarted) return false
       if (videoQualityPreference() !== 'auto') return false
-      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      const renditions = session.availableRenditions ?? videoRenditionsFor(session.item)
       if (renditions.length <= 1) return false
       const next = nextLowerVideoRendition(renditions, session.rendition?.preset, session.triedPresets)
       if (!next) return false
@@ -2668,7 +2670,7 @@
     const maybeUpgradeStreamOnSeek = (session) => {
       if (!session || session.kind !== 'stream' || session.switching || !session.prebufferDone) return false
       if (videoQualityPreference() !== 'auto') return false
-      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      const renditions = session.availableRenditions ?? videoRenditionsFor(session.item)
       if (renditions.length <= 1) return false
       const currentIndex = renditions.findIndex((entry) => (
         entry.preset === session.rendition?.preset &&
@@ -2679,7 +2681,8 @@
         item: session.item,
         preference: 'auto',
         network: videoNetworkInfo(),
-        measuredRateBps: measuredVideoBitsPerSecond()
+        measuredRateBps: measuredVideoBitsPerSecond(),
+        canPlay: videoPlayback.canPlay
       })
       if (!selected) return false
       const selectedIndex = renditions.findIndex((entry) => (
@@ -2693,12 +2696,13 @@
 
     const switchToVideoPreference = (session, preference) => {
       if (!session || session.kind !== 'stream') return
-      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      const renditions = session.availableRenditions ?? videoRenditionsFor(session.item)
       const selected = chooseVideoRendition({
         item: session.item,
         preference,
         network: videoNetworkInfo(),
-        measuredRateBps: measuredVideoBitsPerSecond()
+        measuredRateBps: measuredVideoBitsPerSecond(),
+        canPlay: videoPlayback.canPlay
       })
       if (!selected) return
       if (session.rendition?.preset === selected.preset && Boolean(session.rendition?.primary) === Boolean(selected.primary)) return
@@ -2884,7 +2888,7 @@
         currentItem = { ...currentItem, variants: detail.variants }
         const index = siblings.findIndex((entry) => entry?.id === currentItem.id)
         if (index >= 0) siblings[index] = { ...siblings[index], variants: detail.variants }
-        if (videoState) videoState.availableRenditions = listVideoRenditions(currentItem)
+        if (videoState) videoState.availableRenditions = videoRenditionsFor(currentItem)
       }
       refreshQualityControls(videoState)
     }, { signal })
@@ -3112,7 +3116,7 @@
         if (videoState && videoState.item?.id === currentItem.id) {
           videoState.item = currentItem
           if (variantsChanged || presetChanged) {
-            videoState.availableRenditions = listVideoRenditions(currentItem)
+            videoState.availableRenditions = videoRenditionsFor(currentItem)
             refreshQualityControls(videoState)
           }
         }

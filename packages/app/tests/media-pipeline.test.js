@@ -409,38 +409,86 @@ test('processAttachments preserves input order', async () => {
 
 
 const fakeMediabunny = (calls, options = {}) => {
+  const sourceVideoCodec = options.videoCodec ?? 'avc'
+  const sourceAudioCodec = options.audioCodec ?? 'aac'
+  const sourceMime = options.mimeType ?? (
+    sourceVideoCodec === 'vp9' || sourceVideoCodec === 'vp8' || sourceAudioCodec === 'opus'
+      ? 'video/webm'
+      : 'video/mp4'
+  )
   class FakeInput {
     constructor (config) {
       this.config = config
     }
     async getPrimaryVideoTrack () {
       return {
+        type: 'video',
         getDisplayWidth: async () => options.width ?? 640,
-        getDisplayHeight: async () => options.height ?? 360
+        getDisplayHeight: async () => options.height ?? 360,
+        getCodec: async () => sourceVideoCodec,
+        canDecode: async () => options.videoCanDecode ?? true
       }
     }
     async getPrimaryAudioTrack () {
       if (options.noAudio) return null
-      return { getCodec: async () => options.audioCodec ?? 'aac' }
+      return {
+        type: 'audio',
+        getCodec: async () => sourceAudioCodec,
+        canDecode: async () => options.audioCanDecode ?? true,
+        getNumberOfChannels: async () => options.audioChannels ?? 2,
+        getSampleRate: async () => options.audioSampleRate ?? 48000
+      }
+    }
+    async getMimeType () {
+      return sourceMime
+    }
+    async getFormat () {
+      return { mimeType: sourceMime.split(';')[0].trim() }
     }
     async dispose () {}
   }
   class FakeOutput {
     constructor (config) {
       this.target = config.target
+      this.format = config.format
     }
   }
   class FakeBufferTarget {}
-  class FakeMp4OutputFormat {}
+  class FakeMp4OutputFormat {
+    constructor (config) {
+      this.mimeType = 'video/mp4'
+      this.config = config
+    }
+  }
+  class FakeWebMOutputFormat {
+    constructor (config) {
+      this.mimeType = 'video/webm'
+      this.config = config
+    }
+  }
   class FakeBlobSource {}
   const Conversion = {
     async init (config) {
       calls.push(config)
       const runIndex = calls.length
+      const formatMime = config.output.format?.mimeType ?? 'video/mp4'
+      const targetAudio = config.audio?.discard ? null : (config.audio?.codec ?? sourceAudioCodec)
+      const targetVideo = config.video?.codec ?? sourceVideoCodec
+      const discarded = []
+      if (options.discardAudioForFormat === formatMime || options.discardAudioForCodec === targetAudio) {
+        discarded.push({ track: { type: 'audio' }, reason: 'no_encodable_target_codec' })
+      }
+      if (options.discardVideoForFormat === formatMime || options.discardVideoForCodec === targetVideo) {
+        discarded.push({ track: { type: 'video' }, reason: 'no_encodable_target_codec' })
+      }
       return {
-        isValid: true,
+        isValid: options.invalidForFormat === formatMime ? false : true,
+        discardedTracks: discarded,
         onProgress: null,
         async execute () {
+          if (options.failConversionForFormat === formatMime) {
+            throw new Error('conversion failed')
+          }
           if (options.failAudio && runIndex === 1 && !config.audio?.discard) {
             throw new Error('audio codec unsupported')
           }
@@ -450,6 +498,16 @@ const fakeMediabunny = (calls, options = {}) => {
       }
     }
   }
+  const canEncodeVideo = async (codec, encodeOptions) => {
+    options.videoProbes?.push({ codec, ...encodeOptions })
+    const allowed = options.encodableVideo ?? ['avc', 'vp9', 'vp8']
+    return allowed.includes(codec)
+  }
+  const canEncodeAudio = async (codec, encodeOptions) => {
+    options.audioProbes?.push({ codec, ...encodeOptions })
+    const allowed = options.encodableAudio ?? ['aac', 'opus']
+    return allowed.includes(codec)
+  }
   return {
     Input: FakeInput,
     Output: FakeOutput,
@@ -457,11 +515,14 @@ const fakeMediabunny = (calls, options = {}) => {
     ALL_FORMATS: {},
     BlobSource: FakeBlobSource,
     Mp4OutputFormat: FakeMp4OutputFormat,
-    BufferTarget: FakeBufferTarget
+    WebMOutputFormat: FakeWebMOutputFormat,
+    BufferTarget: FakeBufferTarget,
+    canEncodeVideo,
+    canEncodeAudio
   }
 }
 
-test('Mediabunny video transcode targets H.264/AAC and never upscales', async () => {
+test('Mediabunny video transcode prefers H.264/AAC MP4 and never upscales', async () => {
   const calls = []
   const upscale = await transcodeVideoWithMediabunny(
     new Blob(['video'], { type: 'video/mp4' }),
@@ -471,7 +532,12 @@ test('Mediabunny video transcode targets H.264/AAC and never upscales', async ()
   assert.equal(upscale.width, 640)
   assert.equal(upscale.height, 360)
   assert.equal(upscale.mimeType, 'video/mp4')
+  assert.equal(upscale.videoCodec, 'avc')
+  assert.equal(upscale.audioCodec, 'aac')
+  assert.equal(upscale.retainedOriginal, false)
   assert.equal(calls.length, 1)
+  assert.equal(calls[0].tracks, 'primary')
+  assert.equal(calls[0].output.format.mimeType, 'video/mp4')
   assert.equal(calls[0].video.codec, 'avc')
   assert.deepEqual(calls[0].tags, {})
   assert.equal(calls[0].video.width, undefined)
@@ -491,17 +557,179 @@ test('Mediabunny video transcode targets H.264/AAC and never upscales', async ()
   assert.equal(calls[0].video.height, 720)
 })
 
-test('Mediabunny video transcode retries video-only when audio conversion fails', async () => {
+test('Mediabunny retains a universal original when H.264 encoding is unavailable and offers WebM fallback', async () => {
+  const calls = []
+  const videoProbes = []
+  const audioProbes = []
+  const file = new Blob(['original-video'], { type: 'video/mp4' })
+  const mediabunny = () => fakeMediabunny(calls, {
+    width: 1920,
+    height: 1080,
+    encodableVideo: ['vp9', 'vp8'],
+    encodableAudio: ['opus'],
+    videoProbes,
+    audioProbes
+  })
+  const primary = await transcodeVideoWithMediabunny(
+    file,
+    { maxWidth: 1280, maxHeight: 720, videoBitrate: 2_000_000, audioBitrate: 64_000 },
+    { load: async () => mediabunny() }
+  )
+  assert.equal(primary.retainedOriginal, true)
+  assert.equal(primary.fallbackAvailable, true)
+  assert.equal(primary.mimeType, 'video/mp4')
+  assert.equal(primary.videoCodec, 'avc')
+  assert.equal(primary.audioCodec, 'aac')
+  assert.equal(primary.blob, file)
+  assert.equal(calls.length, 0)
+  assert.equal(videoProbes[0].codec, 'avc')
+  assert.equal(audioProbes[0].codec, 'opus')
+  assert.equal(audioProbes[0].numberOfChannels, 2)
+  assert.equal(audioProbes[0].sampleRate, 48000)
+  assert.equal(audioProbes[0].bitrate, 64_000)
+
+  calls.length = 0
+  const variant = await transcodeVideoWithMediabunny(
+    file,
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    { load: async () => mediabunny(), allowRetainedOriginal: false }
+  )
+  assert.equal(variant.retainedOriginal, false)
+  assert.equal(variant.mimeType, 'video/webm')
+  assert.equal(variant.videoCodec, 'vp9')
+  assert.equal(variant.audioCodec, 'opus')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].output.format.mimeType, 'video/webm')
+  assert.equal(calls[0].video.codec, 'vp9')
+  assert.deepEqual(calls[0].audio, { codec: 'opus', bitrate: 48_000 })
+})
+
+test('Mediabunny falls back from VP9 to VP8 and never drops audio', async () => {
+  const calls = []
+  const out = await transcodeVideoWithMediabunny(
+    new Blob(['video'], { type: 'video/webm' }),
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    {
+      allowRetainedOriginal: false,
+      load: async () => fakeMediabunny(calls, {
+        width: 1920,
+        height: 1080,
+        mimeType: 'video/webm',
+        videoCodec: 'vp9',
+        audioCodec: 'opus',
+        encodableVideo: ['vp8']
+      })
+    }
+  )
+  assert.equal(out.mimeType, 'video/webm')
+  assert.equal(out.videoCodec, 'vp8')
+  assert.equal(out.audioCodec, 'opus')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].video.codec, 'vp8')
+  assert.deepEqual(calls[0].audio, {})
+})
+
+test('Mediabunny chooses another profile to preserve audio when the universal audio encoder is unavailable', async () => {
+  const calls = []
+  const out = await transcodeVideoWithMediabunny(
+    new Blob(['video'], { type: 'video/webm' }),
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    {
+      allowRetainedOriginal: false,
+      load: async () => fakeMediabunny(calls, {
+        width: 1280,
+        height: 720,
+        mimeType: 'video/webm',
+        videoCodec: 'vp9',
+        audioCodec: 'opus',
+        encodableVideo: ['avc', 'vp9'],
+        encodableAudio: ['opus']
+      })
+    }
+  )
+  assert.equal(out.mimeType, 'video/webm')
+  assert.equal(out.videoCodec, 'vp9')
+  assert.equal(out.audioCodec, 'opus')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].video.codec, 'vp9')
+  assert.deepEqual(calls[0].audio, {})
+})
+
+test('Mediabunny keeps the original instead of producing a video-only rendition when audio cannot be preserved', async () => {
+  const calls = []
+  const file = new Blob(['original'], { type: 'video/mp4' })
+  const out = await transcodeVideoWithMediabunny(
+    file,
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    {
+      load: async () => fakeMediabunny(calls, {
+        width: 1280,
+        height: 720,
+        encodableVideo: ['vp9', 'vp8'],
+        encodableAudio: []
+      })
+    }
+  )
+  assert.equal(out.retainedOriginal, true)
+  assert.equal(out.fallbackAvailable, false)
+  assert.equal(out.blob, file)
+  assert.equal(calls.length, 0)
+})
+
+test('Mediabunny rejects profiles whose conversion discards primary tracks', async () => {
   const calls = []
   const out = await transcodeVideoWithMediabunny(
     new Blob(['video'], { type: 'video/mp4' }),
     { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
-    { load: async () => fakeMediabunny(calls, { width: 1920, height: 1080, failAudio: true, audioCodec: 'opus' }) }
+    {
+      allowRetainedOriginal: false,
+      load: async () => fakeMediabunny(calls, {
+        width: 1280,
+        height: 720,
+        encodableVideo: ['avc', 'vp9'],
+        discardAudioForFormat: 'video/mp4'
+      })
+    }
   )
+  assert.equal(out.mimeType, 'video/webm')
   assert.equal(calls.length, 2)
-  assert.equal(calls[0].audio.codec, 'aac')
-  assert.equal(calls[0].audio.bitrate, 48_000)
-  assert.equal(calls[1].audio.discard, true)
-  assert.equal(out.width, 852)
-  assert.equal(out.height, 480)
+  assert.equal(calls[0].video.codec, 'avc')
+  assert.equal(calls[1].video.codec, 'vp9')
+})
+
+test('Mediabunny keeps the original when the source video cannot be decoded', async () => {
+  const calls = []
+  const file = new Blob(['original'], { type: 'video/mp4' })
+  const out = await transcodeVideoWithMediabunny(
+    file,
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    { load: async () => fakeMediabunny(calls, { width: 1280, height: 720, videoCanDecode: false }) }
+  )
+  assert.equal(out.retainedOriginal, true)
+  assert.equal(out.fallbackAvailable, false)
+  assert.equal(out.blob, file)
+  assert.equal(calls.length, 0)
+})
+
+test('Mediabunny rejects non-universal sources when no profile preserves them', async () => {
+  const calls = []
+  await assert.rejects(
+    transcodeVideoWithMediabunny(
+      new Blob(['video'], { type: 'video/webm' }),
+      { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+      {
+        allowRetainedOriginal: false,
+        load: async () => fakeMediabunny(calls, {
+          width: 1280,
+          height: 720,
+          mimeType: 'video/webm',
+          videoCodec: 'vp9',
+          audioCodec: 'opus',
+          encodableVideo: [],
+          encodableAudio: []
+        })
+      }
+    ),
+    { name: 'UnsupportedMediaError' }
+  )
 })

@@ -5,6 +5,7 @@
  */
 import { PRESETS } from './presets.js'
 import { normalizeAttachmentVariants } from '../chat/message-envelope.js'
+import { isRetainedOriginalVideo } from './video-codec-profiles.js'
 
 export const VIDEO_PRESET_ORDER = Object.freeze(['high', 'balanced', 'small'])
 export const VIDEO_QUALITY_MARGIN = 1.5
@@ -21,11 +22,12 @@ export function authorizeIncomingVideoVariants({
   senderId = null,
   originalSenderId = null,
   primaryPreset = null,
+  originalRetained = false,
   variants = []
 } = {}) {
   if (!originalSenderId || String(senderId ?? '') !== String(originalSenderId)) return []
-  if (!VIDEO_PRESET_ORDER.includes(primaryPreset)) return []
-  const primaryRank = presetRank(primaryPreset)
+  if (!originalRetained && !VIDEO_PRESET_ORDER.includes(primaryPreset)) return []
+  const primaryRank = originalRetained ? -1 : presetRank(primaryPreset)
   return normalizeAttachmentVariants(variants).filter((variant) => (
     presetRank(variant.preset) > primaryRank
   ))
@@ -68,10 +70,14 @@ const variantBitrate = (variant, duration) => {
 export function listVideoRenditions (item) {
   if (!item) return []
   const duration = Number(item.duration) || 0
+  const retainedOriginal = isRetainedOriginalVideo(item)
   const primaryPreset = primaryPresetFor(item)
-  const primaryBitrate = primaryPreset
-    ? Math.max(presetBitrate(primaryPreset), measuredBitrate(item, duration))
-    : measuredBitrate(item, duration)
+  const measuredPrimary = measuredBitrate(item, duration)
+  const primaryBitrate = retainedOriginal && measuredPrimary > 0
+    ? measuredPrimary
+    : primaryPreset
+      ? Math.max(presetBitrate(primaryPreset), measuredPrimary)
+      : measuredPrimary
   const primary = {
     primary: true,
     preset: primaryPreset,
@@ -85,7 +91,13 @@ export function listVideoRenditions (item) {
     const preset = variant?.preset
     if (!VIDEO_PRESET_ORDER.includes(preset)) continue
     if (seen.has(preset)) continue
-    if (primaryPreset && presetRank(preset) <= presetRank(primaryPreset)) continue
+    if (primaryPreset && presetRank(preset) <= presetRank(primaryPreset)) {
+      const distinctFallback = retainedOriginal &&
+        preset === primaryPreset &&
+        (String(variant.mimeType || '') !== String(item.mimeType || '') ||
+          String(variant.videoCodec || '') !== String(item.videoCodec || ''))
+      if (!distinctFallback) continue
+    }
     if (!variant?.serverAttachmentId || !variant?.inputKey) continue
     if (!Number.isSafeInteger(Number(variant.paddedSize)) || Number(variant.paddedSize) <= 0) continue
     const size = Number(variant.originalPlaintextSize ?? variant.size)
@@ -100,6 +112,16 @@ export function listVideoRenditions (item) {
   }
   variants.sort((a, b) => b.bitrateBps - a.bitrateBps)
   return [primary, ...variants]
+}
+
+/** Filters renditions to those the current runtime explicitly reports playable. */
+export function listVideoRenditionsForPlayback (item, canPlay) {
+  const renditions = listVideoRenditions(item)
+  if (renditions.length === 0 || typeof canPlay !== 'function') return renditions
+  const playable = renditions.filter((rendition) => canPlay(rendition.meta, {
+    primary: rendition.primary
+  }))
+  return playable.length > 0 ? playable : [renditions[0]]
 }
 
 /** Builds the stream metadata passed to the service-worker handshake. */
@@ -122,6 +144,8 @@ export function streamMetaForRendition (item, rendition) {
     width: variant.width ?? item.width ?? null,
     height: variant.height ?? item.height ?? null,
     videoPreset: variant.preset,
+    videoCodec: variant.videoCodec ?? null,
+    audioCodec: variant.audioCodec ?? null,
     activeVariant: variant
   }
 }
@@ -148,9 +172,10 @@ export function chooseVideoRendition ({
   item,
   preference = 'auto',
   network = null,
-  measuredRateBps = 0
+  measuredRateBps = 0,
+  canPlay = null
 } = {}) {
-  const renditions = listVideoRenditions(item)
+  const renditions = listVideoRenditionsForPlayback(item, canPlay)
   if (renditions.length === 0) return null
   if (renditions.length === 1) return renditions[0]
   if (preference && preference !== 'auto') {

@@ -38,7 +38,7 @@ const variant = (preset, size) => ({
   encrypted: true
 })
 
-const createHarness = async ({ processAttachment } = {}) => {
+const createHarness = async ({ processAttachment, transcodeVideo } = {}) => {
   const storage = (await storagePlugin.client.context(testContext({})))(testContext({}))
   const db = await storage.openSqlite('u-video', { driver: createNodeDriver() })
   const outbox = (await outboxPlugin.client.context(testContext({})))(testContext({
@@ -74,14 +74,20 @@ const createHarness = async ({ processAttachment } = {}) => {
       width: 1920,
       height: 1080,
       duration: 10,
-      quality: 'transcoded'
+      quality: 'transcoded',
+      videoCodec: 'avc',
+      audioCodec: 'aac',
+      retainedOriginal: false,
+      fallbackAvailable: false
     })),
-    transcodeVideo: async (_file, preset) => ({
+    transcodeVideo: transcodeVideo ?? (async (_file, preset) => ({
       blob: new Blob([new Uint8Array(preset === 'balanced' ? 140 : 90)], { type: 'video/mp4' }),
       mimeType: 'video/mp4',
+      videoCodec: 'avc',
+      audioCodec: 'aac',
       width: preset === 'balanced' ? 1280 : 852,
       height: preset === 'balanced' ? 720 : 480
-    })
+    }))
   }
   const chatContext = {
     auth: {
@@ -165,6 +171,8 @@ test('background video variants encode, upload, persist and publish silent updat
     assert.equal(posts[0].silent, false)
     assert.equal(posts[0].decoded.attachments[0].id, 'att-1')
     assert.equal(posts[0].decoded.attachments[0].videoPreset, 'high')
+    assert.equal(posts[0].decoded.attachments[0].videoCodec, 'avc')
+    assert.equal(posts[0].decoded.attachments[0].audioCodec, 'aac')
     assert.equal(posts[0].decoded.attachments[0].variants, undefined)
     const silent = posts.filter((entry) => entry.silent)
     assert.equal(silent.length, 2)
@@ -174,6 +182,11 @@ test('background video variants encode, upload, persist and publish silent updat
     const row = await harness.db.repos.attachments.get('att-1')
     assert.deepEqual(JSON.parse(row.variants).map((entry) => entry.preset), ['balanced', 'small'])
     assert.equal(row.video_preset, 'high')
+    assert.equal(row.video_codec, 'avc')
+    assert.equal(row.audio_codec, 'aac')
+    const firstVariant = JSON.parse(row.variants)[0]
+    assert.equal(firstVariant.videoCodec, 'avc')
+    assert.equal(firstVariant.audioCodec, 'aac')
     const messages = await harness.chat.listMessages(room.id)
     assert.equal(messages.length, 1)
     assert.equal(messages[0].plaintext, '')
@@ -275,6 +288,53 @@ test('incoming variant updates require the original attachment sender', async ()
     assert.equal(protocolRow.content_type, 'attachment-variants')
     const visible = await harness.chat.listMessages('room-1')
     assert.deepEqual(visible.map((message) => message.id), ['orig-msg'])
+
+    const retainedRow = await harness.db.repos.attachments.get('att-variant')
+    await harness.db.repos.attachments.upsert({
+      ...retainedRow,
+      video_preset: null,
+      video_codec: 'avc',
+      audio_codec: 'aac',
+      variants: null
+    })
+    await onMessage({
+      id: 'variant-retained',
+      room_id: 'room-1',
+      sender_id: 'u-original',
+      content_type: 'application',
+      ciphertext: b64urlText(encodeMessage('', {
+        attachmentVariants: { attachmentId: 'att-variant', variants: [variant('balanced', 700)] }
+      })),
+      epoch: 1,
+      seq: 4,
+      created_at: new Date().toISOString()
+    })
+    assert.deepEqual(
+      JSON.parse((await harness.db.repos.attachments.get('att-variant')).variants).map((entry) => entry.preset),
+      ['balanced']
+    )
+
+    const legacyRow = await harness.db.repos.attachments.get('att-variant')
+    await harness.db.repos.attachments.upsert({
+      ...legacyRow,
+      video_preset: null,
+      video_codec: null,
+      audio_codec: null,
+      variants: null
+    })
+    await onMessage({
+      id: 'variant-legacy',
+      room_id: 'room-1',
+      sender_id: 'u-original',
+      content_type: 'application',
+      ciphertext: b64urlText(encodeMessage('', {
+        attachmentVariants: { attachmentId: 'att-variant', variants: [variant('high', 900)] }
+      })),
+      epoch: 1,
+      seq: 5,
+      created_at: new Date().toISOString()
+    })
+    assert.equal((await harness.db.repos.attachments.get('att-variant')).variants, null)
   } finally {
     controller.abort()
     setSessionToken(null)
@@ -346,6 +406,115 @@ test('video variants wait for an unmetered connection unless metered upload is e
   } finally {
     if (originalLocalStorage) Object.defineProperty(globalThis, 'localStorage', originalLocalStorage)
     else delete globalThis.localStorage
+    if (originalConnection) Object.defineProperty(globalThis.navigator, 'connection', originalConnection)
+    else delete globalThis.navigator.connection
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.storage.close('u-video')
+  }
+})
+
+
+test('retained universal video primary keeps original bytes and prepares WebM variants at and below selection', async () => {
+  const variantCalls = []
+  const harness = await createHarness({
+    processAttachment: async (file) => ({
+      category: 'video',
+      blob: file,
+      mimeType: 'video/mp4',
+      thumbnail: null,
+      width: 1920,
+      height: 1080,
+      duration: 10,
+      quality: 'original',
+      videoCodec: 'avc',
+      audioCodec: 'aac',
+      retainedOriginal: true,
+      fallbackAvailable: true
+    }),
+    transcodeVideo: async (_file, preset, options) => {
+      variantCalls.push({ preset, options })
+      return {
+        blob: new Blob([new Uint8Array(preset === 'balanced' ? 140 : 90)], { type: 'video/webm' }),
+        mimeType: 'video/webm',
+        videoCodec: 'vp9',
+        audioCodec: 'opus',
+        width: preset === 'balanced' ? 1280 : 852,
+        height: preset === 'balanced' ? 720 : 480
+      }
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const originalConnection = Object.getOwnPropertyDescriptor(globalThis.navigator, 'connection')
+  const uploads = []
+  const posts = []
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploads.push(path)
+      return fakeResponse({ status: 201, body: { id: `att-${uploads.length}` } })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      const decoded = decodeMessage(Buffer.from(body.ciphertext, 'base64url').toString('utf8'))
+      posts.push({ silent: body.silent === true, decoded })
+      return fakeResponse({
+        status: 201,
+        body: { message_id: `server-msg-${posts.length}`, epoch: 1, seq: posts.length }
+      })
+    }
+    return fakeResponse()
+  }
+  Object.defineProperty(globalThis.navigator, 'connection', {
+    configurable: true,
+    value: { type: 'wifi', effectiveType: '4g', downlink: 20, saveData: false }
+  })
+  const controller = new AbortController()
+  try {
+    const room = await harness.chat.createRoom('Retained Video')
+    await harness.db.driver.run('UPDATE rooms SET server_room = 1 WHERE room_id = ?', [room.id])
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const file = new File([new Uint8Array(200)], 'clip.mp4', { type: 'video/mp4' })
+    await harness.chat.enqueueMessage(room.id, '', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'video-1',
+        name: 'clip.mp4',
+        mimeType: 'video/mp4',
+        size: file.size,
+        file,
+        preset: 'balanced'
+      }]
+    })
+    await waitFor(() => harness.outbox.pending() === 0)
+    await waitFor(async () => {
+      const row = await harness.db.repos.attachments.get('att-1')
+      return uploads.length === 3 &&
+        harness.chat.videoVariantStatus('att-1')?.state === 'done' &&
+        Boolean(row?.variants)
+    })
+    assert.deepEqual(variantCalls.map((call) => call.preset), ['balanced', 'small'])
+    assert.ok(variantCalls.every((call) => call.options.allowRetainedOriginal === false))
+    assert.equal(posts[0].decoded.attachments[0].videoPreset, undefined)
+    assert.equal(posts[0].decoded.attachments[0].videoCodec, 'avc')
+    assert.equal(posts[0].decoded.attachments[0].audioCodec, 'aac')
+    const row = await harness.db.repos.attachments.get('att-1')
+    assert.equal(row.video_preset, null)
+    assert.equal(row.video_codec, 'avc')
+    assert.equal(row.audio_codec, 'aac')
+    const variants = JSON.parse(row.variants)
+    assert.deepEqual(variants.map((entry) => entry.preset), ['balanced', 'small'])
+    assert.ok(variants.every((entry) => entry.mimeType === 'video/webm'))
+    assert.ok(variants.every((entry) => entry.name === 'clip.webm'))
+    assert.ok(variants.every((entry) => entry.videoCodec === 'vp9' && entry.audioCodec === 'opus'))
+    assert.deepEqual(
+      posts.filter((post) => post.silent).map((post) => post.decoded.attachmentVariants.variants.map((entry) => entry.preset)),
+      [['balanced'], ['balanced', 'small']]
+    )
+  } finally {
     if (originalConnection) Object.defineProperty(globalThis.navigator, 'connection', originalConnection)
     else delete globalThis.navigator.connection
     setSessionToken(null)

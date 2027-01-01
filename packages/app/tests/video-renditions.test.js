@@ -5,6 +5,7 @@ import {
   authorizeIncomingVideoVariants,
   chooseVideoRendition,
   listVideoRenditions,
+  listVideoRenditionsForPlayback,
   mergeAttachmentVariantMetadata,
   nextLowerVideoRendition,
   renditionForManualPreset,
@@ -111,8 +112,78 @@ test('only the original sender can append lower variant metadata', () => {
     []
   )
   assert.deepEqual(
+    authorizeIncomingVideoVariants({
+      senderId: 'u1',
+      originalSenderId: 'u1',
+      primaryPreset: null,
+      originalRetained: true,
+      variants: incoming
+    }).map((entry) => entry.preset),
+    ['high', 'balanced', 'small']
+  )
+  assert.deepEqual(
     mergeAttachmentVariantMetadata([variant('small', 1_000_000)], [variant('balanced', 2_000_000), variant('small', 900_000)])
       .map((entry) => [entry.preset, entry.size]),
     [['balanced', 2_500_000], ['small', 1_125_000]]
   )
+})
+
+
+test('retained universal original primary allows same-preset fallback codec variants', () => {
+  const retained = {
+    ...item,
+    videoPreset: null,
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    variants: [
+      variant('high', 4_000_000, { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' }),
+      variant('balanced', 2_000_000, { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' }),
+      variant('small', 1_000_000, { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' })
+    ]
+  }
+  const renditions = listVideoRenditions(retained)
+  assert.equal(renditions[0].primary, true)
+  assert.equal(renditions[0].bitrateBps, 4_000_000)
+  assert.deepEqual(renditions.slice(1).map((entry) => entry.preset), ['high', 'balanced', 'small'])
+  const fallbackHigh = renditions[1]
+  const streamMeta = streamMetaForRendition(retained, fallbackHigh)
+  assert.equal(streamMeta.mimeType, 'video/webm')
+  assert.equal(streamMeta.videoCodec, 'vp9')
+  assert.equal(streamMeta.audioCodec, 'opus')
+})
+
+test('playback filtering excludes unsupported codecs and can skip an unsupported primary', () => {
+  const withCodecs = {
+    ...item,
+    videoCodec: 'avc',
+    audioCodec: 'aac',
+    variants: [
+      variant('small', 1_000_000, { mimeType: 'video/webm', videoCodec: 'vp9', audioCodec: 'opus' })
+    ]
+  }
+  const onlyMp4 = (meta) => meta.mimeType === 'video/mp4'
+  const filtered = listVideoRenditionsForPlayback(withCodecs, onlyMp4)
+  assert.deepEqual(filtered.map((entry) => entry.preset), ['high'])
+  assert.equal(chooseVideoRendition({
+    item: withCodecs,
+    preference: 'auto',
+    network: { type: 'cellular', downlink: 100 },
+    canPlay: onlyMp4
+  }).preset, 'high')
+
+  const onlyWebm = (meta) => meta.mimeType === 'video/webm'
+  const webmOnly = listVideoRenditionsForPlayback(withCodecs, onlyWebm)
+  assert.equal(webmOnly.length, 1)
+  assert.equal(webmOnly[0].primary, false)
+  assert.equal(webmOnly[0].preset, 'small')
+  assert.equal(chooseVideoRendition({
+    item: withCodecs,
+    preference: 'auto',
+    network: { type: 'wifi', downlink: 100 },
+    canPlay: onlyWebm
+  }).preset, 'small')
+
+  const noPlayable = listVideoRenditionsForPlayback(withCodecs, () => false)
+  assert.equal(noPlayable.length, 1)
+  assert.equal(noPlayable[0].primary, true)
 })
