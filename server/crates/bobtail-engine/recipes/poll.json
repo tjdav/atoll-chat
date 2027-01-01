@@ -1,0 +1,303 @@
+{
+  "schemaVersion": "1.0",
+  "id": "poll",
+  "version": "1.0.0",
+  "label": "Yes/No Poll",
+  "description": "Runs a shared yes/no poll in the room.",
+  "category": "utility",
+  "tags": [
+    "poll",
+    "vote",
+    "yes",
+    "no",
+    "community"
+  ],
+  "intents": [
+    "yes no poll",
+    "start a poll",
+    "vote in the poll",
+    "poll results",
+    "show poll results"
+  ],
+  "translations": {
+    "en": {
+      "label": "Yes/No Poll",
+      "description": "Runs a shared yes/no poll in the room.",
+      "intents": [
+        "yes no poll",
+        "start a poll",
+        "vote in the poll",
+        "poll results",
+        "show poll results"
+      ]
+    },
+    "fr": {
+      "label": "Sondage oui/non",
+      "description": "Lance un sondage oui/non partagé dans le salon.",
+      "intents": [
+        "sondage oui non",
+        "lancer un sondage",
+        "voter au sondage",
+        "résultats du sondage",
+        "afficher le sondage"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "vote-yes": {
+      "type": "expose-command",
+      "config": {
+        "name": "vote-yes",
+        "description": "Vote yes in the room poll",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "get-yes",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "poll",
+            "key": "yes",
+            "as": "yesCount"
+          }
+        },
+        {
+          "id": "route-yes",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "path": "ctx.vars.yesCount"
+                },
+                "port": "count"
+              }
+            ],
+            "elsePort": "first"
+          },
+          "ports": {
+            "count": [
+              {
+                "id": "add-yes",
+                "type": "math",
+                "config": {
+                  "op": "add",
+                  "args": [
+                    "{{ctx.vars.yesCount}}",
+                    1
+                  ],
+                  "precision": "integer",
+                  "as": "nextYes"
+                }
+              },
+              {
+                "id": "save-yes-count",
+                "type": "keyed-store",
+                "config": {
+                  "op": "put",
+                  "scope": "room",
+                  "namespace": "poll",
+                  "key": "yes",
+                  "value": "{{ctx.vars.nextYes}}"
+                }
+              },
+              {
+                "id": "reply-yes-count",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Yes votes: {{ctx.vars.nextYes}}"
+                }
+              }
+            ],
+            "first": [
+              {
+                "id": "save-yes-first",
+                "type": "keyed-store",
+                "config": {
+                  "op": "put",
+                  "scope": "room",
+                  "namespace": "poll",
+                  "key": "yes",
+                  "value": 1
+                }
+              },
+              {
+                "id": "reply-yes-first",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Yes votes: 1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "vote-no": {
+      "type": "expose-command",
+      "config": {
+        "name": "vote-no",
+        "description": "Vote no in the room poll",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "get-no",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "poll",
+            "key": "no",
+            "as": "noCount"
+          }
+        },
+        {
+          "id": "route-no",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "path": "ctx.vars.noCount"
+                },
+                "port": "count"
+              }
+            ],
+            "elsePort": "first"
+          },
+          "ports": {
+            "count": [
+              {
+                "id": "add-no",
+                "type": "math",
+                "config": {
+                  "op": "add",
+                  "args": [
+                    "{{ctx.vars.noCount}}",
+                    1
+                  ],
+                  "precision": "integer",
+                  "as": "nextNo"
+                }
+              },
+              {
+                "id": "save-no-count",
+                "type": "keyed-store",
+                "config": {
+                  "op": "put",
+                  "scope": "room",
+                  "namespace": "poll",
+                  "key": "no",
+                  "value": "{{ctx.vars.nextNo}}"
+                }
+              },
+              {
+                "id": "reply-no-count",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No votes: {{ctx.vars.nextNo}}"
+                }
+              }
+            ],
+            "first": [
+              {
+                "id": "save-no-first",
+                "type": "keyed-store",
+                "config": {
+                  "op": "put",
+                  "scope": "room",
+                  "namespace": "poll",
+                  "key": "no",
+                  "value": 1
+                }
+              },
+              {
+                "id": "reply-no-first",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No votes: 1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "poll-results": {
+      "type": "expose-command",
+      "config": {
+        "name": "poll-results",
+        "description": "Show the room poll results",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "get-yes-total",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "poll",
+            "key": "yes",
+            "as": "yesTotal"
+          }
+        },
+        {
+          "id": "get-no-total",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "poll",
+            "key": "no",
+            "as": "noTotal"
+          }
+        },
+        {
+          "id": "reply-poll-results",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Yes: {{ctx.vars.yesTotal}} — No: {{ctx.vars.noTotal}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Votes are stored in room state and shared by everyone in the room.",
+    "Results are private to the invoker."
+  ]
+}

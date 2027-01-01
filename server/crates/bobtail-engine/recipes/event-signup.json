@@ -1,0 +1,170 @@
+{
+  "schemaVersion": "1.0",
+  "id": "event-signup",
+  "version": "1.0.0",
+  "label": "Event Sign-up",
+  "description": "Lets room members RSVP and lists participants.",
+  "category": "utility",
+  "tags": [
+    "rsvp",
+    "event",
+    "signup",
+    "utility"
+  ],
+  "intents": [
+    "rsvp to the event",
+    "sign me up",
+    "show the guest list",
+    "leave the event list",
+    "event signup"
+  ],
+  "translations": {
+    "en": {
+      "label": "Event Sign-up",
+      "description": "Lets room members RSVP and lists participants.",
+      "intents": [
+        "rsvp to the event",
+        "sign me up",
+        "show the guest list",
+        "leave the event list",
+        "event signup"
+      ]
+    },
+    "fr": {
+      "label": "Inscription à l'événement",
+      "description": "Permet aux membres du salon de s'inscrire et liste les participants.",
+      "intents": [
+        "s'inscrire à l'événement",
+        "inscris-moi",
+        "afficher la liste des participants",
+        "quitter la liste",
+        "inscription événement"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "rsvp": {
+      "type": "expose-command",
+      "config": {
+        "name": "rsvp",
+        "description": "Sign up for the event",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "save-rsvp",
+          "type": "keyed-store",
+          "config": {
+            "op": "put",
+            "scope": "room",
+            "namespace": "rsvp",
+            "key": "rsvp:{{ctx.actor.id}}",
+            "value": "{{ctx.actor.id}}"
+          }
+        },
+        {
+          "id": "reply-rsvp",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "You are signed up."
+          }
+        }
+      ]
+    },
+    "rsvps": {
+      "type": "expose-command",
+      "config": {
+        "name": "rsvps",
+        "description": "List event sign-ups",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "list-rsvp",
+          "type": "keyed-store",
+          "config": {
+            "op": "list",
+            "scope": "room",
+            "namespace": "rsvp",
+            "prefix": "rsvp:",
+            "limit": 100,
+            "as": "rsvpList"
+          }
+        },
+        {
+          "id": "stringify-rsvp",
+          "type": "transform",
+          "config": {
+            "op": "stringify",
+            "args": "{{ctx.vars.rsvpList}}",
+            "as": "rsvpText"
+          }
+        },
+        {
+          "id": "reply-rsvps",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.rsvpText}}"
+          }
+        }
+      ]
+    },
+    "rsvp-leave": {
+      "type": "expose-command",
+      "config": {
+        "name": "rsvp-leave",
+        "description": "Leave the event sign-up list",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "delete-rsvp",
+          "type": "keyed-store",
+          "config": {
+            "op": "delete",
+            "scope": "room",
+            "namespace": "rsvp",
+            "key": "rsvp:{{ctx.actor.id}}"
+          }
+        },
+        {
+          "id": "reply-rsvp-leave",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "You are no longer signed up."
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Sign-ups are shared across the room.",
+    "Replies are private to the invoker."
+  ]
+}

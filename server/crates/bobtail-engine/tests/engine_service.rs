@@ -1448,6 +1448,126 @@ async fn wave2_recipes_localize_match_and_preview() {
 }
 
 #[tokio::test]
+async fn wave3_recipes_localize_match_and_preview() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    for (id, label) in [
+        ("poll", "Sondage oui/non"),
+        ("announcement", "Annonce"),
+        ("react-command", "Réagir"),
+        ("audit-log", "Journal d'audit"),
+        ("whois", "Qui est-ce"),
+        ("event-signup", "Inscription à l'événement"),
+        ("daily-headline", "Titre du jour"),
+    ] {
+        let meta = catalog["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(meta["label"], label);
+    }
+    for (intent, recipe_id) in [
+        ("start a poll", "poll"),
+        ("post an announcement", "announcement"),
+        ("add a reaction", "react-command"),
+        ("log an event", "audit-log"),
+        ("look up a user", "whois"),
+        ("event signup", "event-signup"),
+        ("daily headline", "daily-headline"),
+    ] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], recipe_id);
+    }
+
+    let cases = [
+        ("poll", "vote-yes", json!({}), "Yes votes: 1"),
+        ("announcement", "announce", json!({"text": "Hello"}), "Announcement posted."),
+        ("react-command", "react", json!({"messageId": "m1", "emoji": "👍"}), "Reacted with 👍."),
+        ("audit-log", "audit", json!({"entry": "test"}), "Audit entry appended."),
+        ("whois", "whois", json!({"userId": "u1"}), "u1"),
+        ("event-signup", "rsvp", json!({}), "You are signed up."),
+    ];
+    for (recipe_id, command_name, args, expected) in cases {
+        let (status, composed) = call(
+            &app,
+            Method::POST,
+            "/v1/compose",
+            Some("engine-secret"),
+            Some(json!({"recipeId": recipe_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {composed}");
+        let (status, preview) = call(
+            &app,
+            Method::POST,
+            "/v1/preview",
+            Some("engine-secret"),
+            Some(json!({"composition": composed, "command": command_name, "args": args})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {preview}");
+        let body = preview["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|effect| {
+                (effect["type"] == "command_result")
+                    .then(|| effect["payload"]["body"].as_str())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{recipe_id} missing command result"));
+        assert!(body.contains(expected), "{recipe_id} body={body}");
+    }
+
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "daily-headline"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "http_fetch_skipped"
+    }));
+    assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["type"] == "room_message"
+    }));
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "1.0",
+  "id": "announcement",
+  "version": "1.0.0",
+  "label": "Announcement",
+  "description": "Lets room admins post an announcement.",
+  "category": "moderation",
+  "tags": [
+    "announce",
+    "admin",
+    "moderation",
+    "message"
+  ],
+  "intents": [
+    "post an announcement",
+    "make an announcement",
+    "admin announce",
+    "broadcast to the room",
+    "announce something"
+  ],
+  "translations": {
+    "en": {
+      "label": "Announcement",
+      "description": "Lets room admins post an announcement.",
+      "intents": [
+        "post an announcement",
+        "make an announcement",
+        "admin announce",
+        "broadcast to the room",
+        "announce something"
+      ]
+    },
+    "fr": {
+      "label": "Annonce",
+      "description": "Permet aux administrateurs du salon de publier une annonce.",
+      "intents": [
+        "publier une annonce",
+        "faire une annonce",
+        "annonce administrateur",
+        "diffuser dans le salon",
+        "annoncer quelque chose"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "post_message"
+  ],
+  "handlers": {
+    "announce": {
+      "type": "expose-command",
+      "config": {
+        "name": "announce",
+        "description": "Post a room announcement",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "check-admin",
+          "type": "check-role",
+          "config": {
+            "role": "admin",
+            "as": "allowed"
+          }
+        },
+        {
+          "id": "route-announce",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.vars.allowed}}",
+                  "right": true
+                },
+                "port": "allowed"
+              }
+            ],
+            "elsePort": "denied"
+          },
+          "ports": {
+            "allowed": [
+              {
+                "id": "post-announcement",
+                "type": "post-response",
+                "config": {
+                  "text": "📢 {{ctx.command.args.text}}",
+                  "contentType": "text"
+                }
+              },
+              {
+                "id": "reply-announcement",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Announcement posted."
+                }
+              }
+            ],
+            "denied": [
+              {
+                "id": "reply-denied",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "Only room admins can announce."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Only owners and admins can post announcements.",
+    "Announcements are public to the room."
+  ]
+}
