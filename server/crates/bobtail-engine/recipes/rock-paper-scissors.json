@@ -1,0 +1,202 @@
+{
+  "schemaVersion": "1.0",
+  "id": "rock-paper-scissors",
+  "version": "1.0.0",
+  "label": "Rock Paper Scissors",
+  "description": "Play rock paper scissors against the bot.",
+  "category": "games",
+  "tags": [
+    "game",
+    "rps",
+    "random",
+    "fun"
+  ],
+  "intents": [
+    "play rock paper scissors",
+    "rock paper scissors",
+    "rps",
+    "choose rock paper or scissors",
+    "best of three"
+  ],
+  "translations": {
+    "en": {
+      "label": "Rock Paper Scissors",
+      "description": "Play rock paper scissors against the bot.",
+      "intents": [
+        "play rock paper scissors",
+        "rock paper scissors",
+        "rps",
+        "choose rock paper or scissors",
+        "best of three"
+      ]
+    },
+    "fr": {
+      "label": "Roche-papier-ciseaux",
+      "description": "Joue à pierre papier ciseaux contre le bot.",
+      "intents": [
+        "jouer à pierre papier ciseaux",
+        "pierre papier ciseaux",
+        "rps",
+        "choisir pierre papier ciseaux",
+        "duel de mains"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "rps": {
+      "type": "expose-command",
+      "config": {
+        "name": "rps",
+        "description": "Play a round of rock paper scissors",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "choice": {
+              "type": "string",
+              "enum": [
+                "rock",
+                "paper",
+                "scissors"
+              ]
+            }
+          },
+          "required": [
+            "choice"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "pick-bot-rps",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "rock",
+              "paper",
+              "scissors"
+            ],
+            "as": "botChoice"
+          }
+        },
+        {
+          "id": "rps-result",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.command.args.choice}}",
+                  "right": "{{ctx.vars.botChoice}}"
+                },
+                "port": "draw"
+              },
+              {
+                "when": {
+                  "op": "or",
+                  "args": [
+                    {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.command.args.choice}}",
+                          "right": "rock"
+                        },
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.vars.botChoice}}",
+                          "right": "scissors"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.command.args.choice}}",
+                          "right": "paper"
+                        },
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.vars.botChoice}}",
+                          "right": "rock"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.command.args.choice}}",
+                          "right": "scissors"
+                        },
+                        {
+                          "op": "eq",
+                          "left": "{{ctx.vars.botChoice}}",
+                          "right": "paper"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "port": "win"
+              }
+            ],
+            "elsePort": "lose"
+          },
+          "ports": {
+            "draw": [
+              {
+                "id": "rps-draw",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "I chose {{ctx.vars.botChoice}}. It's a draw!"
+                }
+              }
+            ],
+            "win": [
+              {
+                "id": "rps-win",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "I chose {{ctx.vars.botChoice}}. You win!"
+                }
+              }
+            ],
+            "lose": [
+              {
+                "id": "rps-lose",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "I chose {{ctx.vars.botChoice}}. I win!"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The bot choice is generated with the OS CSPRNG.",
+    "The result is private to the invoker."
+  ]
+}

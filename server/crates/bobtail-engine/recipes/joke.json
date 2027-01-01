@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "joke",
+  "version": "1.0.0",
+  "label": "Joke",
+  "description": "Tells a random joke privately.",
+  "category": "fun",
+  "tags": [
+    "joke",
+    "random",
+    "fun",
+    "humor"
+  ],
+  "intents": [
+    "tell me a joke",
+    "joke please",
+    "make me laugh",
+    "say a joke",
+    "random joke"
+  ],
+  "translations": {
+    "en": {
+      "label": "Joke",
+      "description": "Tells a random joke privately.",
+      "intents": [
+        "tell me a joke",
+        "joke please",
+        "make me laugh",
+        "say a joke",
+        "random joke"
+      ]
+    },
+    "fr": {
+      "label": "Blague",
+      "description": "Raconte une blague aléatoire en privé.",
+      "intents": [
+        "raconte-moi une blague",
+        "une blague",
+        "fais-moi rire",
+        "dis une blague",
+        "blague aléatoire"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "joke": {
+      "type": "expose-command",
+      "config": {
+        "name": "joke",
+        "description": "Tell a random joke",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-joke",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Why did the developer go broke? Because they used up all their cache.",
+              "What do you call a bear with no teeth? A gummy bear.",
+              "Why was the math book sad? It had too many problems.",
+              "What do you call cheese that isn't yours? Nacho cheese."
+            ],
+            "as": "joke"
+          }
+        },
+        {
+          "id": "reply-joke",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.joke}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Jokes come from a fixed local list.",
+    "The joke is private to the invoker."
+  ]
+}

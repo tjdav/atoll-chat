@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "1.0",
+  "id": "session-welcome",
+  "version": "1.0.0",
+  "label": "Session Welcome",
+  "description": "Posts a welcome message when a session is created.",
+  "category": "utility",
+  "tags": [
+    "session",
+    "welcome",
+    "greeting",
+    "utility"
+  ],
+  "intents": [
+    "session welcome",
+    "welcome session participants",
+    "greet a new session",
+    "session greeting",
+    "welcome the call"
+  ],
+  "translations": {
+    "en": {
+      "label": "Session Welcome",
+      "description": "Posts a welcome message when a session is created.",
+      "intents": [
+        "session welcome",
+        "welcome session participants",
+        "greet a new session",
+        "session greeting",
+        "welcome the call"
+      ]
+    },
+    "fr": {
+      "label": "Accueil de session",
+      "description": "Publie un message de bienvenue quand une session est créée.",
+      "intents": [
+        "accueil de session",
+        "accueillir les participants",
+        "saluer une nouvelle session",
+        "message de bienvenue de session",
+        "accueillir l'appel"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "manage_sessions",
+    "post_message"
+  ],
+  "handlers": {
+    "welcome": {
+      "type": "session-event",
+      "config": {
+        "events": [
+          "created"
+        ]
+      },
+      "children": [
+        {
+          "id": "post-welcome",
+          "type": "post-response",
+          "config": {
+            "text": "👋 Welcome to the session!",
+            "contentType": "text"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Runs when a session event is created.",
+    "Posts publicly to the session's room."
+  ]
+}

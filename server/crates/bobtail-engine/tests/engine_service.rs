@@ -1328,6 +1328,126 @@ async fn remaining_wave1_recipes_localize_match_and_preview() {
 }
 
 #[tokio::test]
+async fn wave2_recipes_localize_match_and_preview() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    for (id, label) in [
+        ("rock-paper-scissors", "Roche-papier-ciseaux"),
+        ("truth-or-dare", "Action ou vérité"),
+        ("would-you-rather", "Tu préfères"),
+        ("todo-list", "Liste de tâches"),
+        ("high-score", "Meilleur score"),
+        ("daily-fact", "Anecdote du jour"),
+        ("session-welcome", "Accueil de session"),
+        ("joke", "Blague"),
+    ] {
+        let meta = catalog["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(meta["label"], label);
+    }
+    for (intent, recipe_id) in [
+        ("play rock paper scissors", "rock-paper-scissors"),
+        ("play truth or dare", "truth-or-dare"),
+        ("would you rather", "would-you-rather"),
+        ("add a todo", "todo-list"),
+        ("save my score", "high-score"),
+        ("daily fact", "daily-fact"),
+        ("session welcome", "session-welcome"),
+        ("tell me a joke", "joke"),
+    ] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], "match", "intent={intent} result={matched}");
+        assert_eq!(matched["recipeId"], recipe_id);
+    }
+
+    let command_cases = [
+        ("rock-paper-scissors", "rps", json!({"choice": "rock"}), "I chose "),
+        ("truth-or-dare", "truth-or-dare", json!({"choice": "truth"}), ""),
+        ("would-you-rather", "would-you-rather", json!({}), "🤔 "),
+        ("todo-list", "todos", json!({}), "[]"),
+        ("high-score", "high-score", json!({}), "No high score yet."),
+        ("joke", "joke", json!({}), ""),
+    ];
+    for (recipe_id, command_name, args, expected) in command_cases {
+        let (status, composed) = call(
+            &app,
+            Method::POST,
+            "/v1/compose",
+            Some("engine-secret"),
+            Some(json!({"recipeId": recipe_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {composed}");
+        let (status, preview) = call(
+            &app,
+            Method::POST,
+            "/v1/preview",
+            Some("engine-secret"),
+            Some(json!({"composition": composed, "command": command_name, "args": args})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {preview}");
+        let body = preview["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|effect| {
+                (effect["type"] == "command_result")
+                    .then(|| effect["payload"]["body"].as_str())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{recipe_id} missing command result"));
+        assert!(expected.is_empty() || body.contains(expected), "{recipe_id} body={body}");
+    }
+    for recipe_id in ["daily-fact", "session-welcome"] {
+        let (status, composed) = call(
+            &app,
+            Method::POST,
+            "/v1/compose",
+            Some("engine-secret"),
+            Some(json!({"recipeId": recipe_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {composed}");
+        let (status, preview) = call(
+            &app,
+            Method::POST,
+            "/v1/preview",
+            Some("engine-secret"),
+            Some(json!({"composition": composed})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{recipe_id}: {preview}");
+        assert!(preview["effects"].as_array().unwrap().iter().any(|effect| {
+            effect["type"] == "room_message"
+        }));
+    }
+}
+
+#[tokio::test]
 async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),

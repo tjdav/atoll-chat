@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "1.0",
+  "id": "truth-or-dare",
+  "version": "1.0.0",
+  "label": "Truth or Dare",
+  "description": "Serves a random truth question or dare prompt.",
+  "category": "games",
+  "tags": [
+    "game",
+    "party",
+    "truth",
+    "dare"
+  ],
+  "intents": [
+    "truth or dare",
+    "play truth or dare",
+    "give me a truth",
+    "give me a dare",
+    "party game"
+  ],
+  "translations": {
+    "en": {
+      "label": "Truth or Dare",
+      "description": "Serves a random truth question or dare prompt.",
+      "intents": [
+        "truth or dare",
+        "play truth or dare",
+        "give me a truth",
+        "give me a dare",
+        "party game"
+      ]
+    },
+    "fr": {
+      "label": "Action ou vérité",
+      "description": "Propose une question vérité ou un gage aléatoire.",
+      "intents": [
+        "action ou vérité",
+        "jouer à action ou vérité",
+        "donne-moi une vérité",
+        "donne-moi un gage",
+        "jeu de soirée"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "truth-or-dare": {
+      "type": "expose-command",
+      "config": {
+        "name": "truth-or-dare",
+        "description": "Serve a truth or dare prompt",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "choice": {
+              "type": "string",
+              "enum": [
+                "truth",
+                "dare"
+              ]
+            }
+          },
+          "required": [
+            "choice"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "route-tod",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "eq",
+                  "left": "{{ctx.command.args.choice}}",
+                  "right": "truth"
+                },
+                "port": "truth"
+              }
+            ],
+            "elsePort": "dare"
+          },
+          "ports": {
+            "truth": [
+              {
+                "id": "pick-truth",
+                "type": "random",
+                "config": {
+                  "op": "pick",
+                  "items": [
+                    "What is a talent you wish you had?",
+                    "What is your most embarrassing music taste?",
+                    "What is the last thing you laughed at?",
+                    "Who is your favorite fictional character?"
+                  ],
+                  "as": "prompt"
+                }
+              }
+            ],
+            "dare": [
+              {
+                "id": "pick-dare",
+                "type": "random",
+                "config": {
+                  "op": "pick",
+                  "items": [
+                    "Speak in a robot voice for the next minute.",
+                    "Do ten jumping jacks.",
+                    "Tell a joke to the group.",
+                    "Name five animals in ten seconds."
+                  ],
+                  "as": "prompt"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "reply-tod",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.prompt}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Prompts come from fixed local lists.",
+    "The prompt is private to the invoker."
+  ]
+}

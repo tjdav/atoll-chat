@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "id": "would-you-rather",
+  "version": "1.0.0",
+  "label": "Would You Rather",
+  "description": "Poses a random would-you-rather dilemma.",
+  "category": "games",
+  "tags": [
+    "game",
+    "dilemma",
+    "party",
+    "fun"
+  ],
+  "intents": [
+    "would you rather",
+    "would you rather question",
+    "give me a dilemma",
+    "pick a dilemma",
+    "fun question"
+  ],
+  "translations": {
+    "en": {
+      "label": "Would You Rather",
+      "description": "Poses a random would-you-rather dilemma.",
+      "intents": [
+        "would you rather",
+        "would you rather question",
+        "give me a dilemma",
+        "pick a dilemma",
+        "fun question"
+      ]
+    },
+    "fr": {
+      "label": "Tu préfères",
+      "description": "Propose un dilemme tu préfères aléatoire.",
+      "intents": [
+        "tu préfères",
+        "question tu préfères",
+        "donne-moi un dilemme",
+        "choisis un dilemme",
+        "question amusante"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {
+    "would-you-rather": {
+      "type": "expose-command",
+      "config": {
+        "name": "would-you-rather",
+        "description": "Pose a would-you-rather dilemma",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "pick-dilemma",
+          "type": "random",
+          "config": {
+            "op": "pick",
+            "items": [
+              "Would you rather fly or be invisible?",
+              "Would you rather never use social media or never watch movies?",
+              "Would you rather travel to the past or the future?",
+              "Would you rather always be ten minutes early or ten minutes late?"
+            ],
+            "as": "dilemma"
+          }
+        },
+        {
+          "id": "reply-dilemma",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "🤔 {{ctx.vars.dilemma}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Dilemmas come from a fixed local list.",
+    "The dilemma is private to the invoker."
+  ]
+}

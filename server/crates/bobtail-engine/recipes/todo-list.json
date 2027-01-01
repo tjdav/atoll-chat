@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "1.0",
+  "id": "todo-list",
+  "version": "1.0.0",
+  "label": "To-do List",
+  "description": "Adds, lists, and removes private per-room tasks.",
+  "category": "utility",
+  "tags": [
+    "todo",
+    "tasks",
+    "productivity",
+    "utility"
+  ],
+  "intents": [
+    "todo list",
+    "add a todo",
+    "show my todos",
+    "remove a todo",
+    "task list"
+  ],
+  "translations": {
+    "en": {
+      "label": "To-do List",
+      "description": "Adds, lists, and removes private per-room tasks.",
+      "intents": [
+        "todo list",
+        "add a todo",
+        "show my todos",
+        "remove a todo",
+        "task list"
+      ]
+    },
+    "fr": {
+      "label": "Liste de tâches",
+      "description": "Ajoute, affiche et supprime des tâches privées par salon.",
+      "intents": [
+        "liste de tâches",
+        "ajouter une tâche",
+        "afficher mes tâches",
+        "supprimer une tâche",
+        "mes tâches"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "todo-add": {
+      "type": "expose-command",
+      "config": {
+        "name": "todo-add",
+        "description": "Add a task",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "item"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "save-todo",
+          "type": "keyed-store",
+          "config": {
+            "op": "put",
+            "scope": "user-room",
+            "namespace": "todos",
+            "key": "todo:{{ctx.command.args.item}}",
+            "value": "{{ctx.command.args.item}}"
+          }
+        },
+        {
+          "id": "reply-todo-add",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Added todo: {{ctx.command.args.item}}"
+          }
+        }
+      ]
+    },
+    "todos": {
+      "type": "expose-command",
+      "config": {
+        "name": "todos",
+        "description": "List your tasks",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "list-todos",
+          "type": "keyed-store",
+          "config": {
+            "op": "list",
+            "scope": "user-room",
+            "namespace": "todos",
+            "prefix": "todo:",
+            "limit": 50,
+            "as": "todos"
+          }
+        },
+        {
+          "id": "stringify-todos",
+          "type": "transform",
+          "config": {
+            "op": "stringify",
+            "args": "{{ctx.vars.todos}}",
+            "as": "todosText"
+          }
+        },
+        {
+          "id": "reply-todos",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "{{ctx.vars.todosText}}"
+          }
+        }
+      ]
+    },
+    "todo-done": {
+      "type": "expose-command",
+      "config": {
+        "name": "todo-done",
+        "description": "Remove a task",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "item"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "delete-todo",
+          "type": "keyed-store",
+          "config": {
+            "op": "delete",
+            "scope": "user-room",
+            "namespace": "todos",
+            "key": "todo:{{ctx.command.args.item}}"
+          }
+        },
+        {
+          "id": "reply-todo-done",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "Removed todo: {{ctx.command.args.item}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Tasks are scoped to the user in the room.",
+    "Task names form the storage key and are stored as text."
+  ]
+}

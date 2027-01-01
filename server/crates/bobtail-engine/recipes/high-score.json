@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "1.0",
+  "id": "high-score",
+  "version": "1.0.0",
+  "label": "High Score",
+  "description": "Saves and shows a room high score.",
+  "category": "games",
+  "tags": [
+    "game",
+    "score",
+    "leaderboard",
+    "state"
+  ],
+  "intents": [
+    "high score",
+    "save my score",
+    "set a high score",
+    "show the high score",
+    "leaderboard score"
+  ],
+  "translations": {
+    "en": {
+      "label": "High Score",
+      "description": "Saves and shows a room high score.",
+      "intents": [
+        "high score",
+        "save my score",
+        "set a high score",
+        "show the high score",
+        "leaderboard score"
+      ]
+    },
+    "fr": {
+      "label": "Meilleur score",
+      "description": "Enregistre et affiche le meilleur score du salon.",
+      "intents": [
+        "meilleur score",
+        "enregistrer mon score",
+        "définir un record",
+        "afficher le meilleur score",
+        "score record"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "manage_state"
+  ],
+  "handlers": {
+    "score": {
+      "type": "expose-command",
+      "config": {
+        "name": "score",
+        "description": "Set the high score",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "value"
+          ]
+        }
+      },
+      "children": [
+        {
+          "id": "save-score",
+          "type": "keyed-store",
+          "config": {
+            "op": "put",
+            "scope": "room",
+            "namespace": "highscore",
+            "key": "score",
+            "value": "{{ctx.command.args.value}}"
+          }
+        },
+        {
+          "id": "reply-score",
+          "type": "reply-local",
+          "config": {
+            "resultType": "text",
+            "body": "High score saved: {{ctx.command.args.value}}"
+          }
+        }
+      ]
+    },
+    "high-score": {
+      "type": "expose-command",
+      "config": {
+        "name": "high-score",
+        "description": "Show the current high score",
+        "argsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "children": [
+        {
+          "id": "load-score",
+          "type": "keyed-store",
+          "config": {
+            "op": "get",
+            "scope": "room",
+            "namespace": "highscore",
+            "key": "score",
+            "as": "score"
+          }
+        },
+        {
+          "id": "show-score",
+          "type": "branch",
+          "config": {
+            "cases": [
+              {
+                "when": {
+                  "op": "exists",
+                  "path": "ctx.vars.score"
+                },
+                "port": "found"
+              }
+            ],
+            "elsePort": "missing"
+          },
+          "ports": {
+            "found": [
+              {
+                "id": "reply-score-found",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "High score: {{ctx.vars.score}}"
+                }
+              }
+            ],
+            "missing": [
+              {
+                "id": "reply-score-missing",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No high score yet."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "The score is shared across the room.",
+    "Replies are private to the invoker."
+  ]
+}
