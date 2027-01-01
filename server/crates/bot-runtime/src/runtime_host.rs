@@ -276,7 +276,7 @@ impl Host for RuntimeHost {
     }
 
     async fn get_setting(&self, key: &str, scope_kind: &str, scope_id: &str) -> Result<Value, ExecError> {
-        let record = self
+        let record = match self
             .api
             .get_setting(
                 &self.bot_token,
@@ -285,7 +285,25 @@ impl Host for RuntimeHost {
                 if scope_id.is_empty() { None } else { Some(scope_id) },
             )
             .await
-            .map_err(map_api_err)?;
+        {
+            Ok(record) => record,
+            Err(ApiError::Server { status: 404, .. }) => {
+                let me = self.api.bot_me(&self.bot_token).await.map_err(map_api_err)?;
+                let default = me
+                    .get("settings")
+                    .and_then(Value::as_array)
+                    .and_then(|items| {
+                        items.iter().find(|item| {
+                            item.get("key").and_then(Value::as_str) == Some(key)
+                                && item.get("scope").and_then(Value::as_str) == Some(scope_kind)
+                        })
+                    })
+                    .and_then(|item| item.get("default"))
+                    .cloned();
+                return Ok(default.unwrap_or(Value::Null));
+            }
+            Err(e) => return Err(map_api_err(e)),
+        };
         let encrypted = record
             .get("valueEncryptedBot")
             .or_else(|| record.get("value_encrypted_bot"))
