@@ -16,7 +16,8 @@ numeric values fall back to the documented defaults.
 | `BOT_ENGINE_AVAILABLE` / `BOT_ENGINE_URL` | `false` / unset | Enables the server-mediated builder adapter to the engine |
 | `BOT_ENGINE_SERVICE_TOKEN` | unset | Shared service secret for server→engine calls |
 | `BOT_ENGINE_PROFILE` | `production` | `production` or `test`; `test` is rejected when `APP_ENV=production` |
-| `BOT_LLM_PROVIDER`, `BOT_REVIEWER_PROVIDER` | unset | Required provider selection for production engine use |
+| `BOT_LLM_PROVIDER`, `BOT_REVIEWER_PROVIDER` | unset | Required provider selection for production engine use unless recipe-only mode is enabled |
+| `BOT_ENGINE_RECIPE_ONLY` / `BOBTAIL_RECIPE_ONLY` | `false` | Server/engine recipe-only production mode: deterministic recipe matching and declarative UI templates without external AI; unmatched intents refuse instead of calling an LLM |
 | `BOT_RUNTIME_ENROLLMENT_TOKEN` | unset | One-time enrollment credential for the runtime control plane |
 | `BOT_SERVER_SIGNING_KEY_PATH` | `./data/bot-server-signing.key` | Server event-signing key file |
 | `BOT_OPERATOR_QUEUE_ENABLED`, `BOT_WEBHOOKS_ENABLED`, `BOT_LLM_PROXY_ENABLED` | `false` | Optional feature gates |

@@ -156,6 +156,11 @@ impl LlmProvider for HttpProvider {
 }
 
 pub fn provider_for_config(config: &EngineConfig) -> Arc<dyn LlmProvider> {
+    if config.recipe_only {
+        return Arc::new(UnavailableProvider {
+            reason: "recipe-only mode disables tier-2 AI composition".into(),
+        });
+    }
     match config.profile {
         ServiceProfile::Test => Arc::new(DeterministicProvider),
         ServiceProfile::Production => {

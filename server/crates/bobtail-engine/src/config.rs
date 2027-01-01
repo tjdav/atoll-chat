@@ -5,6 +5,7 @@ pub struct EngineConfig {
     pub bind: String,
     pub service_token: Option<String>,
     pub profile: ServiceProfile,
+    pub recipe_only: bool,
     pub llm_provider: Option<String>,
     pub reviewer_provider: Option<String>,
     pub reviewer_url: Option<String>,
@@ -29,6 +30,7 @@ impl EngineConfig {
             bind: "127.0.0.1:0".into(),
             service_token: None,
             profile: ServiceProfile::Test,
+            recipe_only: false,
             llm_provider: Some("stub".into()),
             reviewer_provider: Some("stub".into()),
             reviewer_url: None,
@@ -56,18 +58,29 @@ impl EngineConfig {
             "production" => ServiceProfile::Production,
             other => return Err(ConfigError::Invalid(format!("unknown profile {other}"))),
         };
+        let recipe_only = get("BOBTAIL_RECIPE_ONLY")
+            .map(|value| {
+                value.eq_ignore_ascii_case("true")
+                    || value == "1"
+                    || value.eq_ignore_ascii_case("yes")
+                    || value.eq_ignore_ascii_case("on")
+            })
+            .unwrap_or(false);
         let llm_provider = get("BOBTAIL_LLM_PROVIDER");
         let reviewer_provider = get("BOBTAIL_REVIEWER_PROVIDER");
-        ProviderSelection {
-            llm_provider: llm_provider.clone(),
-            reviewer_provider: reviewer_provider.clone(),
+        if !recipe_only {
+            ProviderSelection {
+                llm_provider: llm_provider.clone(),
+                reviewer_provider: reviewer_provider.clone(),
+            }
+            .validate(profile)
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         }
-        .validate(profile)
-        .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         Ok(Self {
             bind: get("BOBTAIL_ENGINE_BIND").unwrap_or_else(|| "127.0.0.1:8090".into()),
             service_token: get("BOBTAIL_ENGINE_SERVICE_TOKEN"),
             profile,
+            recipe_only,
             llm_provider,
             reviewer_provider,
             reviewer_url: get("BOBTAIL_REVIEWER_URL"),
@@ -90,5 +103,41 @@ impl EngineConfig {
             llm_provider: self.llm_provider.clone(),
             reviewer_provider: self.reviewer_provider.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn recipe_only_production_allows_missing_external_providers() {
+        let cfg = EngineConfig::from_lookup(|key| match key {
+            "BOBTAIL_ENGINE_PROFILE" => Some("production".to_string()),
+            "BOBTAIL_RECIPE_ONLY" => Some("true".to_string()),
+            _ => None,
+        })
+        .expect("recipe-only production config");
+        assert_eq!(cfg.profile, ServiceProfile::Production);
+        assert!(cfg.recipe_only);
+        assert!(cfg.llm_provider.is_none());
+        assert!(cfg.reviewer_provider.is_none());
+
+        let strict = EngineConfig::from_lookup(|key| match key {
+            "BOBTAIL_ENGINE_PROFILE" => Some("production".to_string()),
+            _ => None,
+        });
+        assert!(strict.is_err(), "production without providers must stay fail-closed");
+    }
+
+    #[test]
+    fn recipe_only_parses_common_truthy_values() {
+        let values = HashMap::from([
+            ("BOBTAIL_ENGINE_PROFILE".to_string(), "production".to_string()),
+            ("BOBTAIL_RECIPE_ONLY".to_string(), "1".to_string()),
+        ]);
+        let cfg = EngineConfig::from_lookup(|key| values.get(key).cloned()).unwrap();
+        assert!(cfg.recipe_only);
     }
 }

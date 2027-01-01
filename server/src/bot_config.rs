@@ -30,6 +30,8 @@ pub struct BotConfig {
     pub server_signing_key_path: String,
     /// `production` (default) or `test` (deterministic LLM/reviewer stubs only).
     pub engine_profile: String,
+    /// Recipe-only engine mode: deterministic catalog matching and templates without external AI.
+    pub recipe_only: bool,
     pub llm_provider: Option<String>,
     pub reviewer_provider: Option<String>,
     pub engine_service_token: Option<String>,
@@ -70,6 +72,7 @@ impl Default for BotConfig {
             runtime_enrollment_token: None,
             server_signing_key_path: "./data/bot-server-signing.key".to_string(),
             engine_profile: "production".to_string(),
+            recipe_only: false,
             llm_provider: None,
             reviewer_provider: None,
             engine_service_token: None,
@@ -233,6 +236,7 @@ impl BotConfig {
                 .map(|s| s.trim().to_ascii_lowercase())
                 .filter(|s| !s.is_empty())
                 .unwrap_or(defaults.engine_profile),
+            recipe_only: parse_bool(get("BOT_ENGINE_RECIPE_ONLY"), defaults.recipe_only),
             llm_provider: get("BOT_LLM_PROVIDER")
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
@@ -286,7 +290,7 @@ impl BotConfig {
             reviewer_provider: self.reviewer_provider.clone(),
         };
         if self.engine_available || self.engine_profile == "test" {
-            if self.engine_available {
+            if self.engine_available && !self.recipe_only {
                 selection
                     .validate(profile)
                     .map_err(|e| e.to_string())?;
@@ -328,6 +332,10 @@ mod tests {
         cfg.engine_profile = "test".into();
         assert!(cfg.validate_for_env("production").is_err());
         assert!(cfg.validate_for_env("development").is_ok());
+        let mut recipe_only = BotConfig::default();
+        recipe_only.engine_available = true;
+        recipe_only.recipe_only = true;
+        assert!(recipe_only.validate_for_env("production").is_ok());
     }
 
     #[test]
@@ -339,6 +347,7 @@ mod tests {
             ("BOT_MAX_STATE_BYTES_PER_BOT".to_string(), "not-a-number".to_string()),
             ("BOT_COMMAND_TTL_HOURS".to_string(), "48".to_string()),
             ("BOT_ENGINE_URL".to_string(), " http://engine:9000 ".to_string()),
+            ("BOT_ENGINE_RECIPE_ONLY".to_string(), "true".to_string()),
         ]);
         let cfg = BotConfig::from_lookup(|key| values.get(key).cloned());
         assert!(cfg.bots_enabled);
@@ -347,5 +356,6 @@ mod tests {
         assert_eq!(cfg.max_state_bytes_per_bot, 10 * 1024 * 1024);
         assert_eq!(cfg.command_ttl_hours, 48);
         assert_eq!(cfg.engine_url.as_deref(), Some("http://engine:9000"));
+        assert!(cfg.recipe_only);
     }
 }

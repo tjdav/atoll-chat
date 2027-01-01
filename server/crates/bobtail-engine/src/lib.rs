@@ -99,7 +99,8 @@ async fn health(State(state): State<EngineState>) -> Json<Value> {
         "status": "ok",
         "engineVersion": state.config.engine_version,
         "catalogVersion": state.config.catalog_version,
-        "profile": format!("{:?}", state.config.profile).to_lowercase()
+        "profile": format!("{:?}", state.config.profile).to_lowercase(),
+        "recipeOnly": state.config.recipe_only
     }))
 }
 
@@ -181,6 +182,7 @@ async fn telemetry_config(State(state): State<EngineState>) -> Json<Value> {
             "previewFields": ["intent", "recipeId", "confidence", "refusalCode"]
         },
         "rawIntentPersistedByDefault": false,
+        "recipeOnly": state.config.recipe_only,
         "providerRetention": {
             "llmProvider": state.config.llm_provider,
             "reviewerProvider": state.config.reviewer_provider,
@@ -307,7 +309,7 @@ async fn compose_endpoint(
             == Some("no_match")
         && body.get("recipeId").is_none()
         && intent.is_some();
-    let result = if should_compose {
+    let result = if should_compose && !state.config.recipe_only {
         provider::compose_with_provider(
             state.provider.as_ref(),
             intent.unwrap_or(""),
