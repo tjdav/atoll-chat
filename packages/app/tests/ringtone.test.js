@@ -81,7 +81,7 @@ test('web ringtone playback loops or plays once and cleans up', () => {
     removeAttribute(name) { if (name === 'src') this.removed = true }
     load() { this.loaded = true }
   }
-  const loop = playWebRingtone('default', { loop: true, AudioCtor: FakeAudio })
+  const loop = playWebRingtone({ sound: 'default', loop: true, AudioCtor: FakeAudio })
   assert.equal(loop.src, '/sounds/ringtone-default.wav')
   assert.equal(loop.loop, true)
   assert.equal(loop.paused, false)
@@ -91,11 +91,11 @@ test('web ringtone playback loops or plays once and cleans up', () => {
   assert.equal(loop.removed, true)
   assert.equal(loop.loaded, true)
 
-  const once = playWebRingtone('default', { loop: false, AudioCtor: FakeAudio })
+  const once = playWebRingtone({ sound: 'default', loop: false, AudioCtor: FakeAudio })
   assert.equal(once.loop, false)
-  assert.equal(playWebRingtone('default', { AudioCtor: null }), null)
+  assert.equal(playWebRingtone({ sound: 'default', AudioCtor: null }), null)
 
-  const ringback = playWebRingback('ringback', { loop: true, AudioCtor: FakeAudio })
+  const ringback = playWebRingback({ loop: true, AudioCtor: FakeAudio })
   assert.equal(ringback.src, RINGBACK_ASSET_PATH)
   assert.equal(ringback.loop, true)
   assert.equal(ringback.paused, false)
@@ -162,7 +162,7 @@ test('playWebRingtone aborts an in-progress web ringtone when its signal aborts'
     addEventListener(event, cb) { this.listeners.set(event, cb) }
   }
   const controller = new AbortController()
-  const audio = playWebRingtone('default', { loop: true, AudioCtor: FakeAudio, signal: controller.signal })
+  const audio = playWebRingtone({ sound: 'default', loop: true, AudioCtor: FakeAudio, signal: controller.signal })
   assert.equal(audio?.paused, false)
   controller.abort()
   assert.equal(audio?.paused, true)
@@ -170,5 +170,5 @@ test('playWebRingtone aborts an in-progress web ringtone when its signal aborts'
   assert.ok(audio?.loaded >= 1)
   const aborted = new AbortController()
   aborted.abort()
-  assert.equal(playWebRingtone('default', { AudioCtor: FakeAudio, signal: aborted.signal }), null)
+  assert.equal(playWebRingtone({ sound: 'default', AudioCtor: FakeAudio, signal: aborted.signal }), null)
 })

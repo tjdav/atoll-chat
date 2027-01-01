@@ -105,7 +105,7 @@ function playWebSound(src, { loop = true, AudioCtor = globalThis.Audio, signal =
  * Plays a bundled ringtone on the web fallback path.
  * Returns the media element so callers can stop or discard it.
  */
-export function playWebRingtone(sound, options = {}) {
+export function playWebRingtone({ sound = RINGTONE_DEFAULT, ...options } = {}) {
   return playWebSound(ringtoneAssetPath(fallbackRingtoneSound(sound)), options)
 }
 
@@ -113,7 +113,7 @@ export function playWebRingtone(sound, options = {}) {
  * Plays the outgoing ringback tone on the web fallback path.
  * Returns the media element so callers can stop or discard it.
  */
-export function playWebRingback(_sound, options = {}) {
+export function playWebRingback(options = {}) {
   return playWebSound(RINGBACK_ASSET_PATH, options)
 }
 

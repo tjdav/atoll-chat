@@ -467,7 +467,14 @@ export default definePlugin({
               mode: payload.mode === 'video' ? 'video' : 'voice',
               receivedAt: Date.now()
             }
-            startRingtone()
+            // Clear any stale communication-mode route before the ringtone
+            // starts; otherwise STREAM_RING can be routed to the earpiece and
+            // the incoming ringtone becomes inaudible.
+            const ringtoneCallId = incomingCall.callId
+            void Promise.resolve(resetNativeCallAudio()).catch(() => false).then(() => {
+              if (!incomingCall || incomingCall.callId !== ringtoneCallId) return
+              startRingtone()
+            })
             if (instanceContext.router.getRoute().overlay !== 'call-incoming') {
               instanceContext.router.present({ route: 'call-incoming', id: incomingCall.roomId })
             }

@@ -57,7 +57,7 @@ test('a superseded web start is stopped and its abort signal winds down the medi
   const signals = []
   const controller = createRingtoneController({
     startNative: async () => false,
-    playWeb: (_sound, { signal }) => {
+    playWeb: ({ signal }) => {
       signals.push(signal)
       const audio = audios.shift()
       audio.play()
