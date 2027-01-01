@@ -810,13 +810,6 @@ impl RuntimeEngine {
             .await?;
         let keys = bot.keys()?;
         let state_seed = bot.state_secret()?;
-        let owner_user_id = self
-            .api
-            .bot_me(&bot.bot_token)
-            .await
-            .ok()
-            .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
-            .unwrap_or_default();
         let mut event_value = serde_json::to_value(envelope).unwrap_or(Value::Null);
         if raw_event_type == "bot.webhook_received" {
             if let Some(body_b64) = raw_payload.get("bodyCiphertext").and_then(Value::as_str) {
@@ -840,6 +833,39 @@ impl RuntimeEngine {
             .map(|cont| cont.room_id.clone())
             .filter(|r| !r.is_empty())
             .unwrap_or_else(|| envelope.context.room_id.clone());
+        let bot_me = self.api.bot_me(&bot.bot_token).await.ok();
+        let owner_user_id = bot_me
+            .as_ref()
+            .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_default();
+        let granted_capabilities = bot_me.as_ref().map(|v| {
+            let grants = v
+                .get("grants")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let selected = grants
+                .iter()
+                .find(|grant| {
+                    grant.get("status").and_then(Value::as_str) == Some("active")
+                        && grant.get("roomId").and_then(Value::as_str) == Some(room_id.as_str())
+                })
+                .or_else(|| {
+                    grants
+                        .iter()
+                        .find(|grant| grant.get("status").and_then(Value::as_str) == Some("active"))
+                });
+            selected
+                .and_then(|grant| grant.get("scopes").and_then(Value::as_array))
+                .map(|scopes| {
+                    scopes
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
         let bot_meta = json!({
             "id": bot.bot_id,
             "capsule_id": bot.capsule_id,
@@ -890,6 +916,7 @@ impl RuntimeEngine {
         if let Some(cont) = &resume_cont {
             ctx.vars = cont.vars.clone();
         }
+        ctx.granted_capabilities = granted_capabilities;
 
         let event_type = raw_event_type;
         let payload = raw_payload;
