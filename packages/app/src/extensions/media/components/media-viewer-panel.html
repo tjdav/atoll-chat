@@ -38,6 +38,8 @@
           <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
           <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
           <button class="media-viewer__unmute" ref="unmuteBtn" type="button" hidden></button>
+          <select class="media-viewer__quality" ref="qualitySelect" hidden></select>
+          <span class="media-viewer__quality-status" ref="qualityStatus" role="status" aria-live="polite" hidden></span>
           <div class="media-viewer__error" ref="errorEl" role="alert" hidden>
             <p class="media-viewer__error-text" ref="errorMsg"></p>
             <button class="media-viewer__retry" ref="retryBtn" type="button"></button>
@@ -108,6 +110,10 @@
   .media-viewer__loading[hidden] { display: none !important; }
   .media-viewer__unmute { position: absolute; left: 50%; bottom: 72px; z-index: 4; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
   .media-viewer__unmute[hidden] { display: none !important; }
+  .media-viewer__quality { position: absolute; top: 12px; right: 12px; z-index: 5; max-width: 150px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-xs); }
+  .media-viewer__quality[hidden] { display: none !important; }
+  .media-viewer__quality-status { position: absolute; top: 12px; left: 12px; z-index: 5; max-width: 60%; padding: 4px 8px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 76%, transparent); color: var(--color-call-text); font-size: var(--font-size-xs); pointer-events: none; }
+  .media-viewer__quality-status[hidden] { display: none !important; }
   .media-viewer__unmute:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__unmute ui-icon { width: 18px; height: 18px; }
   .media-viewer__error { position: absolute; left: 50%; top: 50%; z-index: 4; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); max-width: min(320px, calc(100% - 32px)); padding: var(--space-4); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); text-align: center; }
@@ -234,6 +240,14 @@
       streamPlaybackLookaheadBytes,
       streamRefillBytes
     } = await import('../../../lib/media/stream-prebuffer.js')
+    const {
+      VIDEO_PRESET_ORDER,
+      chooseVideoRendition,
+      listVideoRenditions,
+      nextLowerVideoRendition,
+      renditionForManualPreset,
+      streamMetaForRendition
+    } = await import('../../../lib/media/video-renditions.js')
     void prewarmVideoStream()
     const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
     const surface = refs('surface')
@@ -244,6 +258,9 @@
     const previewVideo = refs('previewVideo')
     const previewAudio = refs('previewAudio')
     const unmuteBtn = refs('unmuteBtn')
+    const qualitySelect = refs('qualitySelect')
+    const qualityStatus = refs('qualityStatus')
+    qualitySelect.setAttribute('aria-label', i18n.t('mediaviewerpanel.video.quality'))
     const errorEl = refs('errorEl')
     const errorMsg = refs('errorMsg')
     const retryBtn = refs('retryBtn')
@@ -252,7 +269,7 @@
     const stageEl = refs('stageEl')
     const previewKit = refs('previewKit')
     const liveRegion = refs('liveRegion')
-    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio, unmuteBtn, errorEl]
+    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio, unmuteBtn, qualitySelect, qualityStatus, errorEl]
     const unmuteIcon = document.createElement('ui-icon')
     unmuteIcon.setAttribute('name', 'volume-loud')
     unmuteIcon.setAttribute('size', 'sm')
@@ -321,7 +338,14 @@
     let videoAbort = null
     let sessionSoundChosen = false
     let streamWindowLastSentAt = 0
+    let lastMeasuredVideoRateBps = 0
     const STREAM_REFILL_PAUSE_DELAY_MS = 200
+    const VIDEO_QUALITY_STORAGE_KEY = 'atoll.videoQuality'
+    const measuredVideoBitsPerSecond = () => (
+      Number.isFinite(lastMeasuredVideoRateBps) && lastMeasuredVideoRateBps > 0
+        ? lastMeasuredVideoRateBps * 8
+        : 0
+    )
 
     const mimeOf = (item) => String(item?.mimeType || item?.type || '')
     const isImageItem = (item) => mimeOf(item).startsWith('image/')
@@ -471,6 +495,81 @@
       loadingEl.hidden = !loading
     }
 
+    const videoQualityPreference = () => {
+      try {
+        const value = globalThis.localStorage?.getItem(VIDEO_QUALITY_STORAGE_KEY)
+        return value === 'high' || value === 'balanced' || value === 'small' ? value : 'auto'
+      } catch {
+        return 'auto'
+      }
+    }
+
+    const setVideoQualityPreference = (value) => {
+      const normalized = value === 'high' || value === 'balanced' || value === 'small' ? value : 'auto'
+      try { globalThis.localStorage?.setItem(VIDEO_QUALITY_STORAGE_KEY, normalized) } catch {}
+    }
+
+    const videoNetworkInfo = () => {
+      const connection = globalThis.navigator?.connection
+      if (!connection) return null
+      return {
+        type: connection.type,
+        effectiveType: connection.effectiveType,
+        downlink: connection.downlink,
+        saveData: connection.saveData
+      }
+    }
+
+    const videoPresetLabel = (preset) => {
+      if (preset === 'high') return i18n.t('composer.qualityHigh')
+      if (preset === 'balanced') return i18n.t('composer.qualityBalanced')
+      if (preset === 'small') return i18n.t('composer.qualitySmall')
+      return preset
+    }
+
+    const refreshQualityControls = (session = videoState) => {
+      const item = currentItem
+      const isVideo = String(item?.mimeType || '').startsWith('video/')
+      if (!isVideo) {
+        qualitySelect.hidden = true
+        qualityStatus.hidden = true
+        return
+      }
+      const renditions = listVideoRenditions(item)
+      const status = item?.id ? chat.videoVariantStatus(item.id) : null
+      const pending = Array.isArray(status?.pending) ? status.pending : []
+      const hasVariants = Array.isArray(item?.variants) && item.variants.length > 0
+      const hasPreset = VIDEO_PRESET_ORDER.includes(item?.videoPreset)
+      if (!hasVariants && !hasPreset && pending.length === 0) {
+        qualitySelect.hidden = true
+        qualityStatus.hidden = true
+        return
+      }
+      const preference = videoQualityPreference()
+      qualitySelect.replaceChildren()
+      const auto = document.createElement('option')
+      auto.value = 'auto'
+      auto.textContent = i18n.t('mediaviewerpanel.video.qualityAuto')
+      qualitySelect.appendChild(auto)
+      for (const preset of VIDEO_PRESET_ORDER) {
+        const option = document.createElement('option')
+        option.value = preset
+        option.textContent = videoPresetLabel(preset)
+        qualitySelect.appendChild(option)
+      }
+      qualitySelect.value = preference
+      qualitySelect.disabled = Boolean(session?.switching)
+      qualitySelect.hidden = false
+      if (pending.length > 0) {
+        qualityStatus.hidden = false
+        qualityStatus.textContent = i18n.t('mediaviewerpanel.video.preparingQualities', {
+          qualities: pending.map(videoPresetLabel).join(', ')
+        })
+      } else {
+        qualityStatus.hidden = true
+      }
+    }
+
     const hideVideoError = () => {
       errorEl.hidden = true
     }
@@ -500,6 +599,8 @@
       }
       hideUnmute()
       hideVideoError()
+      qualitySelect.hidden = true
+      qualityStatus.hidden = true
       previewVideo.pause?.()
       previewVideo.removeAttribute('src')
       previewVideo.load?.()
@@ -2042,7 +2143,10 @@
       url,
       handle = null,
       startAt = 0,
-      resumePlayback = true
+      resumePlayback = true,
+      rendition = null,
+      availableRenditions = null,
+      triedPresets = null
     }) => {
       const token = ++videoToken
       streamWindowLastSentAt = 0
@@ -2062,6 +2166,10 @@
       previewVideo.defaultMuted = false
       previewVideo.hidden = true
       previewVideo.src = url
+      const renditions = Array.isArray(availableRenditions) && availableRenditions.length > 0
+        ? availableRenditions
+        : listVideoRenditions(item)
+      const activeRendition = rendition ?? renditions.find((entry) => entry.primary) ?? renditions[0] ?? null
       const session = {
         token,
         item,
@@ -2074,16 +2182,24 @@
         playbackStarted: false,
         mutedFallback: false,
         errorHandled: false,
-        awaitingFirstFrame: kind === 'stream' && Number(startAt) <= 0,
+        awaitingFirstFrame: kind === 'stream',
         prebufferStarted: false,
         prebufferDone: kind !== 'stream',
         prebufferBytes: 0,
         bitrateBps: 0,
         refilling: false,
         refillPaused: false,
-        playRequested: false
+        playRequested: false,
+        rendition: activeRendition,
+        availableRenditions: renditions,
+        triedPresets: triedPresets instanceof Set
+          ? new Set(triedPresets)
+          : new Set(activeRendition?.preset ? [activeRendition.preset] : []),
+        switching: false,
+        suppressSeekUpgrade: Number(startAt) > 0
       }
       videoState = session
+      refreshQualityControls(session)
       applyZoom()
       state.hasPreview = true
       try { previewVideo.load?.() } catch {}
@@ -2218,6 +2334,9 @@
         startFallback()
         return
       }
+      if (Number.isFinite(first.result.rateBps) && first.result.rateBps > 0) {
+        lastMeasuredVideoRateBps = first.result.rateBps
+      }
       let result = first.result
       const raised = raisedStreamPrebuffer({
         bytes: aheadBytes,
@@ -2233,6 +2352,9 @@
         if (retry.fallbackRequested || !retry.result) {
           startFallback()
           return
+        }
+        if (Number.isFinite(retry.result.rateBps) && retry.result.rateBps > 0) {
+          lastMeasuredVideoRateBps = retry.result.rateBps
         }
         result = retry.result
       }
@@ -2319,6 +2441,7 @@
       if (refillBytes <= 0) return
       const lookaheadBytes = refillBytes
       const token = session.token
+      const refillStartedAt = Date.now()
       session.refilling = true
       let pausedForRefill = false
       const pauseTimer = setTimeout(() => {
@@ -2333,6 +2456,10 @@
         clearTimeout(pauseTimer)
         if (videoState !== session || session.token !== token) return
         session.refilling = false
+        if (Date.now() - refillStartedAt > 1500 && maybeDownshiftStream(session)) {
+          session.refillPaused = false
+          return
+        }
         if (!pausedForRefill) return
         session.refillPaused = false
         if (session.seq !== renderSeq || video.ended || !session.resumePlayback) {
@@ -2373,13 +2500,26 @@
       }
       hideUnmute()
       hideVideoError()
+      const renditions = listVideoRenditions(item)
+      const selectedRendition = chooseVideoRendition({
+        item,
+        preference: videoQualityPreference(),
+        network: videoNetworkInfo(),
+        measuredRateBps: measuredVideoBitsPerSecond()
+      })
       const cached = chat.attachmentPreviewUrl(item) ?? null
-      if (cached) {
-        prepareVideoSource(item, seq, { kind: 'blob', url: cached })
+      if (cached && (renditions.length <= 1 || selectedRendition?.primary)) {
+        prepareVideoSource(item, seq, {
+          kind: 'blob',
+          url: cached,
+          rendition: selectedRendition,
+          availableRenditions: renditions
+        })
         return
       }
-      if (canStreamVideo(item)) {
-        const handle = await openVideoStream(item, {
+      const streamMeta = streamMetaForRendition(item, selectedRendition)
+      if (canStreamVideo(streamMeta)) {
+        const handle = await openVideoStream(streamMeta, {
           token: auth.getToken() ?? null,
           origin: getActiveInstance(),
           signal: controller.signal
@@ -2389,12 +2529,182 @@
           return
         }
         if (handle) {
-          prepareVideoSource(item, seq, { kind: 'stream', url: handle.url, handle })
+          prepareVideoSource(item, seq, {
+            kind: 'stream',
+            url: handle.url,
+            handle,
+            rendition: selectedRendition,
+            availableRenditions: renditions
+          })
           return
         }
       }
       if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id) return
       void startVideoFallback(item, seq, { startAt: 0, resumePlayback: true })
+    }
+
+    const beginStreamPrebufferAt = async (session, targetTime) => {
+      const token = session.token
+      const item = session.item
+      const totalSize = Number(item?.originalPlaintextSize ?? item?.size)
+      const duration = Number(previewVideo.duration)
+      const initial = initialStreamPrebuffer({ totalSize, duration })
+      const bitrate = initial.bitrate
+      const fromByte = streamByteOffset({ totalSize, duration, seconds: targetTime })
+      const remaining = Math.max(1, totalSize - fromByte)
+      const aheadBytes = Math.min(remaining, initial.bytes)
+      const signal = videoAbort?.signal
+      let result = null
+      try {
+        result = await session.handle.buffer({
+          fromByte,
+          aheadBytes,
+          lookaheadBytes: aheadBytes,
+          signal
+        })
+      } catch {
+        result = null
+      }
+      if (token !== videoToken || videoState !== session || session.seq !== renderSeq || signal?.aborted) return
+      if (!result) {
+        void startVideoFallback(item, session.seq, { startAt: targetTime, resumePlayback: true })
+        return
+      }
+      if (Number.isFinite(result.rateBps) && result.rateBps > 0) lastMeasuredVideoRateBps = result.rateBps
+      session.bitrateBps = bitrate
+      session.prebufferBytes = aheadBytes
+      session.prebufferDone = true
+      startRevealedVideo(session)
+    }
+
+    const switchVideoRendition = async (session, firstRendition, {
+      preserveTried = false,
+      allowFallback = true,
+      resetTried = false
+    } = {}) => {
+      if (!session || session.kind !== 'stream' || session.switching || !firstRendition) return
+      if (
+        session.rendition?.preset === firstRendition.preset &&
+        Boolean(session.rendition?.primary) === Boolean(firstRendition.primary)
+      ) return
+      const token = session.token
+      const seq = session.seq
+      const item = session.item
+      const startAt = Number(previewVideo.currentTime) || 0
+      const renditions = session.availableRenditions ?? listVideoRenditions(item)
+      const previousTried = session.triedPresets
+      const tried = preserveTried && !resetTried
+        ? new Set(session.triedPresets ?? [])
+        : new Set()
+      if (firstRendition.preset) tried.add(firstRendition.preset)
+      session.switching = true
+      session.triedPresets = tried
+      refreshQualityControls(session)
+      setLoading(true)
+      try { previewVideo.pause() } catch {}
+      const controller = videoAbort
+      let candidate = firstRendition
+      while (candidate) {
+        const streamMeta = streamMetaForRendition(item, candidate)
+        let handle = null
+        try {
+          handle = await openVideoStream(streamMeta, {
+            token: auth.getToken() ?? null,
+            origin: getActiveInstance(),
+            signal: controller?.signal
+          })
+        } catch {
+          handle = null
+        }
+        if (token !== videoToken || seq !== renderSeq || currentItem?.id !== item.id || controller?.signal.aborted) {
+          handle?.close?.()
+          return
+        }
+        if (handle) {
+          prepareVideoSource(item, seq, {
+            kind: 'stream',
+            url: handle.url,
+            handle,
+            startAt,
+            resumePlayback: true,
+            rendition: candidate,
+            availableRenditions: renditions,
+            triedPresets: tried
+          })
+          return
+        }
+        if (candidate.preset) tried.add(candidate.preset)
+        if (!allowFallback) break
+        candidate = nextLowerVideoRendition(renditions, candidate.preset ?? '', tried)
+      }
+      if (!allowFallback) {
+        session.switching = false
+        session.triedPresets = previousTried
+        setLoading(false)
+        refreshQualityControls(session)
+        try {
+          if (previewVideo.paused && session.resumePlayback) {
+            const attempt = previewVideo.play()
+            if (attempt && typeof attempt.then === 'function') attempt.catch(() => {})
+          }
+        } catch {}
+        return
+      }
+      session.switching = false
+      void startVideoFallback(item, seq, { startAt, resumePlayback: true })
+    }
+
+    const maybeDownshiftStream = (session) => {
+      if (!session || session.kind !== 'stream' || session.switching || !session.revealed || !session.playbackStarted) return false
+      if (videoQualityPreference() !== 'auto') return false
+      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      if (renditions.length <= 1) return false
+      const next = nextLowerVideoRendition(renditions, session.rendition?.preset, session.triedPresets)
+      if (!next) return false
+      void switchVideoRendition(session, next, { preserveTried: true })
+      return true
+    }
+
+    const maybeUpgradeStreamOnSeek = (session) => {
+      if (!session || session.kind !== 'stream' || session.switching || !session.prebufferDone) return false
+      if (videoQualityPreference() !== 'auto') return false
+      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      if (renditions.length <= 1) return false
+      const currentIndex = renditions.findIndex((entry) => (
+        entry.preset === session.rendition?.preset &&
+        Boolean(entry.primary) === Boolean(session.rendition?.primary)
+      ))
+      if (currentIndex <= 0) return false
+      const selected = chooseVideoRendition({
+        item: session.item,
+        preference: 'auto',
+        network: videoNetworkInfo(),
+        measuredRateBps: measuredVideoBitsPerSecond()
+      })
+      if (!selected) return false
+      const selectedIndex = renditions.findIndex((entry) => (
+        entry.preset === selected.preset &&
+        Boolean(entry.primary) === Boolean(selected.primary)
+      ))
+      if (selectedIndex < 0 || selectedIndex >= currentIndex) return false
+      void switchVideoRendition(session, selected, { allowFallback: false, resetTried: true })
+      return true
+    }
+
+    const switchToVideoPreference = (session, preference) => {
+      if (!session || session.kind !== 'stream') return
+      const renditions = session.availableRenditions ?? listVideoRenditions(session.item)
+      const selected = chooseVideoRendition({
+        item: session.item,
+        preference,
+        network: videoNetworkInfo(),
+        measuredRateBps: measuredVideoBitsPerSecond()
+      })
+      if (!selected) return
+      if (session.rendition?.preset === selected.preset && Boolean(session.rendition?.primary) === Boolean(selected.primary)) return
+      void switchVideoRendition(session, selected.primary
+        ? (renditions.find((r) => r.primary) ?? selected)
+        : selected)
     }
 
     const handleVideoError = () => {
@@ -2440,7 +2750,14 @@
           ? Math.min(session.startAt, Math.max(0, duration - 0.05))
           : session.startAt
         try { previewVideo.currentTime = target } catch {}
-        void attemptVideoPlay(session.token)
+        if (session.kind === 'stream') {
+          if (!session.prebufferStarted) {
+            session.prebufferStarted = true
+            void beginStreamPrebufferAt(session, target)
+          }
+        } else {
+          void attemptVideoPlay(session.token)
+        }
         return
       }
       if (session.kind === 'stream' && !session.prebufferStarted) {
@@ -2451,9 +2768,9 @@
     previewVideo.addEventListener('loadeddata', () => {
       const session = videoState
       if (!session) return
-      if (session.kind === 'stream' && !session.prebufferDone && session.startAt <= 0) return
+      if (session.kind === 'stream' && !session.prebufferDone) return
       if (session.startAt > 0 && previewVideo.seeking) return
-      if (session.startAt <= 0) {
+      if (session.kind === 'stream' || session.startAt <= 0) {
         startRevealedVideo(session)
         return
       }
@@ -2463,7 +2780,19 @@
       const session = videoState
       if (!session) return
       endVideoBuffering()
-      if (session.startAt > 0 && !session.revealed) revealVideo(session)
+      if (session.suppressSeekUpgrade) {
+        session.suppressSeekUpgrade = false
+        return
+      }
+      if (session.startAt > 0 && !session.revealed) {
+        if (session.kind === 'stream') {
+          if (session.prebufferDone) startRevealedVideo(session)
+        } else {
+          revealVideo(session)
+        }
+        return
+      }
+      maybeUpgradeStreamOnSeek(session)
     }, { signal })
     previewVideo.addEventListener('canplay', () => {
       if (!videoState) return
@@ -2501,6 +2830,11 @@
       }
     }, { signal })
     previewVideo.addEventListener('waiting', scheduleVideoBuffering, { signal })
+    previewVideo.addEventListener('waiting', () => {
+      const session = videoState
+      if (!session || previewVideo.seeking || previewVideo.paused) return
+      maybeDownshiftStream(session)
+    }, { signal })
     previewVideo.addEventListener('stalled', scheduleVideoBuffering, { signal })
     previewVideo.addEventListener('seeking', scheduleVideoBuffering, { signal })
     previewVideo.addEventListener('seeking', () => {
@@ -2533,6 +2867,27 @@
       }
     }, { signal })
 
+    qualitySelect.addEventListener('change', () => {
+      const preference = qualitySelect.value
+      setVideoQualityPreference(preference)
+      const session = videoState
+      if (session && session.kind === 'stream' && session.prebufferDone) {
+        switchToVideoPreference(session, preference)
+      } else {
+        refreshQualityControls(session)
+      }
+    }, { signal })
+    globalThis.addEventListener('atoll:attachment-variants', (event) => {
+      const detail = event.detail
+      if (!currentItem || detail?.attachmentId !== currentItem.id) return
+      if (Array.isArray(detail.variants)) {
+        currentItem = { ...currentItem, variants: detail.variants }
+        const index = siblings.findIndex((entry) => entry?.id === currentItem.id)
+        if (index >= 0) siblings[index] = { ...siblings[index], variants: detail.variants }
+        if (videoState) videoState.availableRenditions = listVideoRenditions(currentItem)
+      }
+      refreshQualityControls(videoState)
+    }, { signal })
     unmuteBtn.addEventListener('click', () => {
       if (!currentItem || state.isDocument) return
       sessionSoundChosen = true
@@ -2747,6 +3102,21 @@
         setMissingState(false)
         return
       }
+      const fresh = collection.media.find((entry) => entry.id === activeId) ??
+        collection.documents.find((entry) => entry.id === activeId) ?? null
+      if (fresh && currentItem?.id === fresh.id) {
+        const variantsChanged = JSON.stringify(currentItem.variants ?? []) !==
+          JSON.stringify(fresh.variants ?? [])
+        const presetChanged = currentItem.videoPreset !== fresh.videoPreset
+        currentItem = { ...currentItem, ...fresh }
+        if (videoState && videoState.item?.id === currentItem.id) {
+          videoState.item = currentItem
+          if (variantsChanged || presetChanged) {
+            videoState.availableRenditions = listVideoRenditions(currentItem)
+            refreshQualityControls(videoState)
+          }
+        }
+      }
       siblings = collection.media
       updateNeighbours()
       syncSlides()
@@ -2802,6 +3172,14 @@
           cached.documents.find((entry) => entry.id === id) ?? null)
         : null
       let hiddenVoice = false
+      if (item && String(item.mimeType ?? item.type ?? '').startsWith('video/')) {
+        // Video rendition metadata is appended silently after upload; do not
+        // rely on a cache snapshot taken before the background job finished.
+        const db = await getDb()
+        const fresh = await db.get('attachments', id).catch(() => null)
+        if (seq !== renderSeq) return
+        if (fresh) item = fresh
+      }
       if (!item) {
         const db = await getDb()
         item = await db.get('attachments', id)

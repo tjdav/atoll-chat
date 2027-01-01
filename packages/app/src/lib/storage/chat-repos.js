@@ -61,7 +61,7 @@ export function createChatRepoExtras() {
           return driver.all(
             `SELECT * FROM messages
              WHERE room_id = ? AND deleted_at IS NULL
-               AND content_type IN ('commit', 'proposal', 'room-key', 'profile', 'welcome')
+               AND content_type IN ('commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome')
              ORDER BY created_at ASC, message_id ASC`,
             [roomId]
           )
@@ -71,7 +71,7 @@ export function createChatRepoExtras() {
           return driver.all(
             `SELECT COUNT(*) AS n FROM messages
              WHERE room_id = ? AND deleted_at IS NULL AND plaintext IS NULL AND decrypt_state IS NULL
-               AND content_type NOT IN ('commit', 'proposal', 'room-key', 'profile', 'welcome')`,
+               AND content_type NOT IN ('commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome')`,
             [roomId]
           ).then((rows) => Number(rows[0]?.n ?? 0))
         },
@@ -102,7 +102,7 @@ export function createChatRepoExtras() {
           return driver.all(
             `SELECT * FROM messages
              WHERE room_id = ? AND deleted_at IS NULL
-               AND content_type NOT IN ('commit', 'proposal', 'room-key', 'profile', 'welcome')
+               AND content_type NOT IN ('commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome')
                AND edit_of IS NULL
              ORDER BY created_at DESC, message_id DESC
              LIMIT ?`,

@@ -51,6 +51,18 @@ test('attachment metadata round-trips through the row mapping', () => {
     thumbnailMimeType: 'image/webp',
     thumbnailData: 'data:image/jpeg;base64,/9j/AA==',
     roomId: 'r1',
+    videoPreset: 'high',
+    variants: [{
+      preset: 'small',
+      serverAttachmentId: 's-small',
+      inputKey: 'a2V5LXNtYWxs',
+      size: 512,
+      originalPlaintextSize: 512,
+      paddedSize: 65536,
+      encryptedSize: 66000,
+      mimeType: 'video/mp4',
+      encrypted: true
+    }],
     createdAt: 12345
   }
   const row = toAttachmentRow(meta)
@@ -66,6 +78,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(row.created_at, 12345)
   assert.equal(row.thumbnail_mime_type, 'image/webp')
   assert.equal(row.thumbnail_data, 'data:image/jpeg;base64,/9j/AA==')
+  assert.equal(row.video_preset, 'high')
+  assert.equal(JSON.parse(row.variants)[0].preset, 'small')
 
   const restored = toAttachmentMeta(row)
   assert.equal(restored.id, 'a1')
@@ -77,6 +91,9 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(restored.inputKey, 'a2V5')
   assert.equal(restored.thumbnailMimeType, 'image/webp')
   assert.equal(restored.thumbnailData, 'data:image/jpeg;base64,/9j/AA==')
+  assert.equal(restored.videoPreset, 'high')
+  assert.equal(restored.variants[0].preset, 'small')
+  assert.equal(restored.variants[0].serverAttachmentId, 's-small')
   assert.equal(restored.createdAt, 12345)
 })
 

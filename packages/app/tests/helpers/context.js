@@ -339,6 +339,10 @@ const defaults = {
     extractMetadataThumbnail: async () => null,
     extractPoster: async () => null,
     generateThumbnail: async () => null,
+    transcodeVideo: async (source, preset, options) => {
+      const { transcodeVideo } = await import('../../src/lib/media/transcode/video.js')
+      return transcodeVideo(source, preset, options)
+    },
     capabilities: () => ({ webCodecs: false })
   },
   extensions: {

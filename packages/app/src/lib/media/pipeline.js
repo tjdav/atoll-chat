@@ -110,6 +110,7 @@ export async function processAttachment(file, options = {}) {
     try {
       const out = await transcodeVideo(file, target, {
         signal,
+        stripMetadata: shouldStrip,
         onProgress: (event) => report(onProgress, 10 + event.percent * 0.5, event.stage)
       })
       Object.assign(result, {

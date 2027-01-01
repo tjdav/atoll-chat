@@ -34,10 +34,11 @@ export default definePlugin({
         requiredEncryptedEnd,
         selectAttachmentBuckets
       } = await import('../lib/c2sp.js')
-      const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { decodeMessage, encodeMessage, isEnvelope, normalizeAttachmentVariants, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { derivePublisherKeyPair, openRoomMessageCiphertext } = await import('../lib/bot/publisher-keys.js')
       const { verifyBotMessageSignature } = await import('../lib/bot/message-signature-verify.js')
       const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
+      const { authorizeIncomingVideoVariants, mergeAttachmentVariantMetadata } = await import('../lib/media/video-renditions.js')
       const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
       const { selectReplyAttachment } = await import('../lib/chat/reply-preview.js')
@@ -64,6 +65,7 @@ export default definePlugin({
       const sendEventListeners = new Set()
       const outboundHandles = new Map()
       const outboundPendingAttachments = new Map()
+      const pendingVideoVariantSources = new Map()
       const outboundStates = new Map()
       const outboundErrors = new Map()
       const outboundProgress = new Map()
@@ -398,7 +400,7 @@ export default definePlugin({
         if (mode === 'protocol') {
           return inRoom.filter((row) =>
             row.deleted_at == null &&
-            ['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? ''))
+            ['commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome'].includes(String(row.content_type ?? ''))
           )
         }
         if (mode === 'display') {
@@ -458,7 +460,7 @@ export default definePlugin({
         return rows
           .filter((row) =>
             row.deleted_at == null &&
-            !['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? '')) &&
+            !['commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome'].includes(String(row.content_type ?? '')) &&
             !row.edit_of
           )
           .slice(-Math.max(1, Number(limit) || 100))
@@ -498,7 +500,7 @@ export default definePlugin({
           row.deleted_at == null &&
           row.plaintext == null &&
           row.decrypt_state == null &&
-          !['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? ''))
+          !['commit', 'proposal', 'room-key', 'profile', 'attachment-variants', 'welcome'].includes(String(row.content_type ?? ''))
         )
       }
 
@@ -698,7 +700,7 @@ export default definePlugin({
 
       // MLS protocol traffic (commits, proposals, welcomes, room-key delivery)
       // shares the message table but is never a chat bubble or unread item.
-      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'profile', 'commit', 'proposal', 'welcome'])
+      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'profile', 'attachment-variants', 'commit', 'proposal', 'welcome'])
       const isProtocolContentType = (type) => PROTOCOL_CONTENT_TYPES.has(type)
       const normalizeContentType = (type) => (isProtocolContentType(type) ? type : 'application')
 
@@ -1735,6 +1737,15 @@ export default definePlugin({
                 if (removeMessagePending(row.message_id)) changed = true
                 continue
               }
+            }
+            if (decoded.attachmentVariants) {
+              await applyIncomingAttachmentVariants(sqlite, roomId, row.sender_id, decoded.attachmentVariants)
+              row.content_type = 'attachment-variants'
+              row.plaintext = null
+              row.decrypt_state = null
+              markChanged(row)
+              if (removeMessagePending(row.message_id)) changed = true
+              continue
             }
             if (row.edit_of) {
               if (decoded.attachments.length > 0) {
@@ -2929,6 +2940,16 @@ export default definePlugin({
         sticker: msg.sticker ? JSON.stringify(msg.sticker) : null
       })
 
+      const parseStoredVariants = (raw) => {
+        if (!raw) return []
+        try {
+          const value = typeof raw === 'string' ? JSON.parse(raw) : raw
+          return normalizeAttachmentVariants(value)
+        } catch {
+          return []
+        }
+      }
+
       const toAttachmentRow = (meta) => ({
         attachment_id: meta.id,
         message_id: meta.messageId ?? null,
@@ -2947,6 +2968,10 @@ export default definePlugin({
         thumbnail_key: meta.thumbnailKey ? textBytes(meta.thumbnailKey) : null,
         thumbnail_mime_type: meta.thumbnailMimeType ?? null,
         thumbnail_data: meta.thumbnailData ?? null,
+        variants: Array.isArray(meta.variants) && meta.variants.length > 0
+          ? JSON.stringify(meta.variants)
+          : null,
+        video_preset: meta.videoPreset ?? null,
         created_at: meta.createdAt ?? meta.downloadedAt ?? null,
         downloaded_at: meta.downloadedAt ?? null
       })
@@ -2970,6 +2995,9 @@ export default definePlugin({
         inputKey: row.encryption_key ? new TextDecoder().decode(row.encryption_key) : null,
         encrypted: true,
         roomId: row.room_id,
+        messageId: row.message_id || null,
+        variants: parseStoredVariants(row.variants),
+        videoPreset: row.video_preset ?? null,
         createdAt: row.created_at ?? row.downloaded_at ?? 0
       })
 
@@ -2985,6 +3013,46 @@ export default definePlugin({
             }))
           } catch {}
         }
+      }
+
+      const writeAttachmentVariants = async (sqlite, attachmentId, incomingVariants) => {
+        if (!sqlite?.repos?.attachments?.get) return null
+        const row = await sqlite.repos.attachments.get(attachmentId).catch(() => null)
+        if (!row) return null
+        const existing = parseStoredVariants(row.variants)
+        const merged = mergeAttachmentVariantMetadata(existing, incomingVariants)
+        if (merged.length === 0 && existing.length === 0) return null
+        await sqlite.repos.attachments.upsert({
+          ...row,
+          variants: JSON.stringify(merged)
+        }).catch(() => {})
+        const payload = {
+          attachmentId,
+          roomId: row.room_id,
+          variants: merged
+        }
+        try {
+          globalThis.dispatchEvent?.(new CustomEvent('atoll:attachment-variants', { detail: payload }))
+        } catch {}
+        return payload
+      }
+
+      const applyIncomingAttachmentVariants = async (sqlite, roomId, senderId, update) => {
+        if (!sqlite || !update?.attachmentId || !Array.isArray(update.variants)) return null
+        const row = await sqlite.repos.attachments.get(update.attachmentId).catch(() => null)
+        if (!row?.message_id) return null
+        const original = await sqlite.repos.messages.get(row.message_id).catch(() => null)
+        if (!original) return null
+        const incoming = authorizeIncomingVideoVariants({
+          senderId,
+          originalSenderId: original.sender_id,
+          primaryPreset: row.video_preset,
+          variants: update.variants
+        })
+        if (incoming.length === 0) return null
+        const payload = await writeAttachmentVariants(sqlite, update.attachmentId, incoming)
+        if (payload) payload.roomId = roomId || payload.roomId
+        return payload
       }
 
       /**
@@ -3754,6 +3822,211 @@ export default definePlugin({
         }
 
         const attachmentPreviewLoads = new Map()
+        const VIDEO_PRESET_LADDER = ['high', 'balanced', 'small']
+        const videoVariantStatusMap = new Map()
+
+        const emitVariantStatus = (attachmentId, roomId, status) => {
+          try {
+            globalThis.dispatchEvent?.(new CustomEvent('atoll:attachment-variants', {
+              detail: { attachmentId, roomId, status }
+            }))
+          } catch {}
+        }
+
+        const setVariantStatus = (attachmentId, roomId, status) => {
+          videoVariantStatusMap.set(attachmentId, status)
+          emitVariantStatus(attachmentId, roomId, status)
+        }
+
+        const videoVariantsMeteredAllowed = () => {
+          try {
+            if (globalThis.localStorage?.getItem('atoll.videoVariantsAllowMetered') === '1') return true
+            return instanceContext.settings.get('videoVariantsMetered') === true
+          } catch {
+            return false
+          }
+        }
+
+        const connectionIsMetered = () => {
+          const conn = globalThis.navigator?.connection
+          // Unknown connection details are treated as metered so background
+          // uploads never consume mobile data without an explicit opt-in.
+          if (!conn) return true
+          if (conn.saveData === true) return true
+          if (conn.type === 'cellular') return true
+          if (conn.type === 'wifi' || conn.type === 'ethernet') return false
+          if (/^(slow-2g|2g|3g)$/.test(String(conn.effectiveType ?? ''))) return true
+          if (!conn.type && !conn.effectiveType) return true
+          return false
+        }
+
+        const batteryPaused = async () => {
+          try {
+            const battery = await globalThis.navigator?.getBattery?.()
+            if (!battery) return false
+            if (battery.charging) return false
+            return Number(battery.level) <= 0.2
+          } catch {
+            return false
+          }
+        }
+
+        let thermalPressure = 'nominal'
+        let pressureObserver = null
+        let pressureObserverUnsupported = false
+        const thermalStressPaused = () => {
+          if (typeof globalThis.PressureObserver !== 'function') return false
+          if (!pressureObserver && !pressureObserverUnsupported) {
+            try {
+              pressureObserver = new globalThis.PressureObserver((records) => {
+                const state = records.at(-1)?.state
+                if (state) thermalPressure = state
+              })
+              Promise.resolve(
+                pressureObserver.observe('cpu', { sampleInterval: 2000 })
+              ).catch(() => { pressureObserverUnsupported = true })
+            } catch {
+              pressureObserver = null
+              pressureObserverUnsupported = true
+            }
+          }
+          return thermalPressure === 'serious' || thermalPressure === 'critical'
+        }
+
+        const waitForVariantEncodingAllowed = async () => {
+          while (getToken()) {
+            if (!(await batteryPaused()) && !thermalStressPaused()) return true
+            await new Promise((resolve) => setTimeout(resolve, 500))
+          }
+          return false
+        }
+
+        const waitForVariantUploadAllowed = async () => {
+          while (getToken()) {
+            if (!connectionIsMetered() || videoVariantsMeteredAllowed()) return true
+            await new Promise((resolve) => setTimeout(resolve, 500))
+          }
+          return false
+        }
+
+        const publishAttachmentVariants = async (roomId, attachmentId, variants) => {
+          const token = getToken()
+          if (!token) return false
+          try {
+            const mls = instanceContext.crypto.mls()
+            await ensureMlsGroup(instanceContext, roomId)
+            if (!mls.hasGroup(roomId)) return false
+            const wirePlaintext = encodeMessage('', {
+              attachmentVariants: { attachmentId, variants }
+            })
+            const sealed = await mls.encryptMessage(roomId, wirePlaintext)
+            const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, wirePlaintext)
+            let clientId = null
+            try {
+              const { getClientId } = await import('../lib/auth/client-id.js')
+              clientId = getClientId()
+            } catch {}
+            await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+              sender_client_id: clientId ?? 'client-web',
+              epoch: sealed.epoch,
+              content_type: 'application',
+              ciphertext,
+              silent: true
+            })
+            return true
+          } catch {
+            return false
+          }
+        }
+
+        const scheduleVideoVariantJob = async (roomId, primaryMeta, source) => {
+          if (!roomId || !primaryMeta?.id || !source?.file) return
+          const primaryIndex = VIDEO_PRESET_LADDER.indexOf(source.preset)
+          if (primaryIndex < 0) return
+          const lowerPresets = VIDEO_PRESET_LADDER.slice(primaryIndex + 1)
+          if (lowerPresets.length === 0) return
+          const status = {
+            state: 'preparing',
+            pending: [...lowerPresets],
+            done: []
+          }
+          setVariantStatus(primaryMeta.id, roomId, status)
+          const { PRESETS } = await import('../lib/media/presets.js')
+          const transcodeVideo = instanceContext.media.transcodeVideo
+          let smallerSize = Number(primaryMeta.size) || Infinity
+          const accumulated = []
+          try {
+            for (const preset of lowerPresets) {
+              if (!getToken()) break
+              if (!(await waitForVariantEncodingAllowed())) break
+              let output = null
+              try {
+                output = await transcodeVideo(source.file, preset, {
+                  stripMetadata: instanceContext.settings.get('stripMetadata') !== false
+                })
+              } catch {
+                status.pending = status.pending.filter((value) => value !== preset)
+                continue
+              }
+              if (!output?.blob || output.blob.size >= smallerSize) {
+                status.pending = status.pending.filter((value) => value !== preset)
+                continue
+              }
+              if (!(await waitForVariantUploadAllowed())) break
+              const bytes = new Uint8Array(await output.blob.arrayBuffer())
+              if (bytes.byteLength >= smallerSize) {
+                status.pending = status.pending.filter((value) => value !== preset)
+                continue
+              }
+              const mimeType = output.mimeType || 'video/mp4'
+              const name = String(primaryMeta.name || source.file.name || 'video.mp4')
+                .replace(/\.[^./\\]+$/, '') + '.mp4'
+              let uploaded = null
+              try {
+                uploaded = await uploadBlob(roomId, bytes, { name, type: mimeType })
+              } catch {
+                status.pending = status.pending.filter((value) => value !== preset)
+                continue
+              }
+              if (!uploaded?.id || !uploaded.encrypted) {
+                status.pending = status.pending.filter((value) => value !== preset)
+                continue
+              }
+              smallerSize = bytes.byteLength
+              accumulated.push({
+                preset,
+                serverAttachmentId: uploaded.id,
+                name,
+                mimeType,
+                size: bytes.byteLength,
+                originalPlaintextSize: bytes.byteLength,
+                paddedSize: uploaded.encrypted.paddedSize,
+                encryptedSize: uploaded.encrypted.encryptedSize,
+                inputKey: bytesToBase64Url(uploaded.encrypted.inputKey),
+                encrypted: true,
+                width: output.width ?? null,
+                height: output.height ?? null,
+                duration: source.duration ?? null,
+                videoBitrate: Number(PRESETS?.[preset]?.video?.videoBitrate) || 0
+              })
+              const sqlite = await getSqlite(instanceContext)
+              const payload = await writeAttachmentVariants(sqlite, primaryMeta.id, accumulated)
+              const variants = payload?.variants ?? accumulated
+              status.pending = status.pending.filter((value) => value !== preset)
+              status.done.push(preset)
+              videoVariantStatusMap.set(primaryMeta.id, { ...status, pending: [...status.pending], done: [...status.done] })
+              emitVariantStatus(primaryMeta.id, roomId, { ...status, pending: [...status.pending], done: [...status.done] })
+              await publishAttachmentVariants(roomId, primaryMeta.id, variants)
+            }
+          } finally {
+            const finalStatus = {
+              state: status.pending.length === 0 ? 'done' : 'idle',
+              pending: [...status.pending],
+              done: [...status.done]
+            }
+            setVariantStatus(primaryMeta.id, roomId, finalStatus)
+          }
+        }
 
         // Serialize per-room read-state writes so rapid scroll updates cannot
         // finish out of order and move the cursor backwards.
@@ -5306,6 +5579,14 @@ export default definePlugin({
               }
             }
           }
+          if (sent) {
+            for (const meta of descriptor.attachments ?? []) {
+              const source = pendingVideoVariantSources.get(meta?.id)
+              if (!source) continue
+              pendingVideoVariantSources.delete(meta.id)
+              void scheduleVideoVariantJob(roomId, meta, source)
+            }
+          }
           return sent
         },
 
@@ -6142,6 +6423,27 @@ export default definePlugin({
               }).catch(() => {})
               return
             }
+            if (!isBotMessage && decoded.attachmentVariants) {
+              await ensureRoomRow(sqlite, roomId)
+              await applyIncomingAttachmentVariants(sqlite, roomId, senderId ?? 'member', decoded.attachmentVariants)
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: senderType,
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: 'attachment-variants',
+                ciphertext: decodeWireCiphertext(wire) ?? new Uint8Array(),
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: null,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              notifyRooms()
+              return
+            }
             if (!isBotMessage) {
               await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             }
@@ -6828,9 +7130,13 @@ export default definePlugin({
         async uploadAttachment(roomId, file, opts = {}) {
           const processAttachment = instanceContext.media.processAttachment ??
             (await import('../lib/media/pipeline.js')).processAttachment
-          const { fileNameForMime } = await import('../lib/media/presets.js')
+          const { fileNameForMime, PRESETS } = await import('../lib/media/presets.js')
+          const requestedPreset = opts.preset ?? instanceContext.settings.get('transcodeQuality') ?? 'balanced'
+          const presetName = typeof requestedPreset === 'string' && PRESETS[requestedPreset]
+            ? requestedPreset
+            : null
           const processed = await processAttachment(file, {
-            preset: opts.preset,
+            preset: requestedPreset,
             // Metadata stripping is on unless the user turned it off.
             stripMetadata: instanceContext.settings.get('stripMetadata') !== false,
             signal: opts.signal,
@@ -6887,6 +7193,12 @@ export default definePlugin({
             height: processed.height,
             duration: processed.duration,
             quality: processed.quality,
+            ...(processed.category === 'video'
+              ? {
+                  videoPreset: processed.quality === 'transcoded' ? presetName : null,
+                  variants: []
+                }
+              : {}),
             inputKey: bytesToBase64Url(encrypted.inputKey),
             encrypted: true,
             roomId,
@@ -6899,7 +7211,29 @@ export default definePlugin({
           blobCache.put(id, bytes, meta.mimeType)
           if (thumbnailBytes) cacheAttachmentThumbnail(id, thumbnailBytes, thumbnailMimeType)
 
+          if (processed.category === 'video' && processed.quality === 'transcoded' && presetName) {
+            const index = VIDEO_PRESET_LADDER.indexOf(presetName)
+            if (index >= 0 && index < VIDEO_PRESET_LADDER.length - 1) {
+              pendingVideoVariantSources.set(id, {
+                file,
+                preset: presetName,
+                duration: processed.duration ?? meta.duration ?? null
+              })
+            }
+          }
           return meta
+        },
+
+        /** Background preparation status for an attachment's lower renditions. */
+        videoVariantStatus(attachmentId) {
+          return videoVariantStatusMap.get(attachmentId) ?? null
+        },
+
+        setVideoVariantsAllowMetered(enabled) {
+          try {
+            globalThis.localStorage?.setItem('atoll.videoVariantsAllowMetered', enabled ? '1' : '0')
+          } catch {}
+          return Boolean(enabled)
         },
 
         async downloadAttachment(meta, opts = {}) {

@@ -5,7 +5,7 @@ import { PRESETS, fileNameForMime, guessMimeType, mimeCategory, resolvePreset } 
 import { probe } from '../src/lib/media/probe.js'
 import { createWorkerPool } from '../src/lib/media/worker-pool.js'
 import { fitWithin, transcodeImage } from '../src/lib/media/transcode/image.js'
-import { transcodeVideo } from '../src/lib/media/transcode/video.js'
+import { transcodeVideo, transcodeVideoWithMediabunny } from '../src/lib/media/transcode/video.js'
 import { transcodeAudio } from '../src/lib/media/transcode/audio.js'
 import { buildFfmpegArgs, transcodeWithFfmpeg } from '../src/lib/media/transcode/fallback.js'
 import { generateThumbnail } from '../src/lib/media/thumbnail.js'
@@ -405,4 +405,103 @@ test('processAttachments preserves input order', async () => {
   assert.deepEqual(results.map((result) => result.category), ['file', 'file'])
   assert.equal(results[0].blob, first)
   assert.equal(results[1].blob, second)
+})
+
+
+const fakeMediabunny = (calls, options = {}) => {
+  class FakeInput {
+    constructor (config) {
+      this.config = config
+    }
+    async getPrimaryVideoTrack () {
+      return {
+        getDisplayWidth: async () => options.width ?? 640,
+        getDisplayHeight: async () => options.height ?? 360
+      }
+    }
+    async getPrimaryAudioTrack () {
+      if (options.noAudio) return null
+      return { getCodec: async () => options.audioCodec ?? 'aac' }
+    }
+    async dispose () {}
+  }
+  class FakeOutput {
+    constructor (config) {
+      this.target = config.target
+    }
+  }
+  class FakeBufferTarget {}
+  class FakeMp4OutputFormat {}
+  class FakeBlobSource {}
+  const Conversion = {
+    async init (config) {
+      calls.push(config)
+      const runIndex = calls.length
+      return {
+        isValid: true,
+        onProgress: null,
+        async execute () {
+          if (options.failAudio && runIndex === 1 && !config.audio?.discard) {
+            throw new Error('audio codec unsupported')
+          }
+          config.output.target.buffer = new Uint8Array([1, 2, 3, 4]).buffer
+        },
+        async cancel () {}
+      }
+    }
+  }
+  return {
+    Input: FakeInput,
+    Output: FakeOutput,
+    Conversion,
+    ALL_FORMATS: {},
+    BlobSource: FakeBlobSource,
+    Mp4OutputFormat: FakeMp4OutputFormat,
+    BufferTarget: FakeBufferTarget
+  }
+}
+
+test('Mediabunny video transcode targets H.264/AAC and never upscales', async () => {
+  const calls = []
+  const upscale = await transcodeVideoWithMediabunny(
+    new Blob(['video'], { type: 'video/mp4' }),
+    { maxWidth: 1920, maxHeight: 1080, videoBitrate: 4_000_000, audioBitrate: 96_000 },
+    { load: async () => fakeMediabunny(calls, { width: 640, height: 360 }) }
+  )
+  assert.equal(upscale.width, 640)
+  assert.equal(upscale.height, 360)
+  assert.equal(upscale.mimeType, 'video/mp4')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].video.codec, 'avc')
+  assert.deepEqual(calls[0].tags, {})
+  assert.equal(calls[0].video.width, undefined)
+  assert.equal(calls[0].video.height, undefined)
+  assert.equal(calls[0].video.bitrate, 4_000_000)
+  assert.deepEqual(calls[0].audio, {})
+
+  calls.length = 0
+  const downscale = await transcodeVideoWithMediabunny(
+    new Blob(['video'], { type: 'video/mp4' }),
+    { maxWidth: 1280, maxHeight: 720, videoBitrate: 2_000_000, audioBitrate: 64_000 },
+    { load: async () => fakeMediabunny(calls, { width: 1920, height: 1080 }) }
+  )
+  assert.equal(downscale.width, 1280)
+  assert.equal(downscale.height, 720)
+  assert.equal(calls[0].video.width, 1280)
+  assert.equal(calls[0].video.height, 720)
+})
+
+test('Mediabunny video transcode retries video-only when audio conversion fails', async () => {
+  const calls = []
+  const out = await transcodeVideoWithMediabunny(
+    new Blob(['video'], { type: 'video/mp4' }),
+    { maxWidth: 854, maxHeight: 480, videoBitrate: 1_000_000, audioBitrate: 48_000 },
+    { load: async () => fakeMediabunny(calls, { width: 1920, height: 1080, failAudio: true, audioCodec: 'opus' }) }
+  )
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].audio.codec, 'aac')
+  assert.equal(calls[0].audio.bitrate, 48_000)
+  assert.equal(calls[1].audio.discard, true)
+  assert.equal(out.width, 852)
+  assert.equal(out.height, 480)
 })

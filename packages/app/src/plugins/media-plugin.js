@@ -13,6 +13,7 @@ export default definePlugin({
       extractMetadataThumbnail: async () => null,
       extractPoster: async () => null,
       generateThumbnail: async () => null,
+      transcodeVideo: async () => { throw new Error('Video transcoding is unavailable') },
       capabilities: () => ({ webCodecs: false })
     })
   },
@@ -30,6 +31,7 @@ export default definePlugin({
         extractMetadataThumbnail: (file, options) => metadata.extractMetadataThumbnail(file, options),
         extractPoster: (file, atTimeMs = 1000, options) => poster.extractPoster(file, atTimeMs, options),
         generateThumbnail: (source, options) => thumbnail.generateThumbnail(source, options),
+        transcodeVideo: (source, preset, options) => video.transcodeVideo(source, preset, options),
         capabilities: () => ({ webCodecs: video.supportsWebCodecs() })
       })
     }
