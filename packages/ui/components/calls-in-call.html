@@ -54,7 +54,7 @@
   .incall__top, .incall__controls { transition: opacity var(--motion-duration-normal) var(--motion-ease-out); }
   .incall.incall--idle .incall__top, .incall.incall--idle .incall__controls { opacity: 0; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .incall__top, .incall__controls { transition: none; } }
-  .incall__top { display: flex; justify-content: space-between; padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); font-size: 13px; color: var(--color-call-muted); }
+  .incall__top { display: flex; justify-content: space-between; padding: calc(var(--space-4) + var(--safe-area-inset-top)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); font-size: 13px; color: var(--color-call-muted); }
   .incall__stage { position: relative; flex: 1; min-height: 0; display: flex; }
   .incall__mock { flex: 1; display: grid; place-items: center; padding: var(--space-4); min-width: 0; min-height: 0; }
   .incall[data-call="video-1to1"] .incall__stage { padding: 0; }
@@ -74,9 +74,9 @@
   @media (prefers-reduced-motion: reduce) { .incall__waveform i { height: 12px; transition: none; } }
   .incall__grid { display: none; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); width: 100%; max-width: 720px; }
   .incall__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-raised); font-size: 13px; }
-  .incall__self { position: absolute; inset-block-start: calc(var(--space-4) + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px)); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-raised); color: var(--color-call-muted); font-size: var(--font-size-xs); box-shadow: var(--shadow-float); overflow: hidden; }
+  .incall__self { position: absolute; inset-block-start: calc(var(--space-4) + var(--safe-area-inset-top)); inset-inline-end: calc(var(--space-4) + var(--safe-area-inset-right)); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-raised); color: var(--color-call-muted); font-size: var(--font-size-xs); box-shadow: var(--shadow-float); overflow: hidden; }
   .incall__self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-  .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+  .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); padding-bottom: calc(var(--space-4) + var(--safe-area-inset-bottom)); }
   .incall__ctrl { width: 48px; height: 48px; border: 1px solid var(--color-call-control-border); border-radius: 50%; background: var(--color-call-control); color: var(--color-call-text); cursor: pointer; font-size: 18px; display: grid; place-items: center; flex-shrink: 0; }
   .incall__ctrl:hover { background: var(--color-call-control-hover); }
   .incall__ctrl:active { background: var(--color-call-control-active); }

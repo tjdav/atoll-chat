@@ -75,10 +75,10 @@
     max-height: none;
     border-radius: 0;
     padding:
-      calc(var(--space-4) + env(safe-area-inset-top, 0px))
-      calc(var(--space-4) + env(safe-area-inset-right, 0px))
-      calc(var(--space-4) + env(safe-area-inset-bottom, 0px))
-      calc(var(--space-4) + env(safe-area-inset-left, 0px));
+      calc(var(--space-4) + var(--safe-area-inset-top))
+      calc(var(--space-4) + var(--safe-area-inset-right))
+      calc(var(--space-4) + var(--safe-area-inset-bottom))
+      calc(var(--space-4) + var(--safe-area-inset-left));
     text-align: start;
   }
   .ui-modal__scrim[data-presentation="drawer"] { place-items: stretch end; padding: 0; }
@@ -88,9 +88,9 @@
     max-height: none;
     border-radius: 0;
     padding:
-      calc(var(--space-8) + env(safe-area-inset-top, 0px))
+      calc(var(--space-8) + var(--safe-area-inset-top))
       var(--space-8)
-      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+      calc(var(--space-8) + var(--safe-area-inset-bottom));
     text-align: start;
     animation: ui-modal-drawer-in var(--motion-line-spring-duration) var(--motion-line-spring-08);
   }
@@ -130,9 +130,9 @@
     box-shadow: none;
     text-align: start;
     padding:
-      calc(var(--space-8) + env(safe-area-inset-top, 0px))
+      calc(var(--space-8) + var(--safe-area-inset-top))
       var(--space-8)
-      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+      calc(var(--space-8) + var(--safe-area-inset-bottom));
     translate: 0 0;
     opacity: 1;
     transition:

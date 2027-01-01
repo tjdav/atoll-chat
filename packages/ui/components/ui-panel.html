@@ -28,8 +28,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
-    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-2) var(--mobile-back-inset, var(--space-4));
+    min-height: calc(var(--header-height) + var(--safe-area-inset-top));
+    padding: calc(var(--space-2) + var(--safe-area-inset-top)) var(--space-4) var(--space-2) var(--mobile-back-inset, var(--space-4));
     border-bottom: 1px solid var(--color-divider);
     flex-shrink: 0;
   }

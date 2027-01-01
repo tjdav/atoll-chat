@@ -52,7 +52,7 @@
 
 <style>
   :host { display: block; }
-  .composer-bar { position: relative; padding: var(--space-3) var(--space-4); background: transparent; }
+  .composer-bar { position: relative; padding: var(--space-3) var(--space-4) max(var(--space-3), var(--safe-area-inset-bottom)); background: transparent; }
   .composer-strip { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-primary); }
   .composer-strip__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .composer-strip__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

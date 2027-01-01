@@ -15,6 +15,8 @@ export default definePlugin({
     context: async (_pluginContext) => {
       const staleBuild = await import('../lib/stale-build.js')
       staleBuild.installStaleBuildHandling()
+      const { startSafeAreaSync } = await import('../lib/platform/safe-area.js')
+      startSafeAreaSync()
       const detectRuntime = () => {
         if (globalThis.Capacitor?.isNativePlatform?.()) return 'capacitor'
         if (globalThis.__TAURI__ || globalThis.__TAURI_INTERNALS__) return 'tauri'
