@@ -1100,14 +1100,341 @@ fn apply_transform(cfg: &Value) -> Result<Value, ExecError> {
     }
 }
 
-fn eval_math(cfg: &Value) -> Result<Value, ExecError> {
-    let op = cfg.get("op").and_then(Value::as_str).unwrap_or("add");
-    let args = cfg.get("args").and_then(Value::as_array).cloned().unwrap_or_default();
+const MAX_MATH_SCALE: u32 = 12;
+const MAX_DECIMAL_INPUT_SCALE: u32 = 18;
+
+#[derive(Debug, Clone, Copy)]
+struct Decimal {
+    mantissa: i128,
+    scale: u32,
+}
+
+fn math_error(code: &str, message: impl Into<String>) -> ExecError {
+    ExecError::Primitive {
+        code: code.to_string(),
+        message: message.into(),
+    }
+}
+
+fn pow10_i128(exp: u32) -> Result<i128, ExecError> {
+    if exp > MAX_DECIMAL_INPUT_SCALE + MAX_MATH_SCALE {
+        return Err(math_error("math_overflow", "decimal magnitude too large"));
+    }
+    10i128
+        .checked_pow(exp)
+        .ok_or_else(|| math_error("math_overflow", "decimal magnitude too large"))
+}
+
+fn parse_decimal_str(input: &str) -> Result<Decimal, ExecError> {
+    let raw = input.trim();
+    if raw.is_empty() {
+        return Err(math_error("math_invalid_number", "empty numeric value"));
+    }
+    let (mantissa_part, exponent) = match raw.find(['e', 'E']) {
+        Some(index) => {
+            let exp: i32 = raw[index + 1..]
+                .parse()
+                .map_err(|_| math_error("math_invalid_number", format!("invalid numeric value {raw}")))?;
+            (&raw[..index], exp)
+        }
+        None => (raw, 0i32),
+    };
+    let (negative, unsigned) = match mantissa_part.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, mantissa_part.strip_prefix('+').unwrap_or(mantissa_part)),
+    };
+    let mut digits = String::new();
+    let mut frac_digits = 0u32;
+    let mut seen_dot = false;
+    for ch in unsigned.chars() {
+        if ch == '.' {
+            if seen_dot {
+                return Err(math_error(
+                    "math_invalid_number",
+                    format!("invalid numeric value {raw}"),
+                ));
+            }
+            seen_dot = true;
+        } else if ch.is_ascii_digit() {
+            digits.push(ch);
+            if seen_dot {
+                frac_digits = frac_digits
+                    .checked_add(1)
+                    .ok_or_else(|| math_error("math_overflow", "numeric value too precise"))?;
+            }
+        } else {
+            return Err(math_error(
+                "math_invalid_number",
+                format!("invalid numeric value {raw}"),
+            ));
+        }
+    }
+    if digits.is_empty() {
+        return Err(math_error(
+            "math_invalid_number",
+            format!("invalid numeric value {raw}"),
+        ));
+    }
+    let mut mantissa: i128 = digits
+        .parse()
+        .map_err(|_| math_error("math_overflow", "numeric value too large"))?;
+    if negative {
+        mantissa = -mantissa;
+    }
+    let net_exp = exponent as i64 - frac_digits as i64;
+    if net_exp >= 0 {
+        let shift = net_exp as u32;
+        if shift > MAX_DECIMAL_INPUT_SCALE {
+            return Err(math_error("math_overflow", "numeric value too large"));
+        }
+        mantissa = mantissa
+            .checked_mul(pow10_i128(shift)?)
+            .ok_or_else(|| math_error("math_overflow", "numeric value too large"))?;
+        Ok(Decimal { mantissa, scale: 0 })
+    } else {
+        let scale = (-net_exp) as u32;
+        if scale > MAX_DECIMAL_INPUT_SCALE {
+            return Err(math_error("math_overflow", "numeric value too precise"));
+        }
+        Ok(Decimal { mantissa, scale })
+    }
+}
+
+fn parse_decimal_arg(value: &Value) -> Result<Decimal, ExecError> {
+    match value {
+        Value::Number(number) => parse_decimal_str(&number.to_string()),
+        Value::String(text) => parse_decimal_str(text),
+        _ => Err(math_error(
+            "math_invalid_number",
+            "math arguments must be numbers or numeric strings",
+        )),
+    }
+}
+
+fn div_round_half_away(numerator: i128, denominator: i128) -> Result<i128, ExecError> {
+    if denominator == 0 {
+        return Err(math_error("division_by_zero", "division by zero"));
+    }
+    let negative = (numerator < 0) ^ (denominator < 0);
+    let n = numerator.unsigned_abs();
+    let d = denominator.unsigned_abs();
+    let rounded = (n + d / 2) / d;
+    let signed = i128::try_from(rounded)
+        .map_err(|_| math_error("math_overflow", "math result out of range"))?;
+    Ok(if negative { -signed } else { signed })
+}
+
+fn resize_decimal(value: Decimal, target_scale: u32) -> Result<Decimal, ExecError> {
+    if value.scale == target_scale {
+        return Ok(value);
+    }
+    if value.scale < target_scale {
+        let factor = pow10_i128(target_scale - value.scale)?;
+        let mantissa = value
+            .mantissa
+            .checked_mul(factor)
+            .ok_or_else(|| math_error("math_overflow", "math result out of range"))?;
+        Ok(Decimal {
+            mantissa,
+            scale: target_scale,
+        })
+    } else {
+        let factor = pow10_i128(value.scale - target_scale)?;
+        Ok(Decimal {
+            mantissa: div_round_half_away(value.mantissa, factor)?,
+            scale: target_scale,
+        })
+    }
+}
+
+fn decimal_to_value(value: Decimal) -> Result<Value, ExecError> {
+    if value.scale == 0 {
+        if let Ok(integer) = i64::try_from(value.mantissa) {
+            return Ok(json!(integer));
+        }
+    }
+    let divisor = pow10_i128(value.scale)? as f64;
+    let number = value.mantissa as f64 / divisor;
+    serde_json::Number::from_f64(number)
+        .map(Value::Number)
+        .ok_or_else(|| math_error("math_overflow", "math result out of range"))
+}
+
+fn eval_math_integer(op: &str, args: &[Value]) -> Result<Value, ExecError> {
+    eval_math_decimal(op, args, Some(0))
+}
+
+fn eval_math_decimal(op: &str, args: &[Value], scale: Option<i64>) -> Result<Value, ExecError> {
+    let configured_scale = match scale {
+        Some(value) if (0..=MAX_MATH_SCALE as i64).contains(&value) => value as u32,
+        Some(_) => {
+            return Err(ExecError::Validation(
+                "math scale must be between 0 and 12".into(),
+            ))
+        }
+        None => {
+            if op == "round" {
+                0
+            } else {
+                2
+            }
+        }
+    };
+    let parsed: Vec<Decimal> = args
+        .iter()
+        .map(parse_decimal_arg)
+        .collect::<Result<_, _>>()?;
+    match op {
+        "add" | "subtract" => {
+            let work_scale = parsed
+                .iter()
+                .map(|value| value.scale)
+                .max()
+                .unwrap_or(0)
+                .max(configured_scale);
+            let mut total = 0i128;
+            for (index, value) in parsed.iter().enumerate() {
+                let scaled = resize_decimal(*value, work_scale)?;
+                if op == "add" || index == 0 {
+                    total = total.checked_add(scaled.mantissa).ok_or_else(|| {
+                        math_error("math_overflow", "math result out of range")
+                    })?;
+                } else {
+                    total = total.checked_sub(scaled.mantissa).ok_or_else(|| {
+                        math_error("math_overflow", "math result out of range")
+                    })?;
+                }
+            }
+            decimal_to_value(resize_decimal(
+                Decimal {
+                    mantissa: total,
+                    scale: work_scale,
+                },
+                configured_scale,
+            )?)
+        }
+        "multiply" => {
+            let mut mantissa = 1i128;
+            let mut total_scale = 0u32;
+            for value in parsed {
+                mantissa = mantissa
+                    .checked_mul(value.mantissa)
+                    .ok_or_else(|| math_error("math_overflow", "math result out of range"))?;
+                total_scale = total_scale
+                    .checked_add(value.scale)
+                    .filter(|scale| *scale <= MAX_DECIMAL_INPUT_SCALE)
+                    .ok_or_else(|| math_error("math_overflow", "numeric value too precise"))?;
+            }
+            decimal_to_value(resize_decimal(
+                Decimal {
+                    mantissa,
+                    scale: total_scale,
+                },
+                configured_scale,
+            )?)
+        }
+        "divide" => {
+            let numerator = parsed.first().copied().unwrap_or(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            let mut denominator = Decimal {
+                mantissa: 1,
+                scale: 0,
+            };
+            for value in parsed.iter().skip(1) {
+                denominator.mantissa = denominator
+                    .mantissa
+                    .checked_mul(value.mantissa)
+                    .ok_or_else(|| math_error("math_overflow", "math result out of range"))?;
+                denominator.scale = denominator
+                    .scale
+                    .checked_add(value.scale)
+                    .filter(|scale| *scale <= MAX_DECIMAL_INPUT_SCALE)
+                    .ok_or_else(|| math_error("math_overflow", "numeric value too precise"))?;
+            }
+            if denominator.mantissa == 0 {
+                return Err(math_error("division_by_zero", "division by zero"));
+            }
+            let shift = configured_scale as i64 + denominator.scale as i64
+                - numerator.scale as i64;
+            let (mut top, bottom) = (numerator.mantissa, denominator.mantissa);
+            if shift >= 0 {
+                top = top
+                    .checked_mul(pow10_i128(shift as u32)?)
+                    .ok_or_else(|| math_error("math_overflow", "math result out of range"))?;
+            } else {
+                let bottom_scale = (-shift) as u32;
+                if bottom_scale > MAX_DECIMAL_INPUT_SCALE + MAX_MATH_SCALE {
+                    return Err(math_error("math_overflow", "math result out of range"));
+                }
+                // denominator = bottom * 10^bottom_scale
+                let scaled_bottom = bottom
+                    .checked_mul(pow10_i128(bottom_scale)?)
+                    .ok_or_else(|| math_error("math_overflow", "math result out of range"))?;
+                return decimal_to_value(Decimal {
+                    mantissa: div_round_half_away(top, scaled_bottom)?,
+                    scale: configured_scale,
+                });
+            }
+            decimal_to_value(Decimal {
+                mantissa: div_round_half_away(top, bottom)?,
+                scale: configured_scale,
+            })
+        }
+        "mod" => {
+            let numerator = parsed.first().copied().unwrap_or(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            let denominator = parsed.get(1).copied().unwrap_or(Decimal {
+                mantissa: 1,
+                scale: 0,
+            });
+            if denominator.mantissa == 0 {
+                return Err(math_error("division_by_zero", "modulo by zero"));
+            }
+            let work_scale = numerator.scale.max(denominator.scale);
+            let top = resize_decimal(numerator, work_scale)?;
+            let bottom = resize_decimal(denominator, work_scale)?;
+            decimal_to_value(resize_decimal(
+                Decimal {
+                    mantissa: top.mantissa % bottom.mantissa,
+                    scale: work_scale,
+                },
+                configured_scale,
+            )?)
+        }
+        "compare" => {
+            let left = parsed.first().copied().unwrap_or(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            let right = parsed.get(1).copied().unwrap_or(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            let work_scale = left.scale.max(right.scale);
+            let l = resize_decimal(left, work_scale)?.mantissa;
+            let r = resize_decimal(right, work_scale)?.mantissa;
+            Ok(json!(if l < r { -1 } else if l > r { 1 } else { 0 }))
+        }
+        "round" => {
+            let value = parsed.first().copied().unwrap_or(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            decimal_to_value(resize_decimal(value, configured_scale)?)
+        }
+        other => Err(ExecError::Validation(format!("unsupported math op: {other}"))),
+    }
+}
+
+fn eval_math_float(op: &str, args: &[Value], cfg: &Value) -> Result<Value, ExecError> {
     let nums: Vec<f64> = args
         .iter()
         .filter_map(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
         .collect();
-    let precision = cfg.get("precision").and_then(Value::as_str).unwrap_or("float");
     let result = match op {
         "add" => nums.iter().sum(),
         "multiply" => nums.iter().product(),
@@ -1147,10 +1474,24 @@ fn eval_math(cfg: &Value) -> Result<Value, ExecError> {
         }
         other => return Err(ExecError::Validation(format!("unsupported math op: {other}"))),
     };
-    if precision == "integer" {
-        Ok(json!(result.round() as i64))
-    } else {
-        Ok(json!(result))
+    Ok(json!(result))
+}
+
+fn eval_math(cfg: &Value) -> Result<Value, ExecError> {
+    let op = cfg.get("op").and_then(Value::as_str).unwrap_or("add");
+    let args = cfg
+        .get("args")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let precision = cfg.get("precision").and_then(Value::as_str).unwrap_or("float");
+    match precision {
+        "integer" => eval_math_integer(op, &args),
+        "decimal" => eval_math_decimal(op, &args, cfg.get("scale").and_then(Value::as_i64)),
+        "float" => eval_math_float(op, &args, cfg),
+        other => Err(ExecError::Validation(format!(
+            "unsupported math precision: {other}"
+        ))),
     }
 }
 
@@ -1341,5 +1682,97 @@ mod tests {
         assert_eq!(ctx.vars.get("operator_result").unwrap()["requestId"], "req-1");
         assert_eq!(outcome.suspended.unwrap().correlation_key, "req-1");
         assert!(host.calls.lock().unwrap().contains(&"user_msg:invoker".to_string()));
+    }
+
+    #[test]
+    fn math_supports_exact_decimal_and_integer_precision() {
+        let decimal_add = eval_math(&json!({
+            "op": "add",
+            "args": ["0.1", "0.2"],
+            "precision": "decimal"
+        }))
+        .unwrap();
+        assert_eq!(decimal_add.as_f64().unwrap(), 0.3);
+
+        let decimal_multiply = eval_math(&json!({
+            "op": "multiply",
+            "args": ["0.10", "0.20"],
+            "precision": "decimal"
+        }))
+        .unwrap();
+        assert_eq!(decimal_multiply.as_f64().unwrap(), 0.02);
+
+        let decimal_divide = eval_math(&json!({
+            "op": "divide",
+            "args": [1, 3],
+            "precision": "decimal",
+            "scale": 2
+        }))
+        .unwrap();
+        assert_eq!(decimal_divide.as_f64().unwrap(), 0.33);
+
+        let decimal_round = eval_math(&json!({
+            "op": "round",
+            "args": ["1.235"],
+            "precision": "decimal",
+            "scale": 2
+        }))
+        .unwrap();
+        assert_eq!(decimal_round.as_f64().unwrap(), 1.24);
+
+        let decimal_compare = eval_math(&json!({
+            "op": "compare",
+            "args": ["0.001", "0.002"],
+            "precision": "decimal"
+        }))
+        .unwrap();
+        assert_eq!(decimal_compare, json!(-1));
+
+        let integer_add = eval_math(&json!({
+            "op": "add",
+            "args": [2, 3],
+            "precision": "integer"
+        }))
+        .unwrap();
+        assert_eq!(integer_add, json!(5));
+
+        let integer_divide = eval_math(&json!({
+            "op": "divide",
+            "args": [5, 2],
+            "precision": "integer"
+        }))
+        .unwrap();
+        assert_eq!(integer_divide, json!(3));
+
+        let integer_rounded = eval_math(&json!({
+            "op": "add",
+            "args": ["1.4", "1.4"],
+            "precision": "integer"
+        }))
+        .unwrap();
+        assert_eq!(integer_rounded, json!(3));
+
+        let invalid = eval_math(&json!({
+            "op": "add",
+            "args": ["not-a-number"],
+            "precision": "decimal"
+        }))
+        .unwrap_err();
+        assert!(invalid.to_string().contains("math_invalid_number"), "{invalid}");
+
+        let div_zero = eval_math(&json!({
+            "op": "divide",
+            "args": [1, 0],
+            "precision": "decimal"
+        }))
+        .unwrap_err();
+        assert!(div_zero.to_string().contains("division_by_zero"), "{div_zero}");
+
+        let float_default = eval_math(&json!({
+            "op": "add",
+            "args": [2, 3]
+        }))
+        .unwrap();
+        assert_eq!(float_default, json!(5.0));
     }
 }
