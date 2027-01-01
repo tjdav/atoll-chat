@@ -1,14 +1,71 @@
 use crate::catalog::recipe_library;
 use serde_json::{json, Value};
+use std::collections::HashSet;
+
+fn fold_char(c: char) -> char {
+    match c {
+        'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        other => other,
+    }
+}
 
 fn normalize(s: &str) -> String {
-    s.to_lowercase()
+    let lowered = s
+        .to_lowercase()
+        .replace("œ", "oe")
+        .replace("æ", "ae")
+        .replace("ß", "ss");
+    lowered
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
+        .map(|c| {
+            let folded = fold_char(c);
+            if folded.is_ascii_alphanumeric() {
+                folded
+            } else {
+                ' '
+            }
+        })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn trigrams(text: &str) -> HashSet<String> {
+    let padded = format!("  {text}  ");
+    let chars: Vec<char> = padded.chars().collect();
+    chars
+        .windows(3)
+        .map(|window| window.iter().collect())
+        .collect()
+}
+
+fn trigram_similarity(a: &str, b: &str) -> f64 {
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    if a == b {
+        return 1.0;
+    }
+    let left = trigrams(a);
+    let right = trigrams(b);
+    if left.is_empty() || right.is_empty() {
+        return 0.0;
+    }
+    let intersection = left.intersection(&right).count() as f64;
+    let union = left.union(&right).count() as f64;
+    if union == 0.0 {
+        0.0
+    } else {
+        intersection / union
+    }
 }
 
 fn is_stopword(token: &str) -> bool {
@@ -75,8 +132,15 @@ fn recipe_keywords(id: &str, recipe: &Value) -> Vec<String> {
 }
 
 pub fn match_intent(intent: &str) -> Value {
+    match_intent_with_locale(intent, None)
+}
+
+pub fn match_intent_with_locale(intent: &str, locale: Option<&str>) -> Value {
     let normalized = normalize(intent);
     let tokens: Vec<&str> = normalized.split_whitespace().collect();
+    let requested_language = locale
+        .map(|value| value.trim().split(['-', '_']).next().unwrap_or("").to_ascii_lowercase())
+        .filter(|value| !value.is_empty());
     let recipes = recipe_library();
     let mut scored: Vec<(f64, Value)> = Vec::new();
     for recipe in recipes {
@@ -100,30 +164,56 @@ pub fn match_intent(intent: &str) -> Value {
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect();
+        let mut locale_phrases: HashSet<String> = HashSet::new();
         if let Some(translations) = recipe.get("translations").and_then(Value::as_object) {
-            for translation in translations.values() {
+            for (language, translation) in translations {
+                let matching_locale = requested_language
+                    .as_deref()
+                    .map(|requested| {
+                        language
+                            .split(['-', '_'])
+                            .next()
+                            .unwrap_or("")
+                            .eq_ignore_ascii_case(requested)
+                    })
+                    .unwrap_or(false);
                 if let Some(intents) = translation.get("intents").and_then(Value::as_array) {
-                    phrases.extend(
-                        intents
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_string),
-                    );
+                    for phrase in intents.iter().filter_map(Value::as_str) {
+                        let normalized_phrase = normalize(phrase);
+                        if matching_locale && !normalized_phrase.is_empty() {
+                            locale_phrases.insert(normalized_phrase.clone());
+                        }
+                        phrases.push(phrase.to_string());
+                    }
                 }
             }
         }
-        let mut seen_phrases = std::collections::HashSet::new();
+        let mut seen_phrases = HashSet::new();
+        let mut normalized_phrases = Vec::new();
         for phrase in phrases {
             let ni = normalize(&phrase);
-            if !ni.is_empty()
-                && seen_phrases.insert(ni.clone())
-                && (normalized.contains(&ni) || ni.contains(&normalized) && normalized.len() >= 4)
-            {
-                score += 2.5;
+            if ni.is_empty() {
+                continue;
+            }
+            if seen_phrases.insert(ni.clone()) {
+                normalized_phrases.push(ni.clone());
+                if normalized.contains(&ni) || ni.contains(&normalized) && normalized.len() >= 4 {
+                    score += if locale_phrases.contains(&ni) { 2.75 } else { 2.5 };
+                }
             }
         }
         if !normalized.is_empty() && normalized.contains(id.replace('-', " ").as_str()) {
             score += 2.0;
+        }
+        let mut max_similarity = trigram_similarity(&normalized, &label);
+        for phrase in &normalized_phrases {
+            let similarity = trigram_similarity(&normalized, phrase);
+            if similarity > max_similarity {
+                max_similarity = similarity;
+            }
+        }
+        if max_similarity >= 0.55 {
+            score += max_similarity * 0.75;
         }
         if score > 0.0 {
             let confidence: f64 = (score / 5.0).min(1.0);
@@ -135,7 +225,7 @@ pub fn match_intent(intent: &str) -> Value {
                     "version": recipe["version"],
                     "description": recipe["description"],
                     "confidence": (confidence * 1000.0).round() / 1000.0,
-                    "score": score,
+                    "score": (score * 1000.0).round() / 1000.0,
                     "capabilities": recipe["capabilities"]
                 }),
             ));
@@ -173,4 +263,50 @@ pub fn match_intent(intent: &str) -> Value {
         "confidence": top["confidence"],
         "candidates": scored.into_iter().take(3).map(|(_, c)| c).collect::<Vec<_>>()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn golden_en_fr_matching_corpus_passes() {
+        let fixture: Value = serde_json::from_str(include_str!("../fixtures/matching-golden.json"))
+            .expect("matching fixture parses");
+        let cases = fixture["cases"].as_array().expect("cases array");
+        assert!(cases.len() >= 76);
+        let mut matches = 0usize;
+        for case in cases {
+            let intent = case["intent"].as_str().expect("intent");
+            let locale = case["locale"].as_str();
+            let expected_kind = case["kind"].as_str().expect("kind");
+            let result = match_intent_with_locale(intent, locale);
+            assert_eq!(
+                result["kind"], expected_kind,
+                "intent={intent} locale={locale:?} result={result}"
+            );
+            match expected_kind {
+                "match" => {
+                    matches += 1;
+                    let expected_recipe = case["recipeId"].as_str().expect("recipeId");
+                    assert_eq!(
+                        result["recipeId"], expected_recipe,
+                        "intent={intent} locale={locale:?} result={result}"
+                    );
+                    assert!(
+                        result["confidence"].as_f64().unwrap_or(0.0) > 0.0,
+                        "missing confidence for {intent}"
+                    );
+                }
+                "ambiguous" => {
+                    assert!(result["candidates"].as_array().unwrap().len() >= 2);
+                }
+                "refusal" => {
+                    assert_eq!(result["refusal"]["code"], "no_match");
+                }
+                other => panic!("unknown expected kind {other}"),
+            }
+        }
+        assert!(matches >= 76);
+    }
 }
