@@ -345,6 +345,9 @@ pub fn validate_recipe(recipe: &Value) -> ValidationResult {
     if let Some(handlers) = recipe.get("handlers") {
         required_capabilities(handlers, &mut needed);
     }
+    if let Some(commands) = recipe.get("commands") {
+        required_capabilities(commands, &mut needed);
+    }
     if let Some(triggers) = recipe.get("triggers") {
         required_capabilities(triggers, &mut needed);
     }
@@ -758,6 +761,9 @@ pub fn validate_request(body: &Value, max_ui_bytes: usize) -> (ValidationResult,
         if let Some(handlers) = recipe.get("handlers") {
             required_capabilities(handlers, &mut required);
         }
+        if let Some(commands) = recipe.get("commands") {
+            required_capabilities(commands, &mut required);
+        }
         if let Some(triggers) = recipe.get("triggers") {
             required_capabilities(triggers, &mut required);
         }
@@ -934,5 +940,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn command_map_primitive_capabilities_are_included_in_ceiling_and_validation() {
+        let mut recipe = json!({
+            "schemaVersion": "1.0",
+            "id": "command-cap-test",
+            "version": "1.0.0",
+            "label": "Command capability test",
+            "description": "Checks commands map capability closure.",
+            "kind": "pure",
+            "target": "capsule",
+            "capabilities": ["read_commands"],
+            "handlers": {},
+            "commands": {
+                "respond": {
+                    "id": "respond",
+                    "type": "expose-command",
+                    "config": {"name": "respond", "description": "Respond", "argsSchema": {"type": "object"}},
+                    "children": [{
+                        "id": "post",
+                        "type": "post-response",
+                        "config": {"text": "hello"}
+                    }]
+                }
+            }
+        });
+        let invalid = validate_recipe(&recipe);
+        assert!(!invalid.valid);
+        assert!(
+            invalid.errors.iter().any(|error| error.code == "capability_ceiling_missing"
+                && error.message.contains("post_message")),
+            "{:?}",
+            invalid.errors
+        );
+
+        recipe["capabilities"] = json!(["read_commands", "post_message"]);
+        let valid = validate_recipe(&recipe);
+        assert!(valid.valid, "{:?}", valid.errors);
+
+        let (request_result, capabilities) =
+            validate_request(&json!({"recipe": recipe}), 262_144);
+        assert!(request_result.valid, "{:?}", request_result.errors);
+        assert!(
+            capabilities["requiredCapabilities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|cap| cap == "read_commands"),
+            "{capabilities}"
+        );
+        assert!(
+            capabilities["requiredCapabilities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|cap| cap == "post_message"),
+            "{capabilities}"
+        );
     }
 }
