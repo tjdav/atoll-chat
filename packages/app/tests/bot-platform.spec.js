@@ -943,6 +943,85 @@ test('app builder loads starter cards from the engine catalog @chat', async ({ p
   expect(matchBodies[0]).toEqual({ intent: 'boule magique', locale: 'en' })
 })
 
+test('app builder browses and filters catalog recipes by category and tag @chat', async ({ page }) => {
+  await seedSession(page)
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(CAPABILITIES)
+  }))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test', username: 'tester' })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/bot-inbox$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ threads: [] })
+  }))
+  await page.route(/\/api\/v1\/capsules$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([])
+  }))
+  await page.route(/\/api\/v1\/capsules\/build\/catalog/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      catalogVersion: '1.0',
+      recipes: [
+        {
+          id: 'magic-8-ball',
+          label: 'Magic 8-Ball',
+          description: 'Answers yes/no questions.',
+          category: 'fun',
+          tags: ['fortune', 'decision'],
+          intents: ['magic 8 ball']
+        },
+        {
+          id: 'joke',
+          label: 'Daily Joke',
+          description: 'Tells a joke.',
+          category: 'fun',
+          tags: ['joke', 'humor'],
+          intents: ['daily joke']
+        },
+        {
+          id: 'notes',
+          label: 'Notes',
+          description: 'Saves room notes.',
+          category: 'utility',
+          tags: ['notes', 'memory'],
+          intents: ['save a note']
+        }
+      ]
+    })
+  }))
+
+  await openApp(page, '/app/?rail=core.bots&list=bots')
+  await page.locator('[data-action="new-capsule"]').click()
+  const builder = page.locator('bots-app-builder')
+  await expect(builder).toBeVisible()
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(3)
+  await expect(builder.locator('.app-builder__filters')).toBeVisible()
+  await expect(builder.locator('.app-builder__chip')).toHaveText(['All', 'Fun', 'Utility'])
+  await builder.locator('[data-catalog-category="fun"]').click()
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(2)
+  await expect(builder.locator('[data-catalog-category="fun"]')).toHaveAttribute('aria-pressed', 'true')
+  await builder.locator('select[data-catalog-tag]').selectOption('joke')
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(1)
+  await expect(builder.locator('.app-builder__starter-title')).toHaveText('Daily Joke')
+  await builder.locator('select[data-catalog-tag]').selectOption('memory')
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(0)
+  await expect(builder.locator('.app-builder__card-text')).toContainText('No templates match these filters.')
+  await builder.locator('[data-action="clear-catalog-filters"]').click()
+  await expect(builder.locator('.app-builder__starter')).toHaveCount(3)
+  await expect(builder.locator('[data-catalog-category=""]')).toHaveAttribute('aria-pressed', 'true')
+  await builder.locator('[data-catalog-category="utility"]').click()
+  await expect(builder.locator('.app-builder__starter-title')).toHaveText('Notes')
+})
+
 test('app builder handles refusals, candidates, template options, advanced settings and partial setup @chat @a11y', async ({ page }) => {
   await seedSession(page)
   const matchBodies = []

@@ -26,6 +26,48 @@ export function starterTemplatesFromRecipes (recipes = []) {
     .filter((entry) => entry.id && entry.intent && entry.label)
 }
 
+export function catalogRecipeFacets (recipes = []) {
+  const categories = new Set()
+  const tags = new Set()
+  for (const recipe of Array.isArray(recipes) ? recipes : []) {
+    if (!recipe || typeof recipe !== 'object') continue
+    const category = String(recipe.category ?? '').trim()
+    if (category) categories.add(category)
+    if (Array.isArray(recipe.tags)) {
+      for (const tag of recipe.tags) {
+        const normalized = String(tag ?? '').trim()
+        if (normalized) tags.add(normalized)
+      }
+    }
+  }
+  return {
+    categories: [...categories].sort((a, b) => a.localeCompare(b)),
+    tags: [...tags].sort((a, b) => a.localeCompare(b))
+  }
+}
+
+export function filterCatalogRecipes (recipes = [], { category = '', tag = '' } = {}) {
+  if (!Array.isArray(recipes)) return []
+  return recipes.filter((recipe) => {
+    if (!recipe || typeof recipe !== 'object') return false
+    if (category && String(recipe.category ?? '').trim() !== category) return false
+    if (tag) {
+      const tags = Array.isArray(recipe.tags)
+        ? recipe.tags.map((entry) => String(entry ?? '').trim()).filter(Boolean)
+        : []
+      if (!tags.includes(tag)) return false
+    }
+    return true
+  })
+}
+
+export function categoryLabelKey (category) {
+  const normalized = String(category ?? '').trim().toLowerCase()
+  if (!normalized) return null
+  if (!/^[a-z0-9-]+$/.test(normalized)) return null
+  return `bots.category.${normalized}`
+}
+
 export const CAPABILITY_KEYS = Object.freeze({
   read_commands: 'bots.capability.read_commands',
   read_metadata: 'bots.capability.read_metadata',
