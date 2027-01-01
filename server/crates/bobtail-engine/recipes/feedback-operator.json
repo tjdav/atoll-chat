@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "1.0",
+  "id": "feedback-operator",
+  "version": "1.0.0",
+  "label": "Send Feedback",
+  "description": "Routes feedback to bound human operators and returns the first response.",
+  "category": "support",
+  "tags": [
+    "feedback",
+    "operator",
+    "support",
+    "human"
+  ],
+  "intents": [
+    "send feedback",
+    "feedback to a human",
+    "tell the team something",
+    "contact support",
+    "leave feedback"
+  ],
+  "translations": {
+    "en": {
+      "label": "Send Feedback",
+      "description": "Routes feedback to bound human operators and returns the first response.",
+      "intents": [
+        "send feedback",
+        "feedback to a human",
+        "tell the team something",
+        "contact support",
+        "leave feedback"
+      ]
+    },
+    "fr": {
+      "label": "Envoyer un commentaire",
+      "description": "Transmet un commentaire aux opérateurs humains et renvoie la première réponse.",
+      "intents": [
+        "envoyer un commentaire",
+        "commentaire à un humain",
+        "contacter le support",
+        "laisser un avis",
+        "retour à l'équipe"
+      ]
+    }
+  },
+  "kind": "operated",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands",
+    "use_operator_queue"
+  ],
+  "operatorPolicy": {
+    "timeout": "never",
+    "routing": "shared"
+  },
+  "handlers": {
+    "feedback": {
+      "type": "expose-command",
+      "config": {
+        "name": "feedback",
+        "description": "Send feedback to a human operator",
+        "argsSchema": {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "queue-feedback",
+          "type": "queue-for-operator",
+          "config": {
+            "payload": {
+              "message": "{{ctx.command.args.message}}",
+              "sender": "{{ctx.actor.id}}"
+            },
+            "timeout": "never"
+          },
+          "ports": {
+            "on_response": [
+              {
+                "id": "reply-feedback",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "{{ctx.vars.operator_response.body}}"
+                }
+              }
+            ],
+            "on_timeout": [
+              {
+                "id": "reply-feedback-timeout",
+                "type": "reply-local",
+                "config": {
+                  "resultType": "text",
+                  "body": "No operator responded in time."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "First operator response wins.",
+    "Default timeout is never.",
+    "The response is delivered privately to the invoker."
+  ]
+}

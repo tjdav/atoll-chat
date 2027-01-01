@@ -149,8 +149,17 @@ impl Host for DryRunHost {
         }));
         Ok(json!({"status": 0, "body": {}}))
     }
-    async fn llm_complete(&self, _request: Value) -> Result<Value, ExecError> {
-        Err(host_err("LLM calls are disabled in dry-run"))
+    async fn llm_complete(&self, request: Value) -> Result<Value, ExecError> {
+        self.effects.lock().unwrap().push(json!({
+            "type": "llm_call_skipped",
+            "prompt": request.get("prompt").cloned().unwrap_or(Value::Null)
+        }));
+        Ok(json!({
+            "text": "(dry-run response)",
+            "model": "dry-run",
+            "provider": "dry-run",
+            "usage": {}
+        }))
     }
     async fn queue_for_operator(&self, key: &str, payload: Value, _timeout: Value) -> Result<Value, ExecError> {
         self.effects.lock().unwrap().push(json!({"type":"operator_queue","requestId":key,"payload":payload}));
