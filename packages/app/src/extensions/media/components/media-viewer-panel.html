@@ -35,10 +35,14 @@
           <div class="media-viewer__placeholder" ref="placeholderEl" aria-hidden="true" hidden></div>
           <ui-spinner class="media-viewer__loading" ref="loadingEl" size="md" aria-hidden="true" hidden></ui-spinner>
           <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
-          <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
-          <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
+          <ui-media-player class="media-viewer__video-player" ref="videoPlayer" tone="dark">
+            <video slot="media" class="media-viewer__preview" ref="previewVideo" playsinline hidden></video>
+            <select slot="actions" class="media-viewer__quality" ref="qualitySelect" hidden></select>
+          </ui-media-player>
+          <ui-media-player class="media-viewer__audio-player" ref="audioPlayer" tone="dark">
+            <audio slot="media" class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" hidden></audio>
+          </ui-media-player>
           <button class="media-viewer__unmute" ref="unmuteBtn" type="button" hidden></button>
-          <select class="media-viewer__quality" ref="qualitySelect" hidden></select>
           <span class="media-viewer__quality-status" ref="qualityStatus" role="status" aria-live="polite" hidden></span>
           <div class="media-viewer__error" ref="errorEl" role="alert" hidden>
             <p class="media-viewer__error-text" ref="errorMsg"></p>
@@ -82,7 +86,8 @@
   .media-viewer-panel__document[hidden] { display: none !important; }
   .doc-detail__preview:empty { display: none; }
   .doc-detail__preview img, .doc-detail__preview video { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius-control); }
-  .doc-detail__preview audio { width: 100%; }
+  .doc-detail__preview ui-media-player { width: 100%; max-width: 100%; }
+  .doc-detail__preview ui-media-player audio { width: 100%; }
   .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
   .media-viewer__media-slot { position: relative; display: flex; align-items: stretch; justify-content: flex-start; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
@@ -108,9 +113,10 @@
   .media-viewer__placeholder[hidden] { display: none !important; }
   .media-viewer__loading { position: absolute; top: 50%; left: 50%; z-index: 2; transform: translate(-50%, -50%); color: var(--color-call-text); pointer-events: none; }
   .media-viewer__loading[hidden] { display: none !important; }
-  .media-viewer__unmute { position: absolute; left: 50%; bottom: 72px; z-index: 4; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .media-viewer__unmute { position: absolute; left: 50%; bottom: 92px; z-index: 4; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
   .media-viewer__unmute[hidden] { display: none !important; }
-  .media-viewer__quality { position: absolute; top: 12px; right: 12px; z-index: 5; max-width: 150px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--color-call-text) 35%, transparent); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-xs); }
+  .media-viewer__quality { max-width: 112px; min-height: 32px; padding: 0 var(--space-2); border: 1px solid var(--color-call-control-border); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 82%, transparent); color: var(--color-call-text); font: inherit; font-size: var(--font-size-xs); color-scheme: dark; }
+  .media-viewer__quality:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__quality[hidden] { display: none !important; }
   .media-viewer__quality-status { position: absolute; top: 12px; left: 12px; z-index: 5; max-width: 60%; padding: 4px 8px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-call-bg) 76%, transparent); color: var(--color-call-text); font-size: var(--font-size-xs); pointer-events: none; }
   .media-viewer__quality-status[hidden] { display: none !important; }
@@ -123,7 +129,9 @@
   .media-viewer__retry:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__preview { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease, opacity 160ms ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
   .media-viewer__preview[hidden] { display: none !important; }
-  .media-viewer__preview--audio { width: min(420px, calc(100% - 104px)); height: 54px; max-height: none; background: transparent; }
+  .media-viewer__preview--audio { width: 1px; height: 1px; max-height: none; background: transparent; }
+  .media-viewer__video-player { width: 100%; height: 100%; }
+  .media-viewer__audio-player { width: min(420px, calc(100% - 104px)); }
   .media-viewer__strip-list { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline: auto; height: 60px; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
   .media-viewer__strip-list::-webkit-scrollbar { display: none; }
   .media-viewer__thumb { width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
@@ -259,8 +267,24 @@
     const previewImg = refs('previewImg')
     const previewVideo = refs('previewVideo')
     const previewAudio = refs('previewAudio')
+    const videoPlayer = refs('videoPlayer')
+    const audioPlayer = refs('audioPlayer')
     const unmuteBtn = refs('unmuteBtn')
     const qualitySelect = refs('qualitySelect')
+    const playerLabels = [
+      ['play-label', 'player.play'],
+      ['pause-label', 'player.pause'],
+      ['mute-label', 'player.mute'],
+      ['unmute-label', 'player.unmute'],
+      ['fullscreen-label', 'player.fullscreen'],
+      ['exit-fullscreen-label', 'player.exitFullscreen'],
+      ['seek-label', 'player.seek'],
+      ['buffering-label', 'player.buffering'],
+      ['error-label', 'player.error']
+    ]
+    for (const player of [videoPlayer, audioPlayer]) {
+      for (const [attribute, key] of playerLabels) player.setAttribute(attribute, i18n.t(key))
+    }
     const qualityStatus = refs('qualityStatus')
     qualitySelect.setAttribute('aria-label', i18n.t('mediaviewerpanel.video.quality'))
     const errorEl = refs('errorEl')
@@ -271,7 +295,7 @@
     const stageEl = refs('stageEl')
     const previewKit = refs('previewKit')
     const liveRegion = refs('liveRegion')
-    const previewNodes = [placeholderEl, loadingEl, previewImg, previewVideo, previewAudio, unmuteBtn, qualitySelect, qualityStatus, errorEl]
+    const previewNodes = [placeholderEl, loadingEl, previewImg, videoPlayer, audioPlayer, unmuteBtn, qualityStatus, errorEl]
     const unmuteIcon = document.createElement('ui-icon')
     unmuteIcon.setAttribute('name', 'volume-loud')
     unmuteIcon.setAttribute('size', 'sm')
@@ -1244,7 +1268,7 @@
     }, { signal })
 
     const isMediaControlTarget = (target) => Boolean(target?.closest?.(
-      'video, audio, .media-viewer__unmute, .media-viewer__error'
+      'video, audio, .ui-player__controls, .media-viewer__unmute, .media-viewer__error'
     ))
     let lastTouchTapAt = 0
     const handleTap = (event) => {
@@ -3008,11 +3032,17 @@
           : mime.startsWith('video/') ? 'video'
             : mime.startsWith('audio/') ? 'audio'
               : 'iframe'
-        const element = document.createElement(tag)
+        let element = document.createElement(tag)
         element.src = activeBlobUrl
         if (tag === 'IMG') element.alt = item.name ?? ''
         if (tag === 'IFRAME') element.title = item.name ?? ''
-        if (tag === 'VIDEO' || tag === 'AUDIO') element.controls = true
+        if (tag === 'VIDEO' || tag === 'AUDIO') {
+          const player = globalThis.__coralite__.dom.createElement('ui-media-player')
+          for (const [attribute, key] of playerLabels) player.setAttribute(attribute, i18n.t(key))
+          element.setAttribute('slot', 'media')
+          player.appendChild(element)
+          element = player
+        }
         docPreviewEl.appendChild(element)
       } else if (textish(mime)) {
         const pre = document.createElement('pre')

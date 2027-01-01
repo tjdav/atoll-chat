@@ -3276,9 +3276,10 @@ test('a recorded voice message previews and sends with a waveform @attachments',
   await page.waitForTimeout(900)
   await page.locator('[data-action="stop-voice"]').click()
 
-  // Preview: audio is available and the duration is shown.
-  const preview = page.locator('chat-voice-recorder audio')
+  // Preview: audio is available through the custom player and the duration is shown.
+  const preview = page.locator('chat-voice-recorder ui-media-player .ui-player')
   await expect(preview).toBeVisible()
+  await expect(page.locator('chat-voice-recorder audio')).not.toHaveAttribute('controls', /.*/)
   await expect(page.locator('.voice__preview .voice__timer')).toHaveText(/0:0[01]/)
 
   await page.locator('[data-action="send-voice"]').click()
@@ -7062,11 +7063,15 @@ test('media viewer audio controls clear navigation arrows @responsive @curation'
   await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(2)
   await page.locator('media-grid-view button.media-tile[data-kind="audio"]').click()
   await expect(viewer).toBeVisible()
+  const player = page.locator('curation-media-viewer ui-media-player.media-viewer__audio-player .ui-player')
+  await expect(player).toBeVisible()
   const audio = page.locator('curation-media-viewer audio.media-viewer__preview:not([hidden])')
-  await expect(audio).toBeVisible()
+  await expect(audio).not.toHaveAttribute('controls', /.*/)
+  await expect(player.locator('[data-action="player-play"] ui-icon')).toHaveAttribute('name', /^(play|danger-triangle)$/)
+  await expect(player.locator('[data-action="player-mute"] ui-icon')).toHaveAttribute('name', 'volume-loud')
   const geometry = await page.evaluate(() => {
-    const audioEl = document.querySelector('curation-media-viewer audio.media-viewer__preview:not([hidden])')
-    const audioRect = audioEl.getBoundingClientRect()
+    const playerEl = document.querySelector('curation-media-viewer ui-media-player.media-viewer__audio-player .ui-player')
+    const playerRect = playerEl.getBoundingClientRect()
     const navRects = [...document.querySelectorAll('curation-media-viewer .media-viewer__nav')]
       .filter((el) => !el.hidden && el.getClientRects().length > 0)
       .map((el) => {
@@ -7074,7 +7079,7 @@ test('media viewer audio controls clear navigation arrows @responsive @curation'
         return { left: rect.left, right: rect.right, width: rect.width }
       })
     return {
-      audio: { left: audioRect.left, right: audioRect.right, width: audioRect.width },
+      audio: { left: playerRect.left, right: playerRect.right, width: playerRect.width },
       navs: navRects
     }
   })
@@ -7097,7 +7102,8 @@ test('media viewer hides zoom controls for audio items @curation', async ({ page
   await page.locator('media-grid-view button.media-tile[data-kind="audio"]').click()
   await expect(viewer).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('1 of 1')
-  await expect(page.locator('curation-media-viewer audio.media-viewer__preview:not([hidden])')).toBeVisible()
+  await expect(page.locator('curation-media-viewer ui-media-player.media-viewer__audio-player .ui-player')).toBeVisible()
+  await expect(page.locator('curation-media-viewer audio.media-viewer__preview:not([hidden])')).not.toHaveAttribute('controls', /.*/)
   await expect(page.locator('curation-media-viewer .media-viewer__zoom')).toBeHidden()
   await expect(page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')).toHaveCount(0)
 })

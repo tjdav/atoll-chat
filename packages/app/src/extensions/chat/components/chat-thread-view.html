@@ -125,10 +125,11 @@
   .chat-msg__preview-desc { font-size: var(--font-size-xs); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .chat-msg__voice { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
   .chat-msg__voice-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
-  .chat-msg__voice-play, .chat-msg__voice-transcribe, .chat-msg__voice-spinner { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; cursor: pointer; flex-shrink: 0; }
+  .chat-msg__voice-play, .chat-msg__voice-transcribe, .chat-msg__voice-spinner { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; cursor: pointer; flex-shrink: 0; transition: background var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out); }
   .chat-msg__voice-transcribe[hidden], .chat-msg__voice-spinner[hidden] { display: none; }
   .chat-msg__voice-spinner { cursor: default; }
-  .chat-msg__voice-play:hover, .chat-msg__voice-transcribe:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .chat-msg__voice-play:hover, .chat-msg__voice-transcribe:hover, .chat-msg__voice-play[data-playing="true"] { background: color-mix(in srgb, currentColor 20%, transparent); }
+  .chat-msg__voice-play:active, .chat-msg__voice-transcribe:active { transform: scale(0.96); }
   .chat-msg__voice-play:focus-visible, .chat-msg__voice-transcribe:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .chat-msg__voice-play:disabled, .chat-msg__voice-transcribe:disabled { opacity: 0.45; cursor: default; }
   .chat-msg__voice-play ui-icon, .chat-msg__voice-transcribe ui-icon, .chat-msg__voice-spinner ui-icon { color: inherit; }
@@ -176,6 +177,7 @@
   .chat-msg__media-more { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); }
   .chat-msg__attachment-files { display: flex; flex-direction: column; gap: var(--space-1); }
   .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, currentColor 10%, transparent); font-size: var(--font-size-xs); }
+  .chat-msg__attachment-player { flex-basis: 100%; width: 100%; min-width: 0; }
   .chat-msg__attachment-preview { display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; object-position: center; background: color-mix(in srgb, currentColor 15%, transparent); }
   .chat-msg__attachment-load { flex-basis: 100%; margin-bottom: var(--space-2); padding: var(--space-2); border: 1px dashed currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); cursor: pointer; opacity: 0.9; }
   .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-danger-text); }
@@ -1983,10 +1985,10 @@
             const wrap = document.createElement('div')
             wrap.className = 'chat-msg__voice'
 
-            const createIcon = (name) => {
+            const createIcon = (name, size = 'sm') => {
               const icon = document.createElement('ui-icon')
               icon.setAttribute('name', name)
-              icon.setAttribute('size', 'sm')
+              icon.setAttribute('size', size)
               icon.setAttribute('aria-hidden', 'true')
               return icon
             }
@@ -1996,7 +1998,7 @@
             playBtn.className = 'chat-msg__voice-play'
             playBtn.dataset.action = 'play-voice'
             playBtn.setAttribute('aria-label', i18n.t('voice.play'))
-            const playIcon = createIcon('play')
+            const playIcon = createIcon('play', 'lg')
             playBtn.appendChild(playIcon)
 
             const voiceActions = document.createElement('div')
@@ -2291,6 +2293,7 @@
               voiceAudio?.pause?.()
               voiceAudio = null
               playIcon.setAttribute('name', 'play')
+              playBtn.removeAttribute('data-playing')
               playBtn.setAttribute('aria-label', i18n.t('voice.play'))
               paint(0)
             }
@@ -2305,6 +2308,7 @@
               if (!url || renderSignal.aborted) return
               voiceAudio = new Audio(url)
               playIcon.setAttribute('name', 'pause')
+              playBtn.dataset.playing = 'true'
               playBtn.setAttribute('aria-label', i18n.t('voice.pause'))
               voiceAudio.addEventListener('timeupdate', () => {
                 const total = voiceAudio.duration || ((Number(msg.voice.durationMs) || 0) / 1000) || 1
@@ -2363,12 +2367,16 @@
                 let previewEl = null
                 let previewUrl = null
                 let previewOwned = false
+                let rowBuilt = false
                 const releasePreview = () => {
                   if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
                   previewUrl = null
                   previewOwned = false
                 }
                 domSignal.addEventListener('abort', releasePreview, { once: true })
+                const placePreview = () => {
+                  if (previewEl && previewEl.parentElement !== att) att.appendChild(previewEl)
+                }
 
                 const showPreview = (url, { owned = false } = {}) => {
                   if (!url) return null
@@ -2376,14 +2384,31 @@
                   releasePreview()
                   previewUrl = url
                   previewOwned = owned
+                  const player = globalThis.__coralite__.dom.createElement('ui-media-player')
+                  player.className = 'chat-msg__attachment-player'
+                  player.setAttribute('compact', '')
+                  player.setAttribute('bare', '')
+                  player.setAttribute('inherit', '')
+                  for (const [attribute, key] of [
+                    ['play-label', 'player.play'],
+                    ['pause-label', 'player.pause'],
+                    ['mute-label', 'player.mute'],
+                    ['unmute-label', 'player.unmute'],
+                    ['fullscreen-label', 'player.fullscreen'],
+                    ['exit-fullscreen-label', 'player.exitFullscreen'],
+                    ['seek-label', 'player.seek'],
+                    ['buffering-label', 'player.buffering'],
+                    ['error-label', 'player.error']
+                  ]) player.setAttribute(attribute, i18n.t(key))
                   const el = document.createElement('audio')
                   el.className = 'chat-msg__attachment-preview'
                   el.dataset.attachmentPreview = 'true'
                   el.src = url
-                  el.controls = true
-                  previewEl = el
-                  att.prepend(el)
-                  return el
+                  el.setAttribute('slot', 'media')
+                  player.appendChild(el)
+                  previewEl = player
+                  if (rowBuilt) placePreview()
+                  return player
                 }
 
                 if (kind === 'audio') {
@@ -2476,6 +2501,8 @@
                 }, { signal: domSignal })
 
                 att.append(info, dlBtn)
+                rowBuilt = true
+                placePreview()
                 files.appendChild(att)
               }
               host.appendChild(files)
