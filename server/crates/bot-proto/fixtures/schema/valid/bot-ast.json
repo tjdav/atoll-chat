@@ -6,7 +6,7 @@
       "id": "command-root",
       "type": "expose-command",
       "config": {
-        "command": "shake"
+        "name": "shake"
       },
       "children": []
     }

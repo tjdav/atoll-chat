@@ -12,5 +12,11 @@
   "configSchema": {
     "type": "object"
   },
+  "childrenPolicy": {
+    "allowed": false,
+    "min": 0,
+    "max": 0,
+    "sequential": true
+  },
   "deterministic": false
 }
