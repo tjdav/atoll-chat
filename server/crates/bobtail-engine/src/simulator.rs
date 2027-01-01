@@ -184,38 +184,65 @@ pub async fn simulate_ast(request: &Value) -> Result<Value, EngineError> {
         }
         let name = node.config.get("name").and_then(Value::as_str).unwrap_or("");
         if requested_command.as_deref() == Some(name) || requested_command.is_none() {
-            selected = Some((name.to_string(), node.clone()));
+            selected = Some((name.to_string(), node.children.clone()));
             break;
         }
     }
-    let Some((command_name, node)) = selected else {
-        return Err(EngineError::Validation("no matching expose-command trigger".into()));
+    if selected.is_none() && requested_command.is_none() {
+        if let Some(node) = ast.nodes.first() {
+            let name = node
+                .config
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(&node.kind)
+                .to_string();
+            selected = Some((name, node.children.clone()));
+        }
+    }
+    let Some((trigger_name, nodes)) = selected else {
+        return Err(EngineError::Validation(
+            "no matching expose-command trigger".into(),
+        ));
     };
+    let is_command = ast.nodes.iter().any(|node| {
+        node.kind == "expose-command"
+            && (requested_command.as_deref().is_none()
+                || node.config.get("name").and_then(Value::as_str)
+                    == requested_command.as_deref())
+    });
     let host = DryRunHost::default();
     let mut ctx = default_context(
         json!({"id":"bot_preview","version":"preview"}),
-        json!({"id":"evt_preview","type":"bot.command_invoked","payload":{"commandId":"preview_cmd"}}),
+        if is_command {
+            json!({"id":"evt_preview","type":"bot.command_invoked","payload":{"commandId":"preview_cmd"}})
+        } else {
+            json!({"id":"evt_preview","type":"bot.preview","payload":{}})
+        },
         json!({"kind":"user","id":"preview_user","roles":["owner"],"chain":[]}),
         "preview_room".into(),
-        Some(CommandInvocation {
-            command_id: "preview_cmd".into(),
-            action: command_name.clone(),
-            args,
-        }),
+        if is_command {
+            Some(CommandInvocation {
+                command_id: "preview_cmd".into(),
+                action: trigger_name.clone(),
+                args,
+            })
+        } else {
+            None
+        },
         request.get("locale").and_then(Value::as_str).map(str::to_string),
         Some("UTC".into()),
     );
     ctx.request_id = Some("preview_cmd".into());
     let mut interpreter = Interpreter::new(1000);
     let outcome = interpreter
-        .run_nodes(&node.children, &mut ctx, &host, false)
+        .run_nodes(&nodes, &mut ctx, &host, false)
         .await
         .map_err(|e| EngineError::Validation(e.to_string()))?;
     Ok(json!({
         "kind": "preview",
         "synthetic": true,
         "sideEffects": false,
-        "trigger": command_name,
+        "trigger": trigger_name,
         "result": outcome.result,
         "suspended": outcome.suspended,
         "effects": host.effects.lock().unwrap().clone(),

@@ -6,6 +6,7 @@ const RECIPE_SOURCES: &[&str] = &[
     include_str!("../recipes/echo-command.json"),
     include_str!("../recipes/echo-operator.json"),
     include_str!("../recipes/notes.json"),
+    include_str!("../recipes/daily-reminder.json"),
 ];
 
 /// Parse embedded recipe JSON assets. Recipe files are compiled into the
