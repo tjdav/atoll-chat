@@ -472,7 +472,7 @@ pub fn config_schema_for(id: &str) -> Option<Value> {
             "payloadSchema": {"type": "object"}
         }), &["payload"]),
         "manage-session" => object_schema(json!({
-            "op": {"type": "string", "enum": ["create", "join", "leave", "invite", "close"]},
+            "op": {"type": "string", "enum": ["create", "join", "leave", "close"]},
             "sessionId": {"type": "string", "minLength": 1, "maxLength": 128},
             "session_id": {"type": "string", "minLength": 1, "maxLength": 128},
             "sessionType": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -769,6 +769,7 @@ mod tests {
             .expect_err("unknown config field must be rejected");
         assert!(unknown.iter().any(|e| e.code == "config_invalid"));
         assert!(validate_config("math", &json!({"op": "root"})).is_err());
+        assert!(validate_config("manage-session", &json!({"op": "invite"})).is_err());
         assert!(validate_config("reply-local", &json!({})).is_err());
 
         let sleep = spec_for("sleep").unwrap();
