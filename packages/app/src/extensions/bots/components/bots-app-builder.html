@@ -217,6 +217,31 @@
   }
   .app-builder__starter:hover { border-color: var(--color-accent-500); }
   .app-builder__starter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .app-builder__filters { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+  .app-builder__filter-group { display: flex; flex-direction: column; gap: var(--space-1); }
+  .app-builder__filter-label { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+  .app-builder__chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .app-builder__chip {
+    min-height: 32px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-surface-0);
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+  .app-builder__chip:hover { border-color: var(--color-accent-500); }
+  .app-builder__chip[data-selected="true"] {
+    border-color: var(--color-accent-500);
+    background: var(--color-accent-tint);
+    color: var(--color-accent-text);
+    font-weight: var(--font-weight-semibold);
+  }
+  .app-builder__chip:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .app-builder__tag-filter { max-width: 280px; }
+  .app-builder__filter-select { min-height: 36px; font-size: var(--font-size-sm); }
   .app-builder__starter-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
   .app-builder__starter-desc { color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .app-builder__working { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); }
@@ -376,6 +401,9 @@
     } = await import('../../../lib/bot/builder.js')
     const {
       STARTER_TEMPLATES,
+      catalogRecipeFacets,
+      categoryLabelKey,
+      filterCatalogRecipes,
       formatSlotAnswerSummary,
       formatTranscriptionProgress,
       nextStageAfterCompose,
@@ -498,6 +526,8 @@
     let transcriptSelection = null
     let inputWidth = 0
     let catalogRecipes = []
+    let catalogCategory = ''
+    let catalogTag = ''
 
     const sttSupported = (() => {
       if (!isVoiceRecordingSupported()) return false
@@ -708,9 +738,8 @@
       return renderAssistantBubble(createElement('p', 'app-builder__message', entry.text || ''))
     }
 
-    const starterTemplates = () => {
-      const catalogStarters = starterTemplatesFromRecipes(catalogRecipes)
-      if (catalogStarters.length > 0) return catalogStarters
+    const starterTemplates = (recipes = catalogRecipes) => {
+      if (catalogRecipes.length > 0) return starterTemplatesFromRecipes(recipes)
       return STARTER_TEMPLATES.map((starter) => ({
         id: starter.intent.replace(/\s+/g, '-'),
         intent: starter.intent,
@@ -719,22 +748,109 @@
       }))
     }
 
+    const renderCatalogFilters = (facets) => {
+      const controls = createElement('div', 'app-builder__filters')
+      controls.setAttribute('role', 'group')
+      controls.setAttribute('aria-label', t('bots.appBuilderCatalogFilters'))
+      if (facets.categories.length > 0) {
+        const categoryGroup = createElement('div', 'app-builder__filter-group')
+        categoryGroup.appendChild(createElement('span', 'app-builder__filter-label', t('bots.appBuilderFilterCategory')))
+        const chips = createElement('div', 'app-builder__chips')
+        for (const category of ['', ...facets.categories]) {
+          const key = categoryLabelKey(category)
+          const translated = key ? t(key) : ''
+          const categoryLabel = category
+            ? (translated && translated !== key ? translated : category)
+            : t('bots.appBuilderFilterAll')
+          const chip = createElement('button', 'app-builder__chip', categoryLabel)
+          chip.type = 'button'
+          chip.dataset.catalogCategory = category
+          chip.setAttribute('aria-pressed', String(catalogCategory === category))
+          if (catalogCategory === category) chip.dataset.selected = 'true'
+          chip.disabled = Boolean(busy)
+          chip.addEventListener('click', () => {
+            if (busy) return
+            catalogCategory = category
+            renderAll({ forceScroll: false })
+          }, { signal })
+          chips.appendChild(chip)
+        }
+        categoryGroup.appendChild(chips)
+        controls.appendChild(categoryGroup)
+      }
+      if (facets.tags.length > 0) {
+        const tagGroup = createElement('label', 'app-builder__filter-group app-builder__tag-filter')
+        tagGroup.appendChild(createElement('span', 'app-builder__filter-label', t('bots.appBuilderFilterTag')))
+        const select = document.createElement('select')
+        select.className = 'c-input app-builder__filter-select'
+        select.dataset.catalogTag = ''
+        select.setAttribute('aria-label', t('bots.appBuilderFilterTag'))
+        select.disabled = Boolean(busy)
+        const allOption = document.createElement('option')
+        allOption.value = ''
+        allOption.textContent = t('bots.appBuilderFilterAllTags')
+        select.appendChild(allOption)
+        for (const tag of facets.tags) {
+          const option = document.createElement('option')
+          option.value = tag
+          option.textContent = tag
+          select.appendChild(option)
+        }
+        select.value = catalogTag
+        select.addEventListener('change', () => {
+          if (busy) return
+          catalogTag = select.value
+          renderAll({ forceScroll: false })
+          requestAnimationFrame(() => {
+            if (signal.aborted) return
+            transcriptEl.querySelector('select[data-catalog-tag]')?.focus?.({ preventScroll: true })
+          })
+        }, { signal })
+        tagGroup.appendChild(select)
+        controls.appendChild(tagGroup)
+      }
+      return controls
+    }
+
     const renderStarters = () => {
       const wrap = createElement('div')
       wrap.appendChild(createElement('p', 'app-builder__card-title', t('bots.appBuilderStartersLabel')))
+      const facets = catalogRecipeFacets(catalogRecipes)
+      if (catalogRecipes.length > 0 && (facets.categories.length > 0 || facets.tags.length > 0)) {
+        wrap.appendChild(renderCatalogFilters(facets))
+      }
+      const filteredRecipes = catalogRecipes.length > 0
+        ? filterCatalogRecipes(catalogRecipes, { category: catalogCategory, tag: catalogTag })
+        : []
+      const starters = starterTemplates(filteredRecipes)
       const list = createElement('div', 'app-builder__starters')
-      for (const starter of starterTemplates()) {
-        const btn = createElement('button', 'app-builder__starter')
-        btn.type = 'button'
-        btn.dataset.starter = starter.intent
-        btn.disabled = Boolean(busy)
-        btn.appendChild(createElement('span', 'app-builder__starter-title', starter.label))
-        btn.appendChild(createElement('span', 'app-builder__starter-desc', starter.description))
-        btn.addEventListener('click', () => {
+      if (starters.length === 0 && catalogRecipes.length > 0) {
+        list.appendChild(createElement('p', 'app-builder__card-text', t('bots.appBuilderNoCatalogMatches')))
+        const clearBtn = createElement('button', 'c-btn c-btn--secondary c-btn--sm', t('bots.appBuilderClearFilters'))
+        clearBtn.type = 'button'
+        clearBtn.dataset.action = 'clear-catalog-filters'
+        clearBtn.disabled = Boolean(busy)
+        clearBtn.addEventListener('click', () => {
           if (busy) return
-          void submitPurpose({ text: starter.label, rawIntent: starter.intent })
+          catalogCategory = ''
+          catalogTag = ''
+          renderAll({ forceScroll: false })
         }, { signal })
-        list.appendChild(btn)
+        list.appendChild(clearBtn)
+      } else {
+        for (const starter of starters) {
+          const btn = createElement('button', 'app-builder__starter')
+          btn.type = 'button'
+          btn.dataset.starter = starter.intent
+          btn.disabled = Boolean(busy)
+          btn.appendChild(createElement('span', 'app-builder__starter-title', starter.label))
+          btn.appendChild(createElement('span', 'app-builder__starter-desc', starter.description))
+          btn.addEventListener('click', () => {
+            if (busy) return
+            void submitPurpose({ text: starter.label, rawIntent: starter.intent })
+          }, { signal })
+          list.appendChild(btn)
+        }
       }
       wrap.appendChild(list)
       return renderAssistantBubble(wrap, { card: true })
@@ -746,6 +862,9 @@
         if (signal.aborted) return
         const recipes = Array.isArray(catalog?.recipes) ? catalog.recipes : []
         if (starterTemplatesFromRecipes(recipes).length === 0) return
+        const facets = catalogRecipeFacets(recipes)
+        if (catalogCategory && !facets.categories.includes(catalogCategory)) catalogCategory = ''
+        if (catalogTag && !facets.tags.includes(catalogTag)) catalogTag = ''
         catalogRecipes = recipes
         if (stage === 'purpose' && history.length <= 1 && !inputEl.value.trim()) {
           renderAll({ forceScroll: false })

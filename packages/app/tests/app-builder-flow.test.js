@@ -4,6 +4,9 @@ import { test } from 'node:test'
 import {
   STARTER_TEMPLATES,
   capabilityDescriptionKey,
+  catalogRecipeFacets,
+  categoryLabelKey,
+  filterCatalogRecipes,
   formatSlotAnswerSummary,
   formatTranscriptionProgress,
   nextStageAfterCompose,
@@ -113,4 +116,27 @@ test('app builder maps catalog recipes into starter cards', () => {
     }
   ])
   assert.deepEqual(starterTemplatesFromRecipes(null), [])
+})
+
+test('catalog facets and filters support category and tag browsing', () => {
+  const recipes = [
+    { id: 'magic-8-ball', label: 'Magic 8-Ball', category: 'fun', tags: ['fortune', 'decision'] },
+    { id: 'joke', label: 'Joke', category: 'fun', tags: ['joke', 'humor'] },
+    { id: 'notes', label: 'Notes', category: 'utility', tags: ['notes', 'memory'] }
+  ]
+  assert.deepEqual(catalogRecipeFacets(recipes), {
+    categories: ['fun', 'utility'],
+    tags: ['decision', 'fortune', 'humor', 'joke', 'memory', 'notes']
+  })
+  assert.deepEqual(filterCatalogRecipes(recipes, { category: 'fun' }).map((r) => r.id), ['magic-8-ball', 'joke'])
+  assert.deepEqual(filterCatalogRecipes(recipes, { tag: 'memory' }).map((r) => r.id), ['notes'])
+  assert.deepEqual(
+    filterCatalogRecipes(recipes, { category: 'fun', tag: 'joke' }).map((r) => r.id),
+    ['joke']
+  )
+  assert.deepEqual(filterCatalogRecipes(recipes, { category: 'fun', tag: 'memory' }), [])
+  assert.deepEqual(filterCatalogRecipes(null), [])
+  assert.deepEqual(catalogRecipeFacets(null), { categories: [], tags: [] })
+  assert.equal(categoryLabelKey('fun'), 'bots.category.fun')
+  assert.equal(categoryLabelKey('bad key'), null)
 })
