@@ -1,7 +1,7 @@
 package chat.atoll.safearea;
 
-import android.os.Build;
-import android.util.TypedValue;
+import android.content.res.Configuration;
+import android.view.View;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -15,10 +15,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /**
  * Reports Android system-bar and display-cutout insets to the WebView.
  *
- * Android 15+ enforces edge-to-edge for apps targeting SDK 35, while older
- * Android WebViews can return 0px for env(safe-area-inset-bottom). This plugin
- * exposes the real overlap only when edge-to-edge is active so older Android
- * versions are not padded twice.
+ * The reported values are the portion of the WebView actually covered by system
+ * bars or cutouts. Legacy inset layouts produce zero overlap, while edge-to-edge
+ * layouts (including Android 15+ enforcement and 3-button navigation) produce
+ * the real covered area without double padding.
  */
 @CapacitorPlugin(name = "SafeArea")
 public class SafeAreaPlugin extends Plugin {
@@ -26,47 +26,78 @@ public class SafeAreaPlugin extends Plugin {
     private int right = 0;
     private int bottom = 0;
     private int left = 0;
-    private boolean edgeToEdgeActive = false;
     private WebView webView = null;
+    private View.OnLayoutChangeListener layoutChangeListener = null;
 
     @Override
     public void load() {
-        edgeToEdgeActive = isEdgeToEdgeActive();
-        if (!edgeToEdgeActive) return;
-
         webView = getBridge().getWebView();
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-            );
-            updateInsets(insets, true);
+            updateInsets(view, windowInsets, true);
             return windowInsets;
         });
+        layoutChangeListener = (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+            refreshInsets(true);
+        webView.addOnLayoutChangeListener(layoutChangeListener);
+        webView.post(() -> refreshInsets(true));
         ViewCompat.requestApplyInsets(webView);
     }
 
-    private boolean isEdgeToEdgeActive() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false;
-
-        String margins = getBridge().getConfig().adjustMarginsForEdgeToEdge();
-        if (!"disable".equals(margins)) return false;
-
-        TypedValue value = new TypedValue();
-        boolean foundOptOut = getContext().getTheme().resolveAttribute(
-            android.R.attr.windowOptOutEdgeToEdgeEnforcement,
-            value,
-            true
-        );
-        boolean optOutValue = value.data != 0;
-        return !(foundOptOut && optOutValue);
+    @Override
+    protected void handleOnConfigurationChanged(Configuration newConfig) {
+        super.handleOnConfigurationChanged(newConfig);
+        refreshAfterLayout();
     }
 
-    private void updateInsets(Insets insets, boolean notify) {
-        float density = getContext().getResources().getDisplayMetrics().density;
-        int nextTop = Math.round(insets.top / density);
-        int nextRight = Math.round(insets.right / density);
-        int nextBottom = Math.round(insets.bottom / density);
-        int nextLeft = Math.round(insets.left / density);
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        refreshAfterLayout();
+    }
+
+    private void refreshAfterLayout() {
+        if (webView != null) webView.post(() -> refreshInsets(true));
+    }
+
+    private void refreshInsets(boolean notify) {
+        if (webView == null) return;
+        WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(webView);
+        if (windowInsets == null) return;
+        updateInsets(webView, windowInsets, notify);
+    }
+
+    private void updateInsets(View view, WindowInsetsCompat windowInsets, boolean notify) {
+        Insets system = windowInsets.getInsets(
+            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+        );
+        Insets tappable = windowInsets.getInsets(WindowInsetsCompat.Type.tappableElement());
+
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        int viewLeft = location[0];
+        int viewTop = location[1];
+        int viewRight = viewLeft + view.getWidth();
+        int viewBottom = viewTop + view.getHeight();
+        View root = view.getRootView();
+
+        int[] overlap = SafeAreaOverlap.compute(
+            root.getWidth(),
+            root.getHeight(),
+            viewLeft,
+            viewTop,
+            viewRight,
+            viewBottom,
+            Math.max(system.top, tappable.top),
+            Math.max(system.right, tappable.right),
+            Math.max(system.bottom, tappable.bottom),
+            Math.max(system.left, tappable.left)
+        );
+
+        float density = view.getContext().getResources().getDisplayMetrics().density;
+        int nextTop = Math.round(overlap[0] / density);
+        int nextRight = Math.round(overlap[1] / density);
+        int nextBottom = Math.round(overlap[2] / density);
+        int nextLeft = Math.round(overlap[3] / density);
 
         if (nextTop == top && nextRight == right && nextBottom == bottom && nextLeft == left) return;
 
@@ -82,7 +113,7 @@ public class SafeAreaPlugin extends Plugin {
 
     private JSObject currentInsets() {
         JSObject result = new JSObject();
-        result.put("active", edgeToEdgeActive);
+        result.put("active", top > 0 || right > 0 || bottom > 0 || left > 0);
         result.put("top", top);
         result.put("right", right);
         result.put("bottom", bottom);
@@ -92,15 +123,7 @@ public class SafeAreaPlugin extends Plugin {
 
     @PluginMethod
     public void getInsets(PluginCall call) {
-        if (edgeToEdgeActive && webView != null) {
-            WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(webView);
-            if (windowInsets != null) {
-                Insets insets = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-                );
-                updateInsets(insets, false);
-            }
-        }
+        refreshInsets(false);
         call.resolve(currentInsets());
     }
 
@@ -108,8 +131,10 @@ public class SafeAreaPlugin extends Plugin {
     protected void handleOnDestroy() {
         if (webView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(webView, null);
+            if (layoutChangeListener != null) webView.removeOnLayoutChangeListener(layoutChangeListener);
             webView = null;
         }
+        layoutChangeListener = null;
         super.handleOnDestroy();
     }
 }
