@@ -269,6 +269,8 @@
   .chat-local-msg__card-command code { font-weight: var(--font-weight-bold); }
   .chat-local-msg__card-command span { opacity: 0.85; }
   .chat-local-msg__dismiss { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
+  .chat-local-msg__dismiss:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  .chat-local-msg__dismiss:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 </style>
 
 <script type="module">
@@ -2821,7 +2823,8 @@
           dismissBtn.setAttribute('aria-label', i18n.t('chat.dismissLocal'))
           const dismissIcon = document.createElement('ui-icon')
           dismissIcon.setAttribute('name', 'close-circle')
-          dismissIcon.setAttribute('size', 'sm')
+          dismissIcon.setAttribute('size', 'md')
+          dismissIcon.setAttribute('variant', 'bold')
           dismissIcon.setAttribute('aria-hidden', 'true')
           dismissBtn.appendChild(dismissIcon)
           dismissBtn.addEventListener('click', () => {

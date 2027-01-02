@@ -1627,6 +1627,7 @@ test('the slash palette filters and inserts commands, and local messages dismiss
   await composerInput.press('Enter')
   const localMsg = page.locator('.chat-local-msg').first()
   await expect(localMsg).toContainText('Rolled 2 dice:')
+  await expect(localMsg.locator('[data-dismiss-local] ui-icon')).toHaveAttribute('variant', 'bold')
   await localMsg.locator('[data-dismiss-local]').click()
   await expect(page.locator('.chat-local-msg')).toHaveCount(0)
 
@@ -1646,7 +1647,10 @@ test('the slash palette filters and inserts commands, and local messages dismiss
   await expect(composerInput).toHaveValue('/roll')
   await composerInput.press('ArrowDown')
   await expect(composerInput).toHaveValue('')
-  await page.locator('[data-action="clear-local"]').click()
+  const clearLocalBtn = page.locator('[data-action="clear-local"]')
+  await expect(clearLocalBtn).toHaveAttribute('aria-label', 'Clear local')
+  await expect(clearLocalBtn.locator('ui-icon')).toHaveAttribute('name', 'broom')
+  await clearLocalBtn.click()
   await expect(page.locator('.chat-local-msg')).toHaveCount(0)
 })
 
