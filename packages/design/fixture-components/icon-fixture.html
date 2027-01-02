@@ -117,9 +117,8 @@
   .fixture-bubble__footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; }
   .fixture-bubble__time { opacity: 0.85; }
   .fixture-bubble__actions { display: inline-flex; gap: 4px; }
-  .fixture-pill-action { width: 32px; height: 24px; border: 0; border-radius: var(--radius-pill); display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
-  .fixture-pill-action--in { background: var(--color-surface-2); color: var(--color-text-primary); }
-  .fixture-pill-action--out { background: var(--color-accent-700); color: var(--color-call-text); }
+  .fixture-pill-action { width: 32px; height: 24px; border: 0; border-radius: var(--radius-pill); display: inline-grid; place-items: center; padding: 0; background: transparent; color: inherit; opacity: 0.85; cursor: pointer; }
+  .fixture-pill-action--in, .fixture-pill-action--out { color: inherit; }
   .fixture-chat__composer { display: block; }
   .fixture-call-stage { height: 420px; background: var(--color-call-bg); }
   .fixture-session-full { height: 560px; margin-top: 10px; }
