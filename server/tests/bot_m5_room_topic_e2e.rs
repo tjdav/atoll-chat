@@ -217,6 +217,7 @@ async fn room_topic_build_set_and_show_room_topic_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

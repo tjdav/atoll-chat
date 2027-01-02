@@ -13,33 +13,26 @@ use tower::ServiceExt;
 pub struct BotKeys {
     pub identity_seed: [u8; 32],
     pub command_seed: [u8; 32],
-    pub mls_seed: [u8; 32],
     pub identity_pub: String,
     pub command_pub: String,
-    pub mls_pub: String,
 }
 
 impl BotKeys {
     pub fn generate(seed_byte: u8) -> Self {
         let mut identity_seed = [0u8; 32];
         let mut command_seed = [0u8; 32];
-        let mut mls_seed = [0u8; 32];
         for i in 0..32 {
             identity_seed[i] = seed_byte.wrapping_add(i as u8);
             command_seed[i] = seed_byte.wrapping_add(64).wrapping_add(i as u8);
-            mls_seed[i] = seed_byte.wrapping_add(128).wrapping_add(i as u8);
         }
         let identity_pub =
             URL_SAFE_NO_PAD.encode(SigningKey::from_bytes(&identity_seed).verifying_key().as_bytes());
         let command_pub = URL_SAFE_NO_PAD.encode(x25519_pub(&command_seed));
-        let mls_pub = URL_SAFE_NO_PAD.encode(SigningKey::from_bytes(&mls_seed).verifying_key().as_bytes());
         Self {
             identity_seed,
             command_seed,
-            mls_seed,
             identity_pub,
             command_pub,
-            mls_pub,
         }
     }
 
@@ -271,7 +264,6 @@ pub async fn provision_bot(
         Some(json!({
             "bot_identity_pubkey": keys.identity_pub,
             "bot_command_pubkey": keys.command_pub,
-            "bot_mls_identity_pubkey": keys.mls_pub,
             "proof": proof,
             "version": 1
         })),

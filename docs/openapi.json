@@ -18558,6 +18558,7 @@
           "llm_proxy_enabled",
           "operator_queue_enabled",
           "webhooks_enabled",
+          "bot_mls_content_enabled",
           "bot_limits",
           "bot_runtime_protocol_version",
           "bot_server_signing_key",
@@ -18588,6 +18589,15 @@
           },
           "bot_limits": {
             "$ref": "#/components/schemas/BotLimitsCapability"
+          },
+          "bot_mls_content_enabled": {
+            "type": "boolean"
+          },
+          "bot_mls_domain": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "bot_runtime_protocol_version": {
             "type": "string",
@@ -24686,7 +24696,6 @@
         "required": [
           "bot_identity_pubkey",
           "bot_command_pubkey",
-          "bot_mls_identity_pubkey",
           "proof"
         ],
         "properties": {
@@ -24694,9 +24703,6 @@
             "type": "string"
           },
           "bot_identity_pubkey": {
-            "type": "string"
-          },
-          "bot_mls_identity_pubkey": {
             "type": "string"
           },
           "proof": {

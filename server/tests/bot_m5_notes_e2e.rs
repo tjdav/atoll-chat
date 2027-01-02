@@ -158,6 +158,7 @@ async fn notes_build_deploy_save_recall_and_not_found_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

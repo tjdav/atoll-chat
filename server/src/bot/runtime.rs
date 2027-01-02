@@ -214,7 +214,6 @@ pub async fn provision_bot_assignment(
 pub struct SubmitBotKeysRequest {
     pub bot_identity_pubkey: String,
     pub bot_command_pubkey: String,
-    pub bot_mls_identity_pubkey: String,
     /// Base64url Ed25519 signature over the provisioning job nonce bytes.
     pub proof: String,
     pub version: Option<u64>,
@@ -283,7 +282,6 @@ pub async fn submit_bot_keys(
     for key in [
         &req.bot_identity_pubkey,
         &req.bot_command_pubkey,
-        &req.bot_mls_identity_pubkey,
     ] {
         let bytes = URL_SAFE_NO_PAD
             .decode(key)
@@ -301,12 +299,11 @@ pub async fn submit_bot_keys(
     sqlx::query(
         r#"
         INSERT INTO bot_key_bundles
-            (id, bot_id, version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active)
-        VALUES (?, ?, ?, ?, ?, ?, 1)
+            (id, bot_id, version, bot_identity_pubkey, bot_command_pubkey, active)
+        VALUES (?, ?, ?, ?, ?, 1)
         ON CONFLICT(bot_id, version) DO UPDATE SET
             bot_identity_pubkey = excluded.bot_identity_pubkey,
             bot_command_pubkey = excluded.bot_command_pubkey,
-            bot_mls_identity_pubkey = excluded.bot_mls_identity_pubkey,
             active = 1,
             rotated_at = CURRENT_TIMESTAMP
         "#,
@@ -316,7 +313,6 @@ pub async fn submit_bot_keys(
     .bind(version as i64)
     .bind(&req.bot_identity_pubkey)
     .bind(&req.bot_command_pubkey)
-    .bind(&req.bot_mls_identity_pubkey)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -380,7 +376,6 @@ pub async fn rotate_bot_keys(
     for key in [
         &req.bot_identity_pubkey,
         &req.bot_command_pubkey,
-        &req.bot_mls_identity_pubkey,
     ] {
         let bytes = URL_SAFE_NO_PAD
             .decode(key)
@@ -397,8 +392,8 @@ pub async fn rotate_bot_keys(
     sqlx::query(
         r#"
         INSERT INTO bot_key_bundles
-            (id, bot_id, version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active)
-        VALUES (?, ?, ?, ?, ?, ?, 1)
+            (id, bot_id, version, bot_identity_pubkey, bot_command_pubkey, active)
+        VALUES (?, ?, ?, ?, ?, 1)
         "#,
     )
     .bind(new_id("bkey"))
@@ -406,7 +401,6 @@ pub async fn rotate_bot_keys(
     .bind(version)
     .bind(&req.bot_identity_pubkey)
     .bind(&req.bot_command_pubkey)
-    .bind(&req.bot_mls_identity_pubkey)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -444,9 +438,9 @@ pub async fn rotate_bot_keys(
 pub async fn decrypt_active_bot_bundle_public_keys(
     pool: &SqlitePool,
     bot_id: &str,
-) -> Result<Option<(String, String, String, i64)>, ApiError> {
+) -> Result<Option<(String, String, i64)>, ApiError> {
     let row = sqlx::query(
-        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
     )
     .bind(bot_id)
     .fetch_optional(pool)
@@ -455,7 +449,6 @@ pub async fn decrypt_active_bot_bundle_public_keys(
         (
             r.get::<String, _>("bot_identity_pubkey"),
             r.get::<String, _>("bot_command_pubkey"),
-            r.get::<String, _>("bot_mls_identity_pubkey"),
             r.get::<i64, _>("version"),
         )
     }))

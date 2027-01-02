@@ -9,7 +9,6 @@ use x25519_dalek::{PublicKey, StaticSecret};
 pub struct BotKeys {
     pub identity_seed: [u8; 32],
     pub command_seed: [u8; 32],
-    pub mls_seed: [u8; 32],
 }
 
 impl std::fmt::Debug for BotKeys {
@@ -22,7 +21,6 @@ impl std::fmt::Debug for BotKeys {
 pub struct PublicBotKeys {
     pub identity_pubkey: String,
     pub command_pubkey: String,
-    pub mls_identity_pubkey: String,
 }
 
 impl BotKeys {
@@ -30,14 +28,11 @@ impl BotKeys {
         let mut rng = rand::rngs::OsRng;
         let mut identity_seed = [0u8; 32];
         let mut command_seed = [0u8; 32];
-        let mut mls_seed = [0u8; 32];
         rng.fill_bytes(&mut identity_seed);
         rng.fill_bytes(&mut command_seed);
-        rng.fill_bytes(&mut mls_seed);
         Self {
             identity_seed,
             command_seed,
-            mls_seed,
         }
     }
 
@@ -55,8 +50,6 @@ impl BotKeys {
                 .encode(self.identity_signing_key().verifying_key().as_bytes()),
             command_pubkey: URL_SAFE_NO_PAD
                 .encode(PublicKey::from(&self.command_secret()).as_bytes()),
-            mls_identity_pubkey: URL_SAFE_NO_PAD
-                .encode(SigningKey::from_bytes(&self.mls_seed).verifying_key().as_bytes()),
         }
     }
 

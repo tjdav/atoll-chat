@@ -95,6 +95,7 @@ async fn daily_reminder_build_schedule_fire_and_post_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

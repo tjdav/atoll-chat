@@ -334,7 +334,7 @@ pub async fn admin_bot_metadata(pool: &SqlitePool, bot_id: &str) -> Result<Value
     .await?
     .ok_or_else(|| ApiError::NotFound("bot_not_found".to_string()))?;
     let keys = sqlx::query(
-        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active, created_at, rotated_at FROM bot_key_bundles WHERE bot_id = ? ORDER BY version ASC",
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey, active, created_at, rotated_at FROM bot_key_bundles WHERE bot_id = ? ORDER BY version ASC",
     )
     .bind(bot_id)
     .fetch_all(pool)
@@ -345,7 +345,6 @@ pub async fn admin_bot_metadata(pool: &SqlitePool, bot_id: &str) -> Result<Value
             "version": k.try_get::<i64, _>("version")?,
             "botIdentityPubkey": k.try_get::<String, _>("bot_identity_pubkey")?,
             "botCommandPubkey": k.try_get::<String, _>("bot_command_pubkey")?,
-            "botMlsIdentityPubkey": k.try_get::<String, _>("bot_mls_identity_pubkey")?,
             "active": k.try_get::<i64, _>("active").unwrap_or(0) == 1,
             "createdAt": k.try_get::<DateTime<Utc>, _>("created_at").ok(),
             "rotatedAt": k.try_get::<Option<DateTime<Utc>>, _>("rotated_at").ok().flatten(),

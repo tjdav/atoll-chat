@@ -656,8 +656,8 @@ pub async fn get_bot_kt(
     _auth: AuthUser,
     Path(bot_id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let rows = sqlx::query_as::<_, (i64, String, String, String, i64, String, Option<String>)>(
-        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active, CAST(created_at AS TEXT), CAST(rotated_at AS TEXT) FROM bot_key_bundles WHERE bot_id = ? ORDER BY version ASC",
+    let rows = sqlx::query_as::<_, (i64, String, String, i64, String, Option<String>)>(
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey, active, CAST(created_at AS TEXT), CAST(rotated_at AS TEXT) FROM bot_key_bundles WHERE bot_id = ? ORDER BY version ASC",
     )
     .bind(&bot_id)
     .fetch_all(&state.pool)
@@ -671,10 +671,9 @@ pub async fn get_bot_kt(
             "version": r.0,
             "bot_identity_pubkey": r.1,
             "bot_command_pubkey": r.2,
-            "bot_mls_identity_pubkey": r.3,
-            "active": r.4 == 1,
-            "created_at": r.5,
-            "rotated_at": r.6,
+            "active": r.3 == 1,
+            "created_at": r.4,
+            "rotated_at": r.5,
         }))
         .collect();
     Ok(Json(json!({ "bot_id": bot_id, "keys": keys })))

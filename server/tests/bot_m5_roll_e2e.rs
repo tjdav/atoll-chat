@@ -159,6 +159,7 @@ async fn roll_build_deploy_and_roll_d6_or_d20_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

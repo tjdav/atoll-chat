@@ -172,6 +172,7 @@ async fn quote_build_compile_fetch_and_reply_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

@@ -104,6 +104,7 @@ async fn runtime_provisions_verifies_decrypts_executes_and_returns_encrypted_res
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     };
     config.server_url = format!("http://{addr}");
     let mut engine = RuntimeEngine::from_config(config).unwrap();
