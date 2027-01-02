@@ -1184,9 +1184,11 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('[data-rail-id="core.documents"]')).toHaveCount(0)
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
-  // Active icons use bold-duotone, inactive icons use line-duotone.
-  await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
-  await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  // Active icons use bold, inactive icons use bold-duotone.
+  await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold')
+  await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(page.locator('[data-rail-id="core.chat"] ui-icon svg.solar')).toHaveClass(/solar-chat-round-line-bold(?:\s|$)/)
+  await expect(page.locator('[data-rail-id="core.calls"] ui-icon svg.solar')).toHaveClass(/solar-phone-bold-duotone(?:\s|$)/)
   const activeRailStyles = await page.locator('[data-rail-id="core.chat"]').evaluate((el) => {
     const item = getComputedStyle(el)
     const icon = getComputedStyle(el.querySelector('.rail__icon'))
@@ -1519,7 +1521,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(reactButton).not.toHaveAttribute('aria-pressed')
   await expect(reactButton).toHaveAttribute('aria-label', 'React')
   await expect(reactButton.locator('ui-icon')).toHaveAttribute('name', 'smile-circle')
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
   await reactFromQuickMenu(page, firstMsg)
   const reactionBadge = firstMsg.locator('[data-reaction-badge]')
   await expect(reactionBadge).toBeVisible()
@@ -1527,7 +1529,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   // Own reactions are highlighted and name the reactors.
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
 
   // The badge floats attached to the bubble's bottom edge without colliding
   // with the next row, and opens the who-reacted surface.
@@ -3181,7 +3183,7 @@ test('the smile button always opens quick reactions with recents and the full pi
   await expect(message).toBeVisible()
   const reactButton = message.locator('[data-action="react-msg"]')
   await expect(reactButton.locator('ui-icon')).toHaveAttribute('name', 'smile-circle')
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
   await expect(reactButton).not.toHaveAttribute('aria-pressed')
 
   const quickMenu = page.locator('.chat-quick-reactions')

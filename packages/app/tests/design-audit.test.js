@@ -93,17 +93,28 @@ test('literal ui-icon names are registered in the Solar map', async () => {
   assert.deepEqual([...missing.entries()], [], `unregistered icons:\n${[...missing.entries()].map(([k, v]) => `${k} (${v})`).join('\n')}`)
 })
 
-test('every canonical Solar icon has line-duotone and bold-duotone variants', async () => {
+test('every canonical Solar icon has bold-duotone and bold variants', async () => {
   const { SOLAR_ICONS, SOLAR_FILLED_ICONS, SOLAR_BOLD_ICONS } = await import('../src/lib/icons/solar-map.js')
   const names = Object.keys(SOLAR_ICONS)
-  assert.deepEqual(Object.keys(SOLAR_FILLED_ICONS).sort(), [...names].sort())
-  assert.equal(SOLAR_BOLD_ICONS, SOLAR_FILLED_ICONS)
+  assert.deepEqual(Object.keys(SOLAR_BOLD_ICONS).sort(), [...names].sort())
+  assert.equal(SOLAR_FILLED_ICONS, SOLAR_BOLD_ICONS)
   const { getIconModule } = await import('../src/lib/icons/index.js')
   for (const name of names) {
-    assert.match(getIconModule(name), /-line-duotone/, `${name} default should be line-duotone`)
-    assert.match(getIconModule(name, 'bold-duotone'), /-bold-duotone/, `${name} active should be bold-duotone`)
-    assert.match(getIconModule(name, 'filled'), /-bold-duotone/, `${name} filled alias should be bold-duotone`)
+    assert.match(getIconModule(name), /-bold-duotone/, `${name} default should be bold-duotone`)
+    assert.match(getIconModule(name, 'bold-duotone'), /-bold-duotone/, `${name} inactive should be bold-duotone`)
+    assert.match(getIconModule(name, 'bold'), /-bold(?=["\s>])/, `${name} active should be bold`)
+    assert.match(getIconModule(name, 'filled'), /-bold(?=["\s>])/, `${name} filled alias should be bold`)
+    assert.doesNotMatch(getIconModule(name, 'bold'), /-bold-duotone/, `${name} active must not alias bold-duotone`)
+    assert.match(getIconModule(name, 'legacy'), /-bold-duotone/, `${name} unknown variant should fall back to bold-duotone`)
   }
+})
+
+test('line-duotone is retired from first-party source', () => {
+  const offenders = []
+  for (const file of codeFiles) {
+    if (read(file).includes('line-duotone')) offenders.push(relative(ROOT, file))
+  }
+  assert.deepEqual(offenders, [], `line-duotone references found:\n${offenders.join('\n')}`)
 })
 
 test('design spec and gap register stay in sync', () => {
