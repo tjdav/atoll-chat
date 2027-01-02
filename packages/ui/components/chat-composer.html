@@ -43,7 +43,7 @@
           <input class="composer__input" data-testid="message" placeholder="Message..." value="{{ inputValue }}">
         </slot>
         <slot name="actions"></slot>
-        <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}" hidden="{{ hideEmoji }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
+        <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}" hidden="{{ hideEmoji }}"><ui-icon name="smile-circle" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
       </div>
       <button type="submit" class="composer-bar__send" ref="sendBtn" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
     </form>

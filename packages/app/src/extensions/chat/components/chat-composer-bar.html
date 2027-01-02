@@ -38,7 +38,7 @@
     <slot-host slot="toolbar" name="chat.composerToolbar"></slot-host>
     <textarea slot="input" class="composer-bar__input" ref="inputEl" rows="1" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-controls="mention-listbox"></textarea>
     <chat-voice-recorder slot="input" mic="false" ref="voiceEl"></chat-voice-recorder>
-    <button type="button" class="composer-bar__camera" slot="actions" ref="cameraBtn" data-action="camera" aria-label="{{ cameraLabel }}" data-input-focused="{{ inputFocusedAttr }}" tabindex="{{ cameraTabindex }}" aria-hidden="{{ cameraAriaHidden }}" hidden="{{ hideCamera }}"><ui-icon name="camera" size="sm" aria-hidden="true"></ui-icon></button>
+    <button type="button" class="composer-bar__camera" slot="actions" ref="cameraBtn" data-action="camera" aria-label="{{ cameraLabel }}" data-input-focused="{{ inputFocusedAttr }}" tabindex="{{ cameraTabindex }}" aria-hidden="{{ cameraAriaHidden }}" hidden="{{ hideCamera }}"><ui-icon name="camera" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
   </chat-composer>
   <input type="file" ref="attachInput" multiple hidden />
 </template>

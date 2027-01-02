@@ -28,6 +28,7 @@ import { CopyBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/copy'
 import { EyeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/eye'
 import { EyeClosedBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/eye-closed'
 import { TrashBinMinimalisticBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/trash-bin-minimalistic'
+import { BroomBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/broom'
 import { TrashBin2BoldDuotoneIcon as TrashBinTrashBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/trash-bin-2'
 import { XCircleBoldDuotoneIcon as CloseCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/x-circle'
 import { MicrophoneBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/microphone'
@@ -100,6 +101,7 @@ import { CopyBoldIcon } from '@solar-icons/static/bold/copy'
 import { EyeBoldIcon } from '@solar-icons/static/bold/eye'
 import { EyeClosedBoldIcon } from '@solar-icons/static/bold/eye-closed'
 import { TrashBinMinimalisticBoldIcon } from '@solar-icons/static/bold/trash-bin-minimalistic'
+import { BroomBoldIcon } from '@solar-icons/static/bold/broom'
 import { TrashBin2BoldIcon as TrashBinTrashBoldIcon } from '@solar-icons/static/bold/trash-bin-2'
 import { XCircleBoldIcon as CloseCircleBoldIcon } from '@solar-icons/static/bold/x-circle'
 import { MicrophoneBoldIcon } from '@solar-icons/static/bold/microphone'
@@ -181,6 +183,7 @@ export const SOLAR_ICONS = Object.freeze({
   eye: EyeBoldDuotoneIcon,
   'eye-closed': EyeClosedBoldDuotoneIcon,
   'trash-bin-minimalistic': TrashBinMinimalisticBoldDuotoneIcon,
+  broom: BroomBoldDuotoneIcon,
   'trash-bin-trash': TrashBinTrashBoldDuotoneIcon,
   'close-circle': CloseCircleBoldDuotoneIcon,
   microphone: MicrophoneBoldDuotoneIcon,
@@ -257,6 +260,7 @@ export const SOLAR_BOLD_ICONS = Object.freeze({
   eye: EyeBoldIcon,
   'eye-closed': EyeClosedBoldIcon,
   'trash-bin-minimalistic': TrashBinMinimalisticBoldIcon,
+  broom: BroomBoldIcon,
   'trash-bin-trash': TrashBinTrashBoldIcon,
   'close-circle': CloseCircleBoldIcon,
   microphone: MicrophoneBoldIcon,
