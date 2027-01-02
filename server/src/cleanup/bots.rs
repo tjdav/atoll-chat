@@ -12,6 +12,12 @@ impl CleanupJob for BotMaintenanceJob {
     async fn run(&self, ctx: &CleanupContext<'_>) -> Result<CleanupReport, CleanupError> {
         let mut deleted = 0u64;
         let mut notes = Vec::new();
+        if ctx.config.bot.mls_content_enabled {
+            match crate::bot::mls::reconcile_all(ctx.pool).await {
+                Ok(count) => notes.push(format!("mls_reconciled={count}")),
+                Err(err) => notes.push(format!("mls_reconcile_error={err:?}")),
+            }
+        }
         let retention_days = if ctx.config.bot.event_log_retention_days == 0 {
             30
         } else {

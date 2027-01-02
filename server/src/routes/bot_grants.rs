@@ -191,6 +191,9 @@ pub async fn grant_bot(
     if scopes.iter().any(|c| c == "read_content") {
         queue_mls_trigger(&state.pool, &room_id, &bot_id, "add").await?;
     }
+    if state.config.bot.mls_content_enabled {
+        crate::bot::mls::reconcile_room_bot(&state.pool, &room_id, &bot_id).await?;
+    }
     let ctx = event_context(
         actor_user(&auth.user_id, vec![actor_role], vec![]),
         &room_id,
@@ -317,6 +320,9 @@ pub async fn patch_grant(
     } else if had_content && !has_content {
         queue_mls_trigger(&state.pool, &room_id, &bot_id, "remove").await?;
     }
+    if state.config.bot.mls_content_enabled {
+        crate::bot::mls::reconcile_room_bot(&state.pool, &room_id, &bot_id).await?;
+    }
     let new_caps = version_capabilities(
         &state.pool,
         &row.try_get::<Option<String>, _>("active_version_id")?.unwrap_or_default(),
@@ -404,6 +410,9 @@ pub async fn revoke_grant(
     .execute(&state.pool)
     .await;
     queue_mls_trigger(&state.pool, &room_id, &bot_id, "remove").await?;
+    if state.config.bot.mls_content_enabled {
+        crate::bot::mls::reconcile_room_bot(&state.pool, &room_id, &bot_id).await?;
+    }
     let ctx = event_context(
         actor_user(&auth.user_id, vec![actor_role], vec![]),
         &room_id,
@@ -496,6 +505,9 @@ pub async fn reapprove_grant(
         .await?;
     if scopes.iter().any(|c| c == "read_content") {
         queue_mls_trigger(&state.pool, &room_id, &bot_id, "add").await?;
+    }
+    if state.config.bot.mls_content_enabled {
+        crate::bot::mls::reconcile_room_bot(&state.pool, &room_id, &bot_id).await?;
     }
     let ctx = event_context(
         actor_user(&auth.user_id, vec![actor_role], vec![]),

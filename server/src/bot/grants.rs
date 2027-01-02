@@ -99,6 +99,12 @@ pub struct RoomBotGrantView {
     pub granted_at: Option<DateTime<Utc>>,
     pub revoked_at: Option<DateTime<Utc>>,
     pub revoke_grace_until: Option<DateTime<Utc>>,
+    pub mls_state: String,
+    pub mls_detail: Option<String>,
+    pub mls_failure_count: u32,
+    pub mls_last_error: Option<String>,
+    pub mls_repair_requested: bool,
+    pub mls_joined_at: Option<DateTime<Utc>>,
 }
 
 pub async fn active_grant_scopes(
@@ -287,10 +293,13 @@ pub async fn load_grant_view(
             .fetch_all(pool)
             .await?;
     let mode = derive_mode(&scopes).to_string();
+    let room_id: String = row.try_get("room_id")?;
+    let bot_id: String = row.try_get("bot_id")?;
+    let mls = crate::bot::mls::load_membership(pool, &room_id, &bot_id).await?;
     Ok(RoomBotGrantView {
         id: row.try_get("id")?,
-        room_id: row.try_get("room_id")?,
-        bot_id: row.try_get("bot_id")?,
+        room_id,
+        bot_id,
         capsule_id: row.try_get("capsule_id")?,
         capsule_name: row.try_get("capsule_name")?,
         capsule_handle: row.try_get("capsule_handle")?,
@@ -305,6 +314,12 @@ pub async fn load_grant_view(
         granted_at: row.try_get("granted_at").ok(),
         revoked_at: row.try_get("revoked_at").ok(),
         revoke_grace_until: row.try_get("revoke_grace_until").ok(),
+        mls_state: mls.state,
+        mls_detail: mls.detail,
+        mls_failure_count: mls.failure_count,
+        mls_last_error: mls.last_error,
+        mls_repair_requested: mls.repair_requested,
+        mls_joined_at: mls.joined_at,
     })
 }
 

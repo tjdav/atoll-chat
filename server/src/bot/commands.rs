@@ -574,6 +574,9 @@ pub struct BotMeView {
     pub actions: Value,
     pub asset_slots: Value,
     pub grants: Vec<Value>,
+    pub mls_client_id: String,
+    pub mls_content_enabled: bool,
+    pub mls_domain: Option<String>,
 }
 
 pub async fn bot_me(state: &crate::AppState, bot_id: &str) -> Result<BotMeView, ApiError> {
@@ -611,7 +614,20 @@ pub async fn bot_me(state: &crate::AppState, bot_id: &str) -> Result<BotMeView, 
         } else {
             None
         };
-        grants.push(json!({ "roomId": room_id, "status": due_status, "scopes": scopes }));
+        let mls = crate::bot::mls::load_membership(&state.pool, &room_id, bot_id).await?;
+        grants.push(json!({
+            "roomId": room_id,
+            "status": due_status,
+            "scopes": scopes,
+            "mlsState": mls.state,
+            "mlsDetail": mls.detail,
+            "mlsFailureCount": mls.failure_count,
+            "mlsLastError": mls.last_error,
+            "mlsRepairRequested": mls.repair_requested,
+            "mlsJoinedEpoch": mls.joined_epoch,
+            "mlsJoinedSeq": mls.joined_seq,
+            "mlsJoinedAt": mls.joined_at,
+        }));
     }
     Ok(BotMeView {
         bot_id: row.try_get("id")?,
@@ -629,6 +645,9 @@ pub async fn bot_me(state: &crate::AppState, bot_id: &str) -> Result<BotMeView, 
         actions: parse_json(row.try_get("actions_json").ok(), json!([])),
         asset_slots: parse_json(row.try_get("asset_slots_json").ok(), json!([])),
         grants,
+        mls_client_id: crate::bot::mls::bot_client_id(bot_id),
+        mls_content_enabled: state.config.bot.mls_content_enabled,
+        mls_domain: state.config.bot.mls_domain.clone(),
     })
 }
 

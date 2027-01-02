@@ -181,6 +181,8 @@ pub async fn provision_bot_assignment(
     pool: &SqlitePool,
     bot_id: &str,
     capsule_id: &str,
+    mls_domain: Option<&str>,
+    mls_content_enabled: bool,
 ) -> Result<String, ApiError> {
     let runtime_id = active_runtime_id(pool)
         .await?
@@ -203,7 +205,9 @@ pub async fn provision_bot_assignment(
             "botId": bot_id,
             "capsuleId": capsule_id,
             "nonce": nonce,
-            "protocolVersion": RUNTIME_PROTOCOL_VERSION
+            "protocolVersion": RUNTIME_PROTOCOL_VERSION,
+            "mlsContentEnabled": mls_content_enabled,
+            "mlsDomain": mls_domain
         }),
     )
     .await?;
@@ -416,6 +420,9 @@ pub async fn rotate_bot_keys(
     .bind(bot_id)
     .execute(&mut *tx)
     .await?;
+    if state.config.bot.mls_content_enabled {
+        crate::bot::mls::prepare_bot_key_rotation_in_tx(&mut tx, bot_id).await?;
+    }
     tx.commit().await?;
     let bot_token = crate::bot::auth::create_bot_credential(&state.pool, bot_id, "key-rotation").await?;
     let _ = crate::bot::util::audit(

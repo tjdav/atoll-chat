@@ -2835,6 +2835,193 @@
         ]
       }
     },
+    "/api/v1/bots/me/keypackages": {
+      "post": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Upload the bot MLS KeyPackages",
+        "description": "Uploads binary MLS KeyPackages for the authenticated bot's stable CoreCrypto client id (`bot-{bot_id}`).",
+        "operationId": "upload_key_packages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadKeyPackagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "KeyPackages uploaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadKeyPackagesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client ID, cipher suite, or package data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Per-device limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Delete unconsumed bot MLS KeyPackages",
+        "operationId": "delete_key_packages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteKeyPackagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "KeyPackages deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteKeyPackagesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client ID or cutoff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/keypackages/count": {
+      "get": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Get unconsumed bot MLS KeyPackage count",
+        "operationId": "count_key_packages",
+        "responses": {
+          "200": {
+            "description": "Unconsumed KeyPackages count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnconsumedCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/kt/user/{user_id}": {
       "get": {
         "tags": [
@@ -3346,6 +3533,102 @@
         ]
       }
     },
+    "/api/v1/bots/me/rooms/{room_id}/content": {
+      "get": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Fetch decryptable MLS content stream in epoch/seq order",
+        "description": "Returns ciphertext metadata for application messages and MLS commits after the cursor (or after the bot's successful MLS join when no cursor is supplied). Deleted, edited and self-authored messages are excluded.",
+        "operationId": "content_stream",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque message ID cursor returned as `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered content stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotContentStreamResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing read_content or MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Bot has not joined the room MLS group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/rooms/{room_id}/messages": {
       "get": {
         "tags": [
@@ -3458,6 +3741,83 @@
           },
           "403": {
             "description": "Missing read_content/read_history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/rooms/{room_id}/mls/self-repair": {
+      "post": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Queue a repair pending-add for the bot",
+        "operationId": "self_repair",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotSelfRepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Repair pending add queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotSelfRepairResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing read_content or MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No unconsumed key package available",
             "content": {
               "application/json": {
                 "schema": {
@@ -4829,6 +5189,196 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/welcomes": {
+      "get": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "List pending MLS Welcomes for the bot",
+        "operationId": "list_welcomes",
+        "responses": {
+          "200": {
+            "description": "List of pending bot MLS Welcomes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelcomesListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/welcomes/{id}": {
+      "get": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Get MLS Welcome detail for the bot",
+        "operationId": "get_welcome",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Welcome ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Welcome detail with binary welcome_data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelcomeDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Welcome not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/welcomes/{id}/consume": {
+      "post": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Consume an MLS Welcome and mark the bot joined",
+        "operationId": "consume_welcome",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Welcome ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Welcome marked as consumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumeWelcomeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MLS content disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Welcome not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Welcome already consumed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8432,6 +8982,113 @@
           },
           "415": {
             "description": "Unsupported media type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/bots/{bot_id}/welcome": {
+      "post": {
+        "tags": [
+          "Bot MLS"
+        ],
+        "summary": "Store an MLS Welcome for a room bot",
+        "description": "Called by a human MLS group member after committing an Add for the bot. Extends the human member-welcome flow with a bot target.",
+        "operationId": "upload_bot_welcome",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadBotWelcomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Bot Welcome stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadBotWelcomeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid welcome data or client ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not permitted or bot not granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room, bot or pending add not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pending add already consumed",
             "content": {
               "application/json": {
                 "schema": {
@@ -17870,6 +18527,136 @@
           }
         }
       },
+      "BotContentMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "room_id",
+          "sender_type",
+          "sender_id",
+          "sender_client_id",
+          "epoch",
+          "seq",
+          "content_type",
+          "ciphertext",
+          "created_at"
+        ],
+        "properties": {
+          "attachment_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ciphertext": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "sender_client_id": {
+            "type": "string"
+          },
+          "sender_id": {
+            "type": "string"
+          },
+          "sender_type": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BotContentQuery": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque message ID cursor returned as `next_cursor`."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 500,
+            "minimum": 1
+          }
+        }
+      },
+      "BotContentStreamResponse": {
+        "type": "object",
+        "required": [
+          "messages",
+          "has_more",
+          "mls_state",
+          "joined_epoch",
+          "joined_seq"
+        ],
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "joined_epoch": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "joined_seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BotContentMessage"
+            }
+          },
+          "mls_state": {
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BotCredentialView": {
         "type": "object",
         "required": [
@@ -17924,6 +18711,7 @@
           "room_id",
           "sender_type",
           "sender_id",
+          "sender_client_id",
           "epoch",
           "seq",
           "content_type",
@@ -17979,6 +18767,9 @@
             ]
           },
           "room_id": {
+            "type": "string"
+          },
+          "sender_client_id": {
             "type": "string"
           },
           "sender_id": {
@@ -18118,7 +18909,9 @@
           "surfaces",
           "actions",
           "asset_slots",
-          "grants"
+          "grants",
+          "mls_client_id",
+          "mls_content_enabled"
         ],
         "properties": {
           "actions": {},
@@ -18154,6 +18947,18 @@
           },
           "handle": {
             "type": "string"
+          },
+          "mls_client_id": {
+            "type": "string"
+          },
+          "mls_content_enabled": {
+            "type": "boolean"
+          },
+          "mls_domain": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "owner_user_id": {
             "type": "string"
@@ -18199,6 +19004,71 @@
           }
         }
       },
+      "BotMlsMembershipView": {
+        "type": "object",
+        "required": [
+          "room_id",
+          "bot_id",
+          "state",
+          "failure_count",
+          "repair_requested",
+          "joined_epoch",
+          "joined_seq"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "joined_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "joined_epoch": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "joined_seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repair_requested": {
+            "type": "boolean"
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "BotReactionRequest": {
         "type": "object",
         "required": [
@@ -18211,6 +19081,39 @@
           },
           "signature": {
             "type": "string"
+          }
+        }
+      },
+      "BotSelfRepairRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional bounded diagnostic reason surfaced in health."
+          }
+        }
+      },
+      "BotSelfRepairResponse": {
+        "type": "object",
+        "required": [
+          "pending_add",
+          "created",
+          "failure_count"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "failure_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "pending_add": {
+            "$ref": "#/components/schemas/PendingAddView"
           }
         }
       },
@@ -18292,6 +19195,39 @@
           "plaintext_size": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "BotWelcomeUploadResponse": {
+        "type": "object",
+        "required": [
+          "welcome_id",
+          "room_id",
+          "bot_id",
+          "recipient_client_id",
+          "mls_state"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string"
+          },
+          "mls_state": {
+            "type": "string"
+          },
+          "pending_add_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient_client_id": {
+            "type": "string"
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "welcome_id": {
+            "type": "string"
           }
         }
       },
@@ -19014,12 +19950,18 @@
       },
       "ClaimKeyPackageRequest": {
         "type": "object",
-        "required": [
-          "user_id"
-        ],
         "properties": {
+          "bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "user_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19027,13 +19969,18 @@
         "type": "object",
         "required": [
           "id",
-          "user_id",
           "client_id",
           "cipher_suite",
           "key_package_data",
           "is_last_resort"
         ],
         "properties": {
+          "bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "cipher_suite": {
             "type": "integer",
             "format": "int64"
@@ -19053,7 +20000,10 @@
             "description": "Base64url encoded binary MLS KeyPackage (§7.5)"
           },
           "user_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21656,6 +22606,12 @@
             "type": "boolean",
             "description": "Set when a self-repair request needs an exact-client remove/re-add\nbecause the device is already in the group roster."
           },
+          "target_bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "target_client_id": {
             "type": "string"
           },
@@ -21712,6 +22668,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "target_bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "target_client_id": {
             "type": [
@@ -23002,7 +23964,10 @@
           "scopes",
           "mode",
           "requested_by",
-          "created_at"
+          "created_at",
+          "mls_state",
+          "mls_failure_count",
+          "mls_repair_requested"
         ],
         "properties": {
           "bot_id": {
@@ -23035,6 +24000,36 @@
             ]
           },
           "id": {
+            "type": "string"
+          },
+          "mls_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mls_failure_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mls_joined_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mls_last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mls_repair_requested": {
+            "type": "boolean"
+          },
+          "mls_state": {
             "type": "string"
           },
           "mode": {
@@ -25266,6 +26261,66 @@
           }
         }
       },
+      "UploadBotWelcomeRequest": {
+        "type": "object",
+        "required": [
+          "welcome_data"
+        ],
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bot's stable MLS client id (`bot-{bot_id}`); validated when present."
+          },
+          "pending_add_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional pending-add ID this Welcome satisfies."
+          },
+          "welcome_data": {
+            "type": "string",
+            "format": "binary",
+            "description": "Base64-encoded binary MLS Welcome commit envelope."
+          }
+        }
+      },
+      "UploadBotWelcomeResponse": {
+        "type": "object",
+        "required": [
+          "welcome_id",
+          "room_id",
+          "bot_id",
+          "recipient_client_id",
+          "mls_state"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string"
+          },
+          "mls_state": {
+            "type": "string"
+          },
+          "pending_add_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient_client_id": {
+            "type": "string"
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "welcome_id": {
+            "type": "string"
+          }
+        }
+      },
       "UploadBundleRequest": {
         "type": "object",
         "required": [
@@ -25846,13 +26901,19 @@
         "required": [
           "id",
           "room_id",
-          "recipient_user_id",
           "recipient_client_id",
           "created_at",
           "consumed",
           "welcome_data"
         ],
         "properties": {
+          "bot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alias for `recipient_bot_id` on bot-targeted welcomes."
+          },
           "consumed": {
             "type": "boolean"
           },
@@ -25863,11 +26924,20 @@
           "id": {
             "type": "string"
           },
+          "recipient_bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "recipient_client_id": {
             "type": "string"
           },
           "recipient_user_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "room_id": {
             "type": "string"
@@ -25884,12 +26954,18 @@
         "required": [
           "id",
           "room_id",
-          "recipient_user_id",
           "recipient_client_id",
           "created_at",
           "consumed"
         ],
         "properties": {
+          "bot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alias for `recipient_bot_id` on bot-targeted welcomes."
+          },
           "consumed": {
             "type": "boolean"
           },
@@ -25900,11 +26976,20 @@
           "id": {
             "type": "string"
           },
+          "recipient_bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "recipient_client_id": {
             "type": "string"
           },
           "recipient_user_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "room_id": {
             "type": "string"

@@ -293,6 +293,20 @@ pub async fn submit(
             target_user_ids,
             created_at,
         } => {
+            crate::bot::mls::spawn_content_wakeups(
+                &state,
+                crate::bot::mls::RoomContentWakeup {
+                    room_id: id.clone(),
+                    message_id: message_id.clone(),
+                    epoch: *epoch,
+                    seq: *seq,
+                    content_type: "application".to_string(),
+                    sender_type: "user".to_string(),
+                    sender_user_id: Some(auth.user_id.clone()),
+                    sender_bot_id: None,
+                    created_at: created_at.to_rfc3339(),
+                },
+            );
             let is_whisper = target_user_ids.as_ref().is_some_and(|t| !t.is_empty());
 
             if is_whisper {

@@ -18,6 +18,7 @@ impl CleanupJob for PendingRemovesJob {
             id: String,
             room_id: String,
             target_user_id: Option<String>,
+            target_bot_id: Option<String>,
             target_client_id: Option<String>,
             queued_at: DateTime<Utc>,
         }
@@ -25,7 +26,7 @@ impl CleanupJob for PendingRemovesJob {
         // Step 1: Mark stale rows and publish mls.remove_stale once per row
         let rows: Vec<StaleRemoveRow> = sqlx::query_as(
             r#"
-            SELECT id, room_id, target_user_id, target_client_id, queued_at
+            SELECT id, room_id, target_user_id, target_bot_id, target_client_id, queued_at
             FROM pending_mls_removes
             WHERE stale_at IS NULL
               AND remove_confirmed_at IS NULL
@@ -43,6 +44,7 @@ impl CleanupJob for PendingRemovesJob {
             let id = row.id;
             let room_id = row.room_id;
             let target_user_id = row.target_user_id;
+            let target_bot_id = row.target_bot_id;
             let target_client_id = row.target_client_id;
             let queued_at = row.queued_at;
             let mut tx = ctx.pool.begin().await?;
@@ -63,6 +65,7 @@ impl CleanupJob for PendingRemovesJob {
                 let payload = serde_json::json!({
                     "room_id": room_id,
                     "target_user_id": target_user_id,
+                    "target_bot_id": target_bot_id,
                     "target_client_id": target_client_id,
                     "queued_at": queued_at.to_rfc3339(),
                     "stale_since": now.to_rfc3339(),

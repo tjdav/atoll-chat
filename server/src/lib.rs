@@ -657,6 +657,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/rooms/{room_id}/bots", get(routes::bot_grants::list_room_bots).post(routes::bot_grants::grant_bot))
         .route("/rooms/{room_id}/bots/{bot_id}", get(routes::bot_grants::get_grant).patch(routes::bot_grants::patch_grant).delete(routes::bot_grants::revoke_grant))
         .route("/rooms/{room_id}/bots/{bot_id}/reapprove", post(routes::bot_grants::reapprove_grant))
+        .route("/rooms/{id}/bots/{bot_id}/welcome", post(routes::bot_mls::upload_bot_welcome))
         .route("/rooms/{room_id}/bot-commands", post(routes::bot_commands::invoke_command))
         .route("/rooms/{room_id}/bot-commands/{command_id}/cancel", post(routes::bot_commands::cancel_command))
         .route("/users/me/commands", get(routes::bot_commands::list_user_commands))
@@ -667,6 +668,16 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/events", get(routes::bot_commands::get_bot_events))
         .route("/bots/me/events/ack", post(routes::bot_commands::ack_bot_events))
         .route("/bots/me/events/outcome", post(routes::bot_commands::report_event_outcome))
+        .route(
+            "/bots/me/keypackages",
+            post(routes::bot_mls::upload_key_packages).delete(routes::bot_mls::delete_key_packages),
+        )
+        .route("/bots/me/keypackages/count", get(routes::bot_mls::count_key_packages))
+        .route("/bots/me/welcomes", get(routes::bot_mls::list_welcomes))
+        .route("/bots/me/welcomes/{id}", get(routes::bot_mls::get_welcome))
+        .route("/bots/me/welcomes/{id}/consume", post(routes::bot_mls::consume_welcome))
+        .route("/bots/me/rooms/{room_id}/mls/self-repair", post(routes::bot_mls::self_repair))
+        .route("/bots/me/rooms/{room_id}/content", get(routes::bot_mls::content_stream))
         .route("/bots/me/tokens/rotate", post(routes::bot_commands::rotate_bot_token))
         .route("/bots/me/sync", get(routes::bot_commands::sync_bot_events))
         .route("/bots/me/commands/{command_id}/ack", post(routes::bot_commands::ack_bot_command))

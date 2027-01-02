@@ -54,6 +54,35 @@ requests.
   an owner activity/sync event. Owners can resume from the client (`POST /bots/{id}/resume`) when
   the runtime is healthy.
 
+## Bot MLS content membership
+
+Bot content access uses the normal Wire CoreCrypto MLS group in each room. The server tracks one
+explicit `(room_id, bot_id)` membership state in `bot_mls_memberships`:
+`none`, `key-package-ready`, `pending-add`, `welcome-ready`, `joined`, `pending-remove`,
+`removed`. The state, failure count and last self-repair error are surfaced on
+`GET /api/v1/rooms/{room_id}/bots/{bot_id}` and bot health.
+
+- Bots upload/download their own KeyPackages and Welcomes through the bot-authenticated
+  `/api/v1/bots/me/keypackages*` and `/api/v1/bots/me/welcomes*` endpoints. The bot client id is
+  always the stable `bot-{bot_id}`; the MLS domain comes from `BOT_MLS_DOMAIN` in provisioning
+  and activation jobs. `POST /api/v1/bots/me/rooms/{room_id}/mls/self-repair` queues a
+  repair-flagged pending add (and records failure metadata).
+- Humans see bot targets in `GET /api/v1/rooms/{id}/pending-adds` (`target_bot_id`) and submit the
+  Welcome at `POST /api/v1/rooms/{id}/bots/{bot_id}/welcome`. Revocation queues a bot-targeted
+  pending remove in `GET /api/v1/rooms/{id}/pending-removes`.
+- `bot_mls_triggers` is the durable desired-membership outbox. Reconciliation derives the desired
+  state from active grants that effectively include `read_content` (including dependency closure),
+  cancels stale triggers/pending rows and is rerun by key-package upload, key rotation, grant
+  changes and bot maintenance. Inactive or revoked grants never keep content access.
+- `GET /api/v1/bots/me/rooms/{room_id}/content` returns ciphertext rows in `(epoch, seq)` order,
+  including commits and application messages after an opaque message-ID cursor (or after the
+  successful MLS join baseline). Deleted, edited and self-authored messages are excluded. Newly
+  posted application messages emit best-effort, `read_content`-gated `room.content_available`
+  metadata events with no ciphertext or plaintext; event quota exhaustion never fails message
+  submission. Runtime workloads persist their own per-room cursor and catch up from the stream.
+- The server never stores decrypted message plaintext. Runtime MLS state and derived room-history
+  keys live only in the runtime's encrypted per-bot storage.
+
 ## Database, migrations, and reset
 
 - Bot tables are part of the normal server SQLite schema and migrations. The legacy prototype

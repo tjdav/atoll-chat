@@ -559,6 +559,26 @@ fn test_openapi_doc_validity() {
         );
     }
 
+    let bot_mls_paths = [
+        "/api/v1/bots/me/keypackages",
+        "/api/v1/bots/me/keypackages/count",
+        "/api/v1/bots/me/welcomes",
+        "/api/v1/bots/me/welcomes/{id}",
+        "/api/v1/bots/me/welcomes/{id}/consume",
+        "/api/v1/bots/me/rooms/{room_id}/mls/self-repair",
+        "/api/v1/bots/me/rooms/{room_id}/content",
+        "/api/v1/rooms/{id}/bots/{bot_id}/welcome",
+    ];
+    for path in &bot_mls_paths {
+        assert!(
+            parsed["paths"].as_object().unwrap().contains_key(*path),
+            "missing bot MLS path key {}",
+            path
+        );
+    }
+    assert!(schemas.contains_key("BotMlsMembershipView"));
+    assert!(schemas.contains_key("BotContentStreamResponse"));
+
     // Assert session signal declares both 200 and 202 responses
     let signal_resps =
         &parsed["paths"]["/api/v1/rooms/{id}/sessions/{session_id}/signal"]["post"]["responses"];

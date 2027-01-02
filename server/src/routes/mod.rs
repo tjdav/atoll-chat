@@ -8,6 +8,7 @@ pub mod bot_user;
 pub mod bot_ops;
 pub mod bot_operators;
 pub mod bot_messages;
+pub mod bot_mls;
 pub mod bot_botapi;
 pub mod bot_assets;
 pub mod bot_runtime;

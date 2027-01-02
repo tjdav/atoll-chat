@@ -12,6 +12,7 @@ pub mod events;
 pub mod failures;
 pub mod grants;
 pub mod ledger;
+pub mod mls;
 pub mod messages;
 pub mod ops;
 pub mod operators;

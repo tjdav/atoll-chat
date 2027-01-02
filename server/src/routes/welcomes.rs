@@ -23,7 +23,13 @@ pub struct WelcomesListResponse {
 pub struct WelcomeDetailResponse {
     pub id: String,
     pub room_id: String,
-    pub recipient_user_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipient_user_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipient_bot_id: Option<String>,
+    /// Alias for `recipient_bot_id` on bot-targeted welcomes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_id: Option<String>,
     pub recipient_client_id: String,
     #[schema(value_type = String, example = "2026-10-12T00:00:00Z")]
     pub created_at: chrono::DateTime<chrono::Utc>,
@@ -103,6 +109,8 @@ pub async fn get(
         id: view.id,
         room_id: view.room_id,
         recipient_user_id: view.recipient_user_id,
+        recipient_bot_id: view.recipient_bot_id.clone(),
+        bot_id: view.bot_id,
         recipient_client_id: view.recipient_client_id,
         created_at: view.created_at,
         consumed: view.consumed,

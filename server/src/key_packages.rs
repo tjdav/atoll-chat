@@ -29,7 +29,8 @@ pub struct UploadedKeyPackage {
 #[derive(Debug, Clone, Serialize)]
 pub struct ClaimedKeyPackage {
     pub id: String,
-    pub user_id: String,
+    pub user_id: Option<String>,
+    pub bot_id: Option<String>,
     pub client_id: String,
     pub cipher_suite: i64,
     pub key_package_data: Vec<u8>,
@@ -57,6 +58,8 @@ pub enum KeyPackageError {
     NoPackagesAvailable,
     #[error("target user not found")]
     UserNotFound,
+    #[error("target bot not found")]
+    BotNotFound,
 }
 
 fn generate_key_package_id() -> String {
@@ -65,9 +68,29 @@ fn generate_key_package_id() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub async fn upload_key_packages(
+enum KpOwner<'a> {
+    User(&'a str),
+    Bot(&'a str),
+}
+
+impl KpOwner<'_> {
+    fn exists_query(&self) -> (&'static str, &str) {
+        match self {
+            KpOwner::User(uid) => (
+                "SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL",
+                uid,
+            ),
+            KpOwner::Bot(bid) => (
+                "SELECT 1 FROM bot_identities b JOIN bot_capsules c ON c.id = b.capsule_id WHERE b.id = ? AND b.status != 'deleted' AND c.status != 'deleted'",
+                bid,
+            ),
+        }
+    }
+}
+
+async fn upload_for_owner(
     pool: &SqlitePool,
-    user_id: &str,
+    owner: KpOwner<'_>,
     packages: Vec<UploadedKeyPackage>,
     per_device_limit: i64,
 ) -> Result<Vec<KeyPackageSummary>, KeyPackageError> {
@@ -75,37 +98,44 @@ pub async fn upload_key_packages(
     sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
 
     let result = async {
-        // 1. Verify user exists and is not deleted
-        let user_exists: Option<(i32,)> =
-            sqlx::query_as("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL")
-                .bind(user_id)
-                .fetch_optional(&mut *conn)
-                .await?;
-
-        if user_exists.is_none() {
-            return Err(KeyPackageError::UserNotFound);
+        let (exists_sql, owner_id) = owner.exists_query();
+        let owner_exists: Option<(i32,)> = sqlx::query_as(exists_sql)
+            .bind(owner_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if owner_exists.is_none() {
+            return Err(match owner {
+                KpOwner::User(_) => KeyPackageError::UserNotFound,
+                KpOwner::Bot(_) => KeyPackageError::BotNotFound,
+            });
         }
 
         if packages.is_empty() {
             return Ok(Vec::new());
         }
 
-        // 2. Count new packages per client_id
         let mut new_counts: HashMap<String, u32> = HashMap::new();
         for pkg in &packages {
             *new_counts.entry(pkg.client_id.clone()).or_insert(0) += 1;
         }
 
-        // 3. For each client_id, check existing + new <= per_device_limit
         for (client_id, new_cnt) in &new_counts {
-            let existing: (i64,) = sqlx::query_as(
-                "SELECT COUNT(*) FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0",
-            )
-            .bind(user_id)
-            .bind(client_id)
-            .fetch_one(&mut *conn)
-            .await?;
-
+            let existing: (i64,) = match owner {
+                KpOwner::User(_) => sqlx::query_as(
+                    "SELECT COUNT(*) FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0",
+                )
+                .bind(owner_id)
+                .bind(client_id)
+                .fetch_one(&mut *conn)
+                .await?,
+                KpOwner::Bot(_) => sqlx::query_as(
+                    "SELECT COUNT(*) FROM key_packages WHERE bot_id = ? AND client_id = ? AND consumed = 0",
+                )
+                .bind(owner_id)
+                .bind(client_id)
+                .fetch_one(&mut *conn)
+                .await?,
+            };
             let current = existing.0 as u32;
             if (current + new_cnt) as i64 > per_device_limit {
                 return Err(KeyPackageError::QuotaExceeded {
@@ -117,30 +147,50 @@ pub async fn upload_key_packages(
             }
         }
 
-        // 4. Insert rows
         let now = Utc::now();
         let mut summaries = Vec::with_capacity(packages.len());
-
         for pkg in packages {
             let id = generate_key_package_id();
-            sqlx::query(
-                r#"
-                INSERT INTO key_packages (
-                    id, user_id, client_id, cipher_suite, key_package,
-                    is_last_resort, consumed, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-                "#,
-            )
-            .bind(&id)
-            .bind(user_id)
-            .bind(&pkg.client_id)
-            .bind(pkg.cipher_suite)
-            .bind(&pkg.key_package_data)
-            .bind(if pkg.is_last_resort { 1 } else { 0 })
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-
+            match owner {
+                KpOwner::User(user_id) => {
+                    sqlx::query(
+                        r#"
+                        INSERT INTO key_packages (
+                            id, user_id, client_id, cipher_suite, key_package,
+                            is_last_resort, consumed, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                        "#,
+                    )
+                    .bind(&id)
+                    .bind(user_id)
+                    .bind(&pkg.client_id)
+                    .bind(pkg.cipher_suite)
+                    .bind(&pkg.key_package_data)
+                    .bind(if pkg.is_last_resort { 1 } else { 0 })
+                    .bind(now)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                KpOwner::Bot(bot_id) => {
+                    sqlx::query(
+                        r#"
+                        INSERT INTO key_packages (
+                            id, bot_id, client_id, cipher_suite, key_package,
+                            is_last_resort, consumed, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                        "#,
+                    )
+                    .bind(&id)
+                    .bind(bot_id)
+                    .bind(&pkg.client_id)
+                    .bind(pkg.cipher_suite)
+                    .bind(&pkg.key_package_data)
+                    .bind(if pkg.is_last_resort { 1 } else { 0 })
+                    .bind(now)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+            }
             summaries.push(KeyPackageSummary {
                 id,
                 client_id: pkg.client_id,
@@ -151,7 +201,6 @@ pub async fn upload_key_packages(
                 created_at: now,
             });
         }
-
         Ok(summaries)
     }
     .await;
@@ -168,25 +217,41 @@ pub async fn upload_key_packages(
     }
 }
 
-pub async fn count_unconsumed(
+pub async fn upload_key_packages(
     pool: &SqlitePool,
     user_id: &str,
-) -> Result<UnconsumedCount, KeyPackageError> {
-    let rows = sqlx::query(
-        r#"
-        SELECT client_id, COUNT(*) as cnt
-        FROM key_packages
-        WHERE user_id = ? AND consumed = 0
-        GROUP BY client_id
-        "#,
-    )
-    .bind(user_id)
-    .fetch_all(pool)
-    .await?;
+    packages: Vec<UploadedKeyPackage>,
+    per_device_limit: i64,
+) -> Result<Vec<KeyPackageSummary>, KeyPackageError> {
+    upload_for_owner(pool, KpOwner::User(user_id), packages, per_device_limit).await
+}
 
+pub async fn upload_bot_key_packages(
+    pool: &SqlitePool,
+    bot_id: &str,
+    packages: Vec<UploadedKeyPackage>,
+    per_device_limit: i64,
+) -> Result<Vec<KeyPackageSummary>, KeyPackageError> {
+    upload_for_owner(pool, KpOwner::Bot(bot_id), packages, per_device_limit).await
+}
+
+async fn count_for_owner(
+    pool: &SqlitePool,
+    owner: KpOwner<'_>,
+) -> Result<UnconsumedCount, KeyPackageError> {
+    let (sql, owner_id) = match owner {
+        KpOwner::User(uid) => (
+            r#"SELECT client_id, COUNT(*) as cnt FROM key_packages WHERE user_id = ? AND consumed = 0 GROUP BY client_id"#,
+            uid,
+        ),
+        KpOwner::Bot(bid) => (
+            r#"SELECT client_id, COUNT(*) as cnt FROM key_packages WHERE bot_id = ? AND consumed = 0 GROUP BY client_id"#,
+            bid,
+        ),
+    };
+    let rows = sqlx::query(sql).bind(owner_id).fetch_all(pool).await?;
     let mut by_client = HashMap::new();
     let mut total = 0u32;
-
     for row in rows {
         let client_id: String = row.get("client_id");
         let cnt: i64 = row.get("cnt");
@@ -194,8 +259,57 @@ pub async fn count_unconsumed(
         total += count_u32;
         by_client.insert(client_id, count_u32);
     }
-
     Ok(UnconsumedCount { total, by_client })
+}
+
+pub async fn count_unconsumed(
+    pool: &SqlitePool,
+    user_id: &str,
+) -> Result<UnconsumedCount, KeyPackageError> {
+    count_for_owner(pool, KpOwner::User(user_id)).await
+}
+
+pub async fn count_unconsumed_bot(
+    pool: &SqlitePool,
+    bot_id: &str,
+) -> Result<UnconsumedCount, KeyPackageError> {
+    count_for_owner(pool, KpOwner::Bot(bot_id)).await
+}
+
+async fn delete_for_owner(
+    pool: &SqlitePool,
+    owner: KpOwner<'_>,
+    client_id: &str,
+    before: Option<DateTime<Utc>>,
+) -> Result<u64, KeyPackageError> {
+    let (column, owner_id) = match owner {
+        KpOwner::User(uid) => ("user_id", uid),
+        KpOwner::Bot(bid) => ("bot_id", bid),
+    };
+    let result = match before {
+        Some(cutoff) => {
+            let sql = format!(
+                "DELETE FROM key_packages WHERE {column} = ? AND client_id = ? AND consumed = 0 AND created_at < ?"
+            );
+            sqlx::query(&sql)
+                .bind(owner_id)
+                .bind(client_id)
+                .bind(cutoff)
+                .execute(pool)
+                .await?
+        }
+        None => {
+            let sql = format!(
+                "DELETE FROM key_packages WHERE {column} = ? AND client_id = ? AND consumed = 0"
+            );
+            sqlx::query(&sql)
+                .bind(owner_id)
+                .bind(client_id)
+                .execute(pool)
+                .await?
+        }
+    };
+    Ok(result.rows_affected())
 }
 
 /// Deletes this device's unconsumed KeyPackages, optionally only those created
@@ -207,92 +321,81 @@ pub async fn delete_unconsumed(
     client_id: &str,
     before: Option<DateTime<Utc>>,
 ) -> Result<u64, KeyPackageError> {
-    let result = match before {
-        Some(cutoff) => {
-            sqlx::query(
-                "DELETE FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0 AND created_at < ?",
-            )
-            .bind(user_id)
-            .bind(client_id)
-            .bind(cutoff)
-            .execute(pool)
-            .await?
-        }
-        None => {
-            sqlx::query(
-                "DELETE FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0",
-            )
-            .bind(user_id)
-            .bind(client_id)
-            .execute(pool)
-            .await?
-        }
-    };
-    Ok(result.rows_affected())
+    delete_for_owner(pool, KpOwner::User(user_id), client_id, before).await
 }
 
-pub async fn claim_key_package(
+pub async fn delete_unconsumed_bot(
     pool: &SqlitePool,
-    target_user_id: &str,
+    bot_id: &str,
+    client_id: &str,
+    before: Option<DateTime<Utc>>,
+) -> Result<u64, KeyPackageError> {
+    delete_for_owner(pool, KpOwner::Bot(bot_id), client_id, before).await
+}
+
+async fn claim_for_owner(
+    pool: &SqlitePool,
+    owner: KpOwner<'_>,
 ) -> Result<ClaimedKeyPackage, KeyPackageError> {
     let mut conn = pool.acquire().await?;
     sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
 
     let result = async {
-        // 1. Verify target user exists and deleted_at IS NULL
-        let user_exists: Option<(i32,)> =
-            sqlx::query_as("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL")
-                .bind(target_user_id)
-                .fetch_optional(&mut *conn)
-                .await?;
-
-        if user_exists.is_none() {
-            return Err(KeyPackageError::UserNotFound);
+        let (exists_sql, owner_id) = owner.exists_query();
+        let owner_exists: Option<(i32,)> = sqlx::query_as(exists_sql)
+            .bind(owner_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if owner_exists.is_none() {
+            return Err(match owner {
+                KpOwner::User(_) => KeyPackageError::UserNotFound,
+                KpOwner::Bot(_) => KeyPackageError::BotNotFound,
+            });
         }
 
-        // 2. Select oldest unconsumed non-last-resort package
-        let normal_pkg = sqlx::query(
-            r#"
-            SELECT id, user_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort
-            FROM key_packages
-            WHERE user_id = ? AND consumed = 0 AND is_last_resort = 0
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1
-            "#,
-        )
-        .bind(target_user_id)
-        .fetch_optional(&mut *conn)
-        .await?;
-
-        let row = match normal_pkg {
+        let select_normal = match owner {
+            KpOwner::User(_) => {
+                "SELECT id, user_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort FROM key_packages WHERE user_id = ? AND consumed = 0 AND is_last_resort = 0 ORDER BY created_at ASC, id ASC LIMIT 1"
+            }
+            KpOwner::Bot(_) => {
+                "SELECT id, bot_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort FROM key_packages WHERE bot_id = ? AND consumed = 0 AND is_last_resort = 0 ORDER BY created_at ASC, id ASC LIMIT 1"
+            }
+        };
+        let select_last = match owner {
+            KpOwner::User(_) => {
+                "SELECT id, user_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort FROM key_packages WHERE user_id = ? AND consumed = 0 AND is_last_resort = 1 ORDER BY created_at ASC, id ASC LIMIT 1"
+            }
+            KpOwner::Bot(_) => {
+                "SELECT id, bot_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort FROM key_packages WHERE bot_id = ? AND consumed = 0 AND is_last_resort = 1 ORDER BY created_at ASC, id ASC LIMIT 1"
+            }
+        };
+        let row = match sqlx::query(select_normal)
+            .bind(owner_id)
+            .fetch_optional(&mut *conn)
+            .await?
+        {
             Some(r) => r,
-            None => {
-                // 3. Fall back to oldest unconsumed last-resort package
-                sqlx::query(
-                    r#"
-                    SELECT id, user_id, client_id, cipher_suite, key_package AS key_package_data, is_last_resort
-                    FROM key_packages
-                    WHERE user_id = ? AND consumed = 0 AND is_last_resort = 1
-                    ORDER BY created_at ASC, id ASC
-                    LIMIT 1
-                    "#,
-                )
-                .bind(target_user_id)
+            None => sqlx::query(select_last)
+                .bind(owner_id)
                 .fetch_optional(&mut *conn)
                 .await?
-                .ok_or(KeyPackageError::NoPackagesAvailable)?
-            }
+                .ok_or(KeyPackageError::NoPackagesAvailable)?,
         };
 
         let id: String = row.get("id");
-        let user_id: String = row.get("user_id");
         let client_id: String = row.get("client_id");
         let cipher_suite: i64 = row.get("cipher_suite");
         let key_package_data: Vec<u8> = row.get("key_package_data");
-        let is_last_resort_i64: i64 = row.get("is_last_resort");
-        let is_last_resort = is_last_resort_i64 != 0;
+        let is_last_resort = row.get::<i64, _>("is_last_resort") != 0;
+        let claimed_user_id: Option<String> = match owner {
+            KpOwner::User(_) => Some(row.get("user_id")),
+            KpOwner::Bot(_) => None,
+        };
+        let claimed_bot_id: Option<String> = match owner {
+            KpOwner::Bot(_) => Some(row.get("bot_id")),
+            KpOwner::User(_) => None,
+        };
 
-        // 4. If not last-resort, mark consumed
         if !is_last_resort {
             sqlx::query(
                 "UPDATE key_packages SET consumed = 1, consumed_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -304,7 +407,8 @@ pub async fn claim_key_package(
 
         Ok(ClaimedKeyPackage {
             id,
-            user_id,
+            user_id: claimed_user_id,
+            bot_id: claimed_bot_id,
             client_id,
             cipher_suite,
             key_package_data,
@@ -323,4 +427,18 @@ pub async fn claim_key_package(
             Err(err)
         }
     }
+}
+
+pub async fn claim_key_package(
+    pool: &SqlitePool,
+    target_user_id: &str,
+) -> Result<ClaimedKeyPackage, KeyPackageError> {
+    claim_for_owner(pool, KpOwner::User(target_user_id)).await
+}
+
+pub async fn claim_key_package_for_bot(
+    pool: &SqlitePool,
+    target_bot_id: &str,
+) -> Result<ClaimedKeyPackage, KeyPackageError> {
+    claim_for_owner(pool, KpOwner::Bot(target_bot_id)).await
 }
