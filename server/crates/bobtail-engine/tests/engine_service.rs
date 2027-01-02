@@ -1608,7 +1608,7 @@ async fn wave3_recipes_localize_match_and_preview() {
 }
 
 #[tokio::test]
-async fn wave4_recipes_complete_the_38_recipe_catalog() {
+async fn wave4_recipes_complete_the_39_recipe_catalog() {
     let app = router_with_reviewer(
         config_with_token(Some("engine-secret")),
         Arc::new(DeterministicReviewer),
@@ -1622,7 +1622,7 @@ async fn wave4_recipes_complete_the_38_recipe_catalog() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{catalog}");
-    assert_eq!(catalog["recipes"].as_array().unwrap().len(), 38);
+    assert_eq!(catalog["recipes"].as_array().unwrap().len(), 39);
     for (id, label) in [
         ("translate-command", "Traduire"),
         ("feedback-operator", "Envoyer un commentaire"),
@@ -2521,4 +2521,162 @@ async fn tier2_provider_retries_once_validates_and_refuses_unsafe_output() {
     assert_eq!(refused["kind"], "refusal");
     assert_eq!(refused["refusal"]["code"], "composition_failed");
     assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn keyword_alert_recipe_slots_localization_validation_compile_and_preview() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, catalog) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?locale=fr-FR",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|recipe| recipe["id"] == "keyword-alert")
+        .expect("keyword-alert recipe metadata");
+    assert_eq!(meta["label"], "Alerte mot-clé");
+    assert_eq!(meta["capabilities"], json!(["read_content", "post_message"]));
+
+    let (status, matched) = call(
+        &app,
+        Method::POST,
+        "/v1/match",
+        Some("engine-secret"),
+        Some(json!({"intent": "alert me when someone mentions a keyword", "locale": "en"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{matched}");
+    assert_eq!(matched["recipeId"], "keyword-alert");
+
+    let (status, needs_slots) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "keyword-alert"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{needs_slots}");
+    assert_eq!(needs_slots["kind"], "needs_slots");
+    let missing: Vec<&str> = needs_slots["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|slot| slot["name"].as_str())
+        .collect();
+    assert_eq!(missing, vec!["keyword", "reply"]);
+
+    let slots = json!({
+        "keyword": "ProjectX",
+        "reply": "Alert: ProjectX was mentioned."
+    });
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "keyword-alert", "slots": slots})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    let handler = &composed["recipe"]["handlers"]["message"];
+    assert_eq!(handler["type"], "watch-pattern");
+    assert_eq!(handler["config"]["pattern"], "ProjectX");
+    assert_eq!(handler["config"]["target"], "text");
+    assert_eq!(handler["config"]["filters"]["senderType"], "user");
+    assert_eq!(handler["config"]["roomScope"], "current");
+    let child = &handler["children"][0];
+    assert_eq!(child["type"], "post-response");
+    assert_eq!(child["config"]["text"], "Alert: ProjectX was mentioned.");
+    assert_eq!(child["config"]["contentType"], "text");
+    assert_eq!(child["config"]["replyTo"], "{{ctx.event.payload.messageId}}");
+
+    // Explicit regex mode is accepted after substitution and validated.
+    let (status, regex_composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "keyword-alert",
+            "slots": {"keyword": "re:Project[XYZ]+", "reply": "Project mentioned"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{regex_composed}");
+    assert_eq!(regex_composed["kind"], "composition");
+    assert_eq!(
+        regex_composed["recipe"]["handlers"]["message"]["config"]["pattern"],
+        "re:Project[XYZ]+"
+    );
+
+    let mut invalid = composed["recipe"].clone();
+    invalid["handlers"]["message"]["config"]["pattern"] = json!("re:[");
+    let (status, validation) = call(
+        &app,
+        Method::POST,
+        "/v1/validate",
+        Some("engine-secret"),
+        Some(json!({"recipe": invalid})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{validation}");
+    assert_eq!(validation["valid"], false);
+    assert!(validation["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|error| error["code"] == "invalid_watch_pattern"));
+
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "keyword-alert",
+            "slots": slots,
+            "capsuleId": "cap_keyword_alert",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["ast"]["nodes"][0]["type"], "watch-pattern");
+    assert_eq!(
+        compiled["ast"]["nodes"][0]["children"][0]["type"],
+        "post-response"
+    );
+
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({"composition": composed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let effect = preview["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|effect| effect["type"] == "room_message")
+        .expect("preview room_message effect");
+    assert_eq!(effect["text"], "Alert: ProjectX was mentioned.");
+    assert_eq!(effect["contentType"], "text");
+    assert_eq!(effect["replyTo"], "preview_message");
 }

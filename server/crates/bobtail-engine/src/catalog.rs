@@ -40,6 +40,7 @@ const RECIPE_SOURCES: &[&str] = &[
     include_str!("../recipes/daily-headline.json"),
     include_str!("../recipes/translate-command.json"),
     include_str!("../recipes/feedback-operator.json"),
+    include_str!("../recipes/keyword-alert.json"),
 ];
 
 /// Parse embedded recipe JSON assets. Recipe files are compiled into the

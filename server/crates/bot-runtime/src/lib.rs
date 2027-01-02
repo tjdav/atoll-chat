@@ -12,3 +12,4 @@ pub mod keystore;
 pub mod mls;
 pub mod runtime_host;
 pub mod server_api;
+pub mod watch;

@@ -83,6 +83,28 @@ fn walk_primitive_instance(value: &Value, errors: &mut Vec<ValidationError>, pat
                     ));
                 }
             }
+            if ty == "watch-pattern" {
+                if let Some(pattern) = config.get("pattern").and_then(Value::as_str) {
+                    if let Some(regex_body) = pattern.strip_prefix("re:") {
+                        let blocked = ["\\1", "\\2", "\\3", "\\k<", "(?=", "(?!", "(?<=", "(?<!"]
+                            .iter()
+                            .any(|marker| regex_body.contains(marker));
+                        let compiled = !blocked
+                            && regex::RegexBuilder::new(regex_body)
+                                .size_limit(1_000_000)
+                                .dfa_size_limit(1_000_000)
+                                .build()
+                                .is_ok();
+                        if !compiled {
+                            errors.push(ValidationResult::err(
+                                "invalid_watch_pattern",
+                                &format!("{path}.config.pattern"),
+                                "watch-pattern re: expression is invalid or exceeds regex bounds",
+                            ));
+                        }
+                    }
+                }
+            }
             let child_count = obj
                 .get("children")
                 .and_then(Value::as_array)
