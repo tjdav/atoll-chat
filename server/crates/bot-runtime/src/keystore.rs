@@ -16,7 +16,6 @@ pub struct StoredBot {
     pub capsule_id: String,
     pub identity_seed: String,
     pub command_seed: String,
-    pub mls_seed: String,
     pub bot_token: String,
     pub active_version_id: Option<String>,
     pub active_version: Option<String>,
@@ -36,7 +35,6 @@ impl StoredBot {
         Ok(BotKeys {
             identity_seed: decode_seed(&self.identity_seed)?,
             command_seed: decode_seed(&self.command_seed)?,
-            mls_seed: decode_seed(&self.mls_seed)?,
         })
     }
 
@@ -217,7 +215,6 @@ mod tests {
                 capsule_id: "cap_1".into(),
                 identity_seed: encode_seed(&keys.identity_seed),
                 command_seed: encode_seed(&keys.command_seed),
-                mls_seed: encode_seed(&keys.mls_seed),
                 bot_token: "secret-token".into(),
                 ..Default::default()
             })

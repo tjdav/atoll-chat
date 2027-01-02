@@ -43,8 +43,6 @@ pub struct BotKeyBundle {
     pub bot_identity_pubkey: String,
     /// X25519 command/encryption key (base64url).
     pub bot_command_pubkey: String,
-    /// MLS identity key (base64url, Ed25519 public key).
-    pub bot_mls_identity_pubkey: String,
     /// Monotonic bundle version (1-based).
     pub version: u64,
 }
@@ -54,7 +52,6 @@ pub struct BotKeyBundle {
 pub struct BotSecretKeyBundle {
     pub signing_key: SigningKey,
     pub command_secret: StaticSecret,
-    pub mls_signing_key: SigningKey,
 }
 
 impl std::fmt::Debug for BotSecretKeyBundle {
@@ -68,15 +65,12 @@ impl BotSecretKeyBundle {
     pub fn generate() -> Self {
         let mut signing_seed = [0u8; 32];
         let mut command_secret = [0u8; 32];
-        let mut mls_seed = [0u8; 32];
         let mut rng = rand::rngs::OsRng;
         rng.fill_bytes(&mut signing_seed);
         rng.fill_bytes(&mut command_secret);
-        rng.fill_bytes(&mut mls_seed);
         Self {
             signing_key: SigningKey::from_bytes(&signing_seed),
             command_secret: StaticSecret::from(command_secret),
-            mls_signing_key: SigningKey::from_bytes(&mls_seed),
         }
     }
 
@@ -89,7 +83,6 @@ impl BotSecretKeyBundle {
         BotKeyBundle {
             bot_identity_pubkey: b64_encode(self.signing_key.verifying_key().as_bytes()),
             bot_command_pubkey: b64_encode(self.command_public_key().as_bytes()),
-            bot_mls_identity_pubkey: b64_encode(self.mls_signing_key.verifying_key().as_bytes()),
             version,
         }
     }
@@ -106,7 +99,6 @@ mod tests {
         let public = secret.public_bundle(1);
         assert_eq!(b64_decode_32(&public.bot_identity_pubkey).unwrap().len(), 32);
         assert_eq!(b64_decode_32(&public.bot_command_pubkey).unwrap().len(), 32);
-        assert_eq!(b64_decode_32(&public.bot_mls_identity_pubkey).unwrap().len(), 32);
 
         let sig = secret.signing_key.sign(b"hello");
         let verifying = ed25519_dalek::VerifyingKey::from_bytes(

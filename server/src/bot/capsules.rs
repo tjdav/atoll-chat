@@ -776,7 +776,7 @@ pub async fn public_bot_metadata(
     let capabilities: Vec<String> =
         parse_json(row.try_get("capabilities_json").ok().flatten(), Vec::new());
     let key_bundle = sqlx::query(
-        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, created_at FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey, created_at FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
     )
     .bind(bot_id)
     .fetch_optional(pool)
@@ -786,7 +786,6 @@ pub async fn public_bot_metadata(
             "version": k.try_get::<i64, _>("version").ok(),
             "botIdentityPubkey": k.try_get::<String, _>("bot_identity_pubkey").ok(),
             "botCommandPubkey": k.try_get::<String, _>("bot_command_pubkey").ok(),
-            "botMlsIdentityPubkey": k.try_get::<String, _>("bot_mls_identity_pubkey").ok(),
             "createdAt": k.try_get::<Option<DateTime<Utc>>, _>("created_at").ok().flatten()
         }),
         None => Value::Null,

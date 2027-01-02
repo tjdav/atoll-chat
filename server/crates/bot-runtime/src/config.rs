@@ -14,6 +14,7 @@ pub struct RuntimeConfig {
     pub max_steps_per_event: usize,
     pub max_nodes: usize,
     pub max_depth: usize,
+    pub mls_content_enabled: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -75,6 +76,9 @@ impl RuntimeConfig {
             max_depth: get("ATOLL_RUNTIME_MAX_DEPTH")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(32),
+            mls_content_enabled: get("BOT_RUNTIME_MLS_ENABLED")
+                .map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+                .unwrap_or(false),
         })
     }
 }
@@ -99,5 +103,11 @@ mod tests {
         let cfg = RuntimeConfig::from_lookup(|k| values.get(k).cloned()).unwrap();
         assert_eq!(cfg.server_url, "https://chat.example");
         assert_eq!(cfg.runtime_id.as_deref(), Some("rt_1"));
+        assert!(!cfg.mls_content_enabled);
+
+        let mut values = values;
+        values.insert("BOT_RUNTIME_MLS_ENABLED".to_string(), "true".to_string());
+        let cfg = RuntimeConfig::from_lookup(|k| values.get(k).cloned()).unwrap();
+        assert!(cfg.mls_content_enabled);
     }
 }

@@ -63,6 +63,7 @@ async fn magic_8_ball_build_compile_deploy_runtime_result_e2e() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     }).unwrap();
     engine.ensure_enrolled().await.unwrap();
 

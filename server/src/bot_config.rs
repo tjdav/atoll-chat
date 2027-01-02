@@ -32,6 +32,10 @@ pub struct BotConfig {
     pub engine_profile: String,
     /// Recipe-only engine mode: deterministic catalog matching and templates without external AI.
     pub recipe_only: bool,
+    /// Enables bot MLS content membership and content/history decryption.
+    pub mls_content_enabled: bool,
+    /// Instance hostname used in CoreCrypto ClientId domain values.
+    pub mls_domain: Option<String>,
     pub llm_provider: Option<String>,
     pub reviewer_provider: Option<String>,
     pub engine_service_token: Option<String>,
@@ -73,6 +77,8 @@ impl Default for BotConfig {
             server_signing_key_path: "./data/bot-server-signing.key".to_string(),
             engine_profile: "production".to_string(),
             recipe_only: false,
+            mls_content_enabled: false,
+            mls_domain: None,
             llm_provider: None,
             reviewer_provider: None,
             engine_service_token: None,
@@ -237,6 +243,13 @@ impl BotConfig {
                 .filter(|s| !s.is_empty())
                 .unwrap_or(defaults.engine_profile),
             recipe_only: parse_bool(get("BOT_ENGINE_RECIPE_ONLY"), defaults.recipe_only),
+            mls_content_enabled: parse_bool(
+                get("BOT_MLS_CONTENT_ENABLED"),
+                defaults.mls_content_enabled,
+            ),
+            mls_domain: get("BOT_MLS_DOMAIN")
+                .map(|s| s.trim().trim_end_matches('.').to_ascii_lowercase())
+                .filter(|s| !s.is_empty()),
             llm_provider: get("BOT_LLM_PROVIDER")
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
@@ -279,6 +292,21 @@ impl BotConfig {
         }
         if app_env == "production" && self.engine_profile == "test" {
             return Err("BOT_ENGINE_PROFILE=test is not allowed when APP_ENV=production".to_string());
+        }
+        if let Some(domain) = self.mls_domain.as_deref() {
+            if domain.trim().is_empty()
+                || domain.len() > 253
+                || domain.starts_with('.')
+                || domain.ends_with('.')
+                || !domain
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+            {
+                return Err(format!("invalid BOT_MLS_DOMAIN '{domain}'"));
+            }
+        }
+        if self.mls_content_enabled && self.mls_domain.is_none() {
+            return Err("BOT_MLS_DOMAIN is required when BOT_MLS_CONTENT_ENABLED=true".to_string());
         }
         let profile = if self.engine_profile == "test" {
             bot_proto::test_profile::ServiceProfile::Test
@@ -336,6 +364,14 @@ mod tests {
         recipe_only.engine_available = true;
         recipe_only.recipe_only = true;
         assert!(recipe_only.validate_for_env("production").is_ok());
+
+        let mut mls = BotConfig::default();
+        mls.mls_content_enabled = true;
+        assert!(mls.validate_for_env("production").is_err());
+        mls.mls_domain = Some("bad domain".into());
+        assert!(mls.validate_for_env("production").is_err());
+        mls.mls_domain = Some("chat.example.com".into());
+        assert!(mls.validate_for_env("production").is_ok());
     }
 
     #[test]
@@ -348,6 +384,8 @@ mod tests {
             ("BOT_COMMAND_TTL_HOURS".to_string(), "48".to_string()),
             ("BOT_ENGINE_URL".to_string(), " http://engine:9000 ".to_string()),
             ("BOT_ENGINE_RECIPE_ONLY".to_string(), "true".to_string()),
+            ("BOT_MLS_CONTENT_ENABLED".to_string(), "true".to_string()),
+            ("BOT_MLS_DOMAIN".to_string(), " Chat.Example.COM. ".to_string()),
         ]);
         let cfg = BotConfig::from_lookup(|key| values.get(key).cloned());
         assert!(cfg.bots_enabled);
@@ -357,5 +395,7 @@ mod tests {
         assert_eq!(cfg.command_ttl_hours, 48);
         assert_eq!(cfg.engine_url.as_deref(), Some("http://engine:9000"));
         assert!(cfg.recipe_only);
+        assert!(cfg.mls_content_enabled);
+        assert_eq!(cfg.mls_domain.as_deref(), Some("chat.example.com"));
     }
 }

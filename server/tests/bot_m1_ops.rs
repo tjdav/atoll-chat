@@ -742,7 +742,6 @@ async fn bot_token_and_runtime_key_rotation() {
     let body = json!({
         "bot_identity_pubkey": new_keys.identity_pub,
         "bot_command_pubkey": new_keys.command_pub,
-        "bot_mls_identity_pubkey": new_keys.mls_pub,
         "proof": proof,
         "version": version
     });

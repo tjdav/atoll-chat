@@ -38,22 +38,18 @@ export function loadCommandEnvelopeVector () {
 export function createBotKeyBundle (seeds = {}) {
   const identitySeed = seeds.identitySeed ?? crypto.getRandomValues(new Uint8Array(32))
   const commandSecret = seeds.commandSecret ?? crypto.getRandomValues(new Uint8Array(32))
-  const mlsSeed = seeds.mlsSeed ?? crypto.getRandomValues(new Uint8Array(32))
   return {
     identitySeed,
     commandSecret,
-    mlsSeed,
     identityPublicKey: ed25519.getPublicKey(identitySeed),
-    commandPublicKey: x25519.getPublicKey(commandSecret),
-    mlsPublicKey: ed25519.getPublicKey(mlsSeed)
+    commandPublicKey: x25519.getPublicKey(commandSecret)
   }
 }
 
 export function publicBundleFromSecrets (bundle) {
   return {
     botIdentityPubkey: bytesToB64u(ed25519.getPublicKey(bundle.identitySeed)),
-    botCommandPubkey: bytesToB64u(x25519.getPublicKey(bundle.commandSecret)),
-    botMlsIdentityPubkey: bytesToB64u(ed25519.getPublicKey(bundle.mlsSeed))
+    botCommandPubkey: bytesToB64u(x25519.getPublicKey(bundle.commandSecret))
   }
 }
 

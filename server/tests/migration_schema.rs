@@ -4,7 +4,7 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-const KNOWN_MIGRATIONS: [&str; 21] = [
+const KNOWN_MIGRATIONS: [&str; 22] = [
     "0001_v2_schema.sql",
     "0002_room_transfers.sql",
     "0003_kt_rotation.sql",
@@ -26,6 +26,7 @@ const KNOWN_MIGRATIONS: [&str; 21] = [
     "0019_notification_previews_account.sql",
     "0020_bot_declined_capabilities.sql",
     "0021_dedupe_web_push_subscriptions.sql",
+    "0022_bot_mls_cleanup.sql",
 ];
 
 fn migration_file_count() -> i64 {
@@ -305,4 +306,8 @@ async fn test_target_v2_schema_structural_matches_expectation() {
     assert!(!current_dump.contains("user_preferences|value_json|"));
     assert!(current_dump.contains("room_sessions|session_type|TEXT|1||0"));
     assert!(current_dump.contains("call_sessions|mode|TEXT|1|'voice'|0"));
+    assert!(
+        !current_dump.contains("bot_key_bundles|bot_mls_identity_pubkey|"),
+        "Legacy bot MLS identity column must be removed"
+    );
 }

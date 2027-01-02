@@ -164,7 +164,6 @@ impl RuntimeEngine {
                         &json!({
                             "bot_identity_pubkey": pubkeys.identity_pubkey,
                             "bot_command_pubkey": pubkeys.command_pubkey,
-                            "bot_mls_identity_pubkey": pubkeys.mls_identity_pubkey,
                             "proof": proof,
                             "version": 1
                         }),
@@ -175,7 +174,6 @@ impl RuntimeEngine {
                     capsule_id,
                     identity_seed: encode_seed(&keys.identity_seed),
                     command_seed: encode_seed(&keys.command_seed),
-                    mls_seed: encode_seed(&keys.mls_seed),
                     bot_token: resp.bot_token,
                     active_version_id: None,
                     active_version: None,
@@ -248,7 +246,7 @@ impl RuntimeEngine {
     }
 
 
-    /// Rotate the bot's identity/command/MLS keys while preserving its stable
+    /// Rotate the bot's identity/command keys while preserving its stable
     /// state-encryption seed, and replace its bot API credential.
     pub async fn rotate_bot_keys(&mut self, bot_id: &str) -> Result<u64, RuntimeError> {
         let runtime_token = self
@@ -278,7 +276,6 @@ impl RuntimeEngine {
                 &json!({
                     "bot_identity_pubkey": pubkeys.identity_pubkey,
                     "bot_command_pubkey": pubkeys.command_pubkey,
-                    "bot_mls_identity_pubkey": pubkeys.mls_identity_pubkey,
                     "proof": proof,
                     "version": next_version
                 }),
@@ -289,7 +286,6 @@ impl RuntimeEngine {
         }
         bot.identity_seed = encode_seed(&new_keys.identity_seed);
         bot.command_seed = encode_seed(&new_keys.command_seed);
-        bot.mls_seed = encode_seed(&new_keys.mls_seed);
         bot.bot_token = resp.bot_token;
         bot.key_bundle_version = resp.version;
         self.keystore.put_bot(bot)?;
@@ -1580,6 +1576,7 @@ mod tests {
             max_steps_per_event: 100,
             max_nodes: 100,
             max_depth: 10,
+            mls_content_enabled: false,
         };
         let mut engine = RuntimeEngine::from_config(config).unwrap();
         engine.keystore.data_mut().runtime_token = Some("rt-token".into());
@@ -1673,6 +1670,7 @@ mod tests {
             max_steps_per_event: 100,
             max_nodes: 100,
             max_depth: 10,
+            mls_content_enabled: false,
         };
         let mut engine = RuntimeEngine::from_config(config).unwrap();
         engine.keystore.data_mut().runtime_token = Some("rt-token".into());
@@ -1740,6 +1738,7 @@ mod tests {
             max_steps_per_event: 100,
             max_nodes: 100,
             max_depth: 10,
+            mls_content_enabled: false,
         };
         let mut engine = RuntimeEngine::from_config(config).unwrap();
         engine.keystore.data_mut().runtime_token = Some("rt-token".into());
@@ -1840,6 +1839,7 @@ mod tests {
             max_steps_per_event: 100,
             max_nodes: 100,
             max_depth: 10,
+            mls_content_enabled: false,
         };
         let mut engine = RuntimeEngine::from_config(config).unwrap();
         engine.keystore.data_mut().runtime_token = Some("rt-token".into());

@@ -103,6 +103,7 @@ async fn webhook_notify_receives_signed_webhook_and_delivers_to_owner_inbox() {
         max_steps_per_event: 1000,
         max_nodes: 200,
         max_depth: 20,
+        mls_content_enabled: false,
     })
     .unwrap();
     engine.ensure_enrolled().await.unwrap();

@@ -33,8 +33,7 @@ test('shared fixed command envelope vector matches the Rust crypto crate', async
 test('bot key bundle helpers produce stable public keys', () => {
   const bundle = createBotKeyBundle({
     identitySeed: new Uint8Array(32).fill(1),
-    commandSecret: new Uint8Array(32).fill(2),
-    mlsSeed: new Uint8Array(32).fill(3)
+    commandSecret: new Uint8Array(32).fill(2)
   })
   const pub = publicBundleFromSecrets(bundle)
   assert.equal(bytesToB64u(bundle.commandPublicKey), pub.botCommandPubkey)

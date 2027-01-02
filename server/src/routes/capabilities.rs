@@ -143,6 +143,8 @@ pub struct CapabilitiesResponse {
     pub llm_proxy_enabled: bool,
     pub operator_queue_enabled: bool,
     pub webhooks_enabled: bool,
+    pub bot_mls_content_enabled: bool,
+    pub bot_mls_domain: Option<String>,
     pub bot_limits: BotLimitsCapability,
     /// Runtime control protocol version supported by this server.
     pub bot_runtime_protocol_version: String,
@@ -411,6 +413,8 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         llm_proxy_enabled: state.config.bot.llm_proxy_enabled,
         operator_queue_enabled: state.config.bot.operator_queue_enabled,
         webhooks_enabled: state.config.bot.webhooks_enabled,
+        bot_mls_content_enabled: state.config.bot.mls_content_enabled,
+        bot_mls_domain: state.config.bot.mls_domain.clone(),
         bot_limits: BotLimitsCapability {
             max_capsules_per_user: state.config.bot.max_capsules_per_user,
             max_bots_per_room: state.config.bot.max_bots_per_room,
