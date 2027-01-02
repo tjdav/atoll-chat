@@ -39,7 +39,16 @@
   --color-icon-success: #1B5E20;
   --color-icon-warning: #8A5A00;
   --color-icon-info: #0B5CAD;
-  --solar-secondary-opacity: 0.8;
+  --color-icon-duotone: #297370;
+  --color-icon-duotone-danger: #E55050;
+  --color-icon-duotone-accent: #111111;
+  --color-icon-duotone-success: #388E3C;
+  --color-icon-duotone-warning: #C26A00;
+  --color-icon-duotone-info: #1E88E5;
+  --color-icon-duotone-on-fill: #111111;
+  --color-icon-duotone-on-dark-fill: #111111;
+  --color-icon-duotone-on-light-fill: #4A4A4A;
+  --solar-secondary-opacity: 1;
 
   /* Default chat wallpaper, theme-swapped below. */
   --chat-wallpaper-image: url('/assets/wallpaper/default_light.webp');
@@ -72,6 +81,9 @@
   --color-call-danger: #D32F2F;
   --color-call-danger-text: #FFB4B4;
   --color-call-focus-ring: #4DD0C4;
+  --color-call-duotone: #2D9E94;
+  --color-call-duotone-danger: #FF6B6B;
+  --color-call-duotone-accent: #F5F5F5;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Consolas, monospace;
@@ -176,6 +188,13 @@
   --color-icon-success: #66BB6A;
   --color-icon-warning: #FFB74D;
   --color-icon-info: #64B5F6;
+  --color-icon-duotone: #2D9E94;
+  --color-icon-duotone-danger: #FF6B6B;
+  --color-icon-duotone-accent: #F5F5F5;
+  --color-icon-duotone-success: #B9F6CA;
+  --color-icon-duotone-warning: #FFE0B2;
+  --color-icon-duotone-info: #BBDEFB;
+  --color-icon-duotone-on-fill: #4A4A4A;
   --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
   --color-danger: #FF6B6B;
@@ -224,6 +243,13 @@
     --color-icon-success: #66BB6A;
     --color-icon-warning: #FFB74D;
     --color-icon-info: #64B5F6;
+    --color-icon-duotone: #2D9E94;
+    --color-icon-duotone-danger: #FF6B6B;
+    --color-icon-duotone-accent: #F5F5F5;
+    --color-icon-duotone-success: #B9F6CA;
+    --color-icon-duotone-warning: #FFE0B2;
+    --color-icon-duotone-info: #BBDEFB;
+    --color-icon-duotone-on-fill: #4A4A4A;
     --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
     --color-danger: #FF6B6B;

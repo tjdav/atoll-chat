@@ -50,13 +50,6 @@ const contrast = (foreground, background) => {
   return (first + 0.05) / (second + 0.05)
 }
 
-const composite = (foreground, background, alpha) => {
-  const fg = rgb(foreground)
-  const bg = rgb(background)
-  const mixed = fg.map((channel, index) => Math.round(channel * alpha + bg[index] * (1 - alpha)))
-  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
-}
-
 const resolveToken = (tokens, token, seen = new Set()) => {
   const raw = tokens[token]
   if (!raw) return null
@@ -81,18 +74,42 @@ const resolveBackground = (tokens, token) => {
   return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
-test('Solar duotone secondary opacity is raised to 0.8', () => {
-  assert.equal(lightTokens['--solar-secondary-opacity'], '0.8')
+test('duotone layers render at full opacity with distinct contrasting colours', () => {
+  assert.equal(lightTokens['--solar-secondary-opacity'], '1')
+  const pairs = [
+    ['--color-icon-inactive', '--color-icon-duotone'],
+    ['--color-icon-danger', '--color-icon-duotone-danger'],
+    ['--color-icon-accent', '--color-icon-duotone-accent'],
+    ['--color-icon-success', '--color-icon-duotone-success'],
+    ['--color-icon-warning', '--color-icon-duotone-warning'],
+    ['--color-icon-info', '--color-icon-duotone-info']
+  ]
+  for (const [theme, tokens] of [['light', lightTokens], ['dark', { ...lightTokens, ...darkTokens }]]) {
+    for (const [primaryToken, secondaryToken] of pairs) {
+      const primary = resolveToken(tokens, primaryToken)
+      const secondary = resolveToken(tokens, secondaryToken)
+      assert.ok(primary, `${theme}: ${primaryToken} must resolve`)
+      assert.ok(secondary, `${theme}: ${secondaryToken} must resolve`)
+      assert.notEqual(secondary, primary, `${theme}: ${primaryToken} and ${secondaryToken} must be contrasting colours`)
+    }
+    const defaultPrimary = resolveToken(tokens, '--color-icon-inactive')
+    const defaultSecondary = resolveToken(tokens, '--color-icon-duotone')
+    assert.ok(contrast(defaultPrimary, defaultSecondary) >= 3, `${theme}: default duotone layers must contrast with each other by at least 3:1`)
+  }
 })
 
-test('icon foreground tokens meet 3:1 for primary and duotone secondary layers in light and dark', () => {
+test('primary and duotone icon tokens meet 3:1 on light and dark surfaces', () => {
   const themes = [
     ['light', lightTokens],
     ['dark', { ...lightTokens, ...darkTokens }]
   ]
-  const iconTokens = ['--color-icon-inactive', '--color-icon-danger', '--color-icon-accent', '--color-icon-success', '--color-icon-warning', '--color-icon-info']
+  const iconTokens = [
+    '--color-icon-inactive', '--color-icon-danger', '--color-icon-accent',
+    '--color-icon-success', '--color-icon-warning', '--color-icon-info',
+    '--color-icon-duotone', '--color-icon-duotone-danger', '--color-icon-duotone-accent',
+    '--color-icon-duotone-success', '--color-icon-duotone-warning', '--color-icon-duotone-info'
+  ]
   const surfaces = ['--color-surface-0', '--color-surface-1', '--color-surface-2', '--color-accent-tint']
-  const secondaryOpacity = Number(lightTokens['--solar-secondary-opacity'])
   for (const [theme, tokens] of themes) {
     for (const iconToken of iconTokens) {
       const foreground = resolveToken(tokens, iconToken)
@@ -100,63 +117,86 @@ test('icon foreground tokens meet 3:1 for primary and duotone secondary layers i
       for (const surfaceToken of surfaces) {
         const background = resolveBackground(tokens, surfaceToken)
         assert.ok(background, `${theme}: ${surfaceToken} must resolve to a color`)
-        const primary = contrast(foreground, background)
-        assert.ok(primary >= 3, `${theme}: ${iconToken} (${foreground}) on ${surfaceToken} (${background}) is ${primary.toFixed(2)}:1, needs 3:1`)
-        const secondary = contrast(composite(foreground, background, secondaryOpacity), background)
-        assert.ok(secondary >= 3, `${theme}: ${iconToken} duotone secondary (opacity ${secondaryOpacity}) on ${surfaceToken} (${background}) is ${secondary.toFixed(2)}:1, needs 3:1`)
+        const ratio = contrast(foreground, background)
+        assert.ok(ratio >= 3, `${theme}: ${iconToken} (${foreground}) on ${surfaceToken} (${background}) is ${ratio.toFixed(2)}:1, needs 3:1`)
       }
     }
   }
 })
 
-test('call and accent fills keep icon contrast for primary and duotone secondary layers', () => {
-  const secondaryOpacity = Number(lightTokens['--solar-secondary-opacity'])
+test('call and filled controls keep both duotone layers at 3:1', () => {
   const callBackgrounds = ['--color-call-bg', '--color-call-tile', '--color-call-raised']
-  const callForegrounds = ['--color-call-text', '--color-call-danger-text', '--color-call-focus-ring']
-  for (const foregroundToken of callForegrounds) {
-    const foreground = resolveToken(lightTokens, foregroundToken)
-    assert.ok(foreground, `${foregroundToken} must resolve`)
+  for (const secondaryToken of ['--color-call-duotone', '--color-call-duotone-danger', '--color-call-duotone-accent']) {
+    const foreground = resolveToken(lightTokens, secondaryToken)
+    assert.ok(foreground, `${secondaryToken} must resolve`)
     for (const backgroundToken of callBackgrounds) {
       const background = resolveToken(lightTokens, backgroundToken)
-      const primary = contrast(foreground, background)
-      assert.ok(primary >= 3, `call ${foregroundToken} on ${backgroundToken} is ${primary.toFixed(2)}:1`)
-      const secondary = contrast(composite(foreground, background, secondaryOpacity), background)
-      assert.ok(secondary >= 3, `call ${foregroundToken} secondary on ${backgroundToken} is ${secondary.toFixed(2)}:1`)
+      const ratio = contrast(foreground, background)
+      assert.ok(ratio >= 3, `call ${secondaryToken} (${foreground}) on ${backgroundToken} (${background}) is ${ratio.toFixed(2)}:1`)
     }
   }
+  const onDarkFill = resolveToken(lightTokens, '--color-icon-duotone-on-dark-fill')
+  for (const backgroundToken of ['--color-call-danger', '--color-accent-700']) {
+    const background = resolveToken(lightTokens, backgroundToken)
+    assert.ok(contrast(onDarkFill, background) >= 3, `on-dark-fill on ${backgroundToken} must meet 3:1`)
+  }
+  const onLightFill = resolveToken(lightTokens, '--color-icon-duotone-on-light-fill')
+  assert.ok(contrast(onLightFill, resolveToken(lightTokens, '--color-call-focus-ring')) >= 3, 'on-light-fill on call focus ring must meet 3:1')
+
   const dark = { ...lightTokens, ...darkTokens }
-  // Filled destructive call control and primary accent controls carry icons.
-  const primaryCallDanger = contrast('#FFFFFF', resolveToken(lightTokens, '--color-call-danger'))
-  assert.ok(primaryCallDanger >= 3, `call danger icon is ${primaryCallDanger.toFixed(2)}:1`)
-  assert.ok(
-    contrast(composite('#FFFFFF', resolveToken(lightTokens, '--color-call-danger'), secondaryOpacity), resolveToken(lightTokens, '--color-call-danger')) >= 3,
-    'call danger duotone secondary must meet 3:1'
-  )
-  for (const [theme, tokens, foregroundToken, backgroundToken] of [
-    ['light', lightTokens, '--color-text-inverse', '--color-accent-contrast'],
-    ['dark', dark, '--color-text-inverse', '--color-accent-contrast']
-  ]) {
-    const foreground = resolveToken(tokens, foregroundToken)
-    const background = resolveToken(tokens, backgroundToken)
-    const primary = contrast(foreground, background)
-    assert.ok(primary >= 3, `${theme}: icon on ${backgroundToken} is ${primary.toFixed(2)}:1`)
-    const secondary = contrast(composite(foreground, background, secondaryOpacity), background)
-    assert.ok(secondary >= 3, `${theme}: duotone secondary on ${backgroundToken} is ${secondary.toFixed(2)}:1`)
+  for (const [theme, tokens] of [['light', lightTokens], ['dark', dark]]) {
+    const inverse = resolveToken(tokens, '--color-text-inverse')
+    const accentFill = resolveToken(tokens, '--color-accent-contrast')
+    const secondary = resolveToken(tokens, '--color-icon-duotone-on-fill')
+    assert.ok(contrast(inverse, accentFill) >= 3, `${theme}: primary icon on accent fill must meet 3:1`)
+    assert.ok(contrast(secondary, accentFill) >= 3, `${theme}: duotone secondary on accent fill must meet 3:1`)
+    assert.notEqual(secondary, inverse, `${theme}: accent fill duotone layers must be distinct colours`)
+  }
+})
+
+test('room themes keep inherited duotone pairs above 3:1 on their surfaces', () => {
+  const themes = ['ocean', 'forest', 'dusk', 'sunrise', 'midnight', 'blossom']
+  const surfaces = ['--color-surface-0', '--color-surface-1', '--color-surface-2', '--color-accent-tint']
+  for (const theme of themes) {
+    const light = { ...lightTokens, ...parseBlock(tokensCss, `[data-chat-theme="${theme}"]`) }
+    const dark = {
+      ...lightTokens,
+      ...darkTokens,
+      ...parseBlock(tokensCss, `[data-theme="dark"] [data-chat-theme="${theme}"]`)
+    }
+    for (const [mode, tokens] of [['light', light], ['dark', dark]]) {
+      for (const iconToken of ['--color-icon-inactive', '--color-icon-duotone']) {
+        const foreground = resolveToken(tokens, iconToken)
+        assert.ok(foreground, `${theme} ${mode}: ${iconToken} must resolve`)
+        for (const surfaceToken of surfaces) {
+          const background = resolveBackground(tokens, surfaceToken)
+          assert.ok(background, `${theme} ${mode}: ${surfaceToken} must resolve`)
+          const ratio = contrast(foreground, background)
+          assert.ok(ratio >= 3, `${theme} ${mode}: ${iconToken} (${foreground}) on ${surfaceToken} (${background}) is ${ratio.toFixed(2)}:1`)
+        }
+      }
+    }
   }
 })
 
 test('system-dark and explicit dark palettes define matching icon tokens', () => {
-  for (const token of ['--color-icon-inactive', '--color-icon-success', '--color-icon-warning', '--color-icon-info']) {
+  for (const token of [
+    '--color-icon-inactive', '--color-icon-success', '--color-icon-warning', '--color-icon-info',
+    '--color-icon-duotone', '--color-icon-duotone-danger', '--color-icon-duotone-accent',
+    '--color-icon-duotone-success', '--color-icon-duotone-warning', '--color-icon-duotone-info',
+    '--color-icon-duotone-on-fill'
+  ]) {
     assert.equal(systemDarkTokens[token], darkTokens[token], `${token} differs between media dark and explicit dark`)
   }
   assert.equal(lightTokens['--color-icon-inactive'], '#111111')
   assert.equal(darkTokens['--color-icon-inactive'], '#FFFFFF')
 })
 
-test('ui-icon declares an explicit high-contrast default and semantic tone tokens', () => {
+test('ui-icon declares high-contrast primary and contrasting duotone tone tokens', () => {
   assert.match(baseCss, /(?:^|\n)ui-icon\s*\{\s*color:\s*var\(--color-icon-inactive\);\s*\}/)
   assert.match(baseCss, /button ui-icon[\s\S]*?\{\s*color:\s*inherit;\s*\}/)
-  assert.match(iconHtml, /\.ui-icon\[data-tone="danger"\]\s*\{\s*color:\s*var\(--color-icon-danger\);\s*\}/)
-  assert.match(iconHtml, /\.ui-icon\[data-tone="accent"\]\s*\{\s*color:\s*var\(--color-icon-accent\);\s*\}/)
-  assert.match(iconHtml, /\.ui-icon\[data-tone="success"\]\s*\{\s*color:\s*var\(--color-icon-success\);\s*\}/)
+  assert.match(iconHtml, /\.ui-icon\s*\{\s*--solar-secondary-color:\s*var\(--color-icon-duotone\);\s*\}/)
+  assert.match(iconHtml, /\.ui-icon\[data-tone="danger"\]\s*\{\s*color:\s*var\(--color-icon-danger\);\s*--solar-secondary-color:\s*var\(--color-icon-duotone-danger\);\s*\}/)
+  assert.match(iconHtml, /\.ui-icon\[data-tone="accent"\]\s*\{\s*color:\s*var\(--color-icon-accent\);\s*--solar-secondary-color:\s*var\(--color-icon-duotone-accent\);\s*\}/)
+  assert.match(iconHtml, /\.ui-icon\[data-tone="success"\]\s*\{\s*color:\s*var\(--color-icon-success\);\s*--solar-secondary-color:\s*var\(--color-icon-duotone-success\);\s*\}/)
 })

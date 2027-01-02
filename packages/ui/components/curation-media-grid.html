@@ -66,7 +66,7 @@
   .media-tile__thumb--tunnel { background: linear-gradient(145deg, var(--color-call-bg), var(--color-call-raised) 45%, var(--color-accent-500)); }
   .media-tile__thumb--harbour { background: linear-gradient(160deg, var(--color-surface-3), var(--color-surface-2) 60%, var(--color-call-control-hover)); }
   .media-tile:hover .media-tile__thumb, .media-tile:focus-visible .media-tile__thumb { transform: scale(1.04); }
-  .media-tile__badge { position: absolute; inset-inline-end: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.2; pointer-events: none; transition: transform 180ms var(--motion-ease-out); }
+  .media-tile__badge { position: absolute; inset-inline-end: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); --color-icon-duotone: var(--color-call-focus-ring); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.2; pointer-events: none; transition: transform 180ms var(--motion-ease-out); }
   .media-tile:hover .media-tile__badge, .media-tile:focus-visible .media-tile__badge, .media-tile[data-preview="true"] .media-tile__badge { transform: scale(1.08); }
   @media (prefers-reduced-motion: reduce) {
     .media-tile__thumb, .media-tile__badge { transition: none; }

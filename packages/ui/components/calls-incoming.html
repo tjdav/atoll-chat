@@ -70,6 +70,9 @@
     --color-icon-danger: var(--color-call-danger-text);
     --color-icon-accent: var(--color-call-focus-ring);
     --color-icon-success: var(--color-call-focus-ring);
+    --color-icon-duotone: var(--color-call-duotone);
+    --color-icon-duotone-danger: var(--color-call-duotone-danger);
+    --color-icon-duotone-accent: var(--color-call-duotone-accent);
   }
   .incoming-screen[data-presentation="fullscreen"] {
     gap: var(--space-4);
@@ -211,12 +214,13 @@
   .incoming-circle:hover:not(:disabled) { filter: brightness(1.08); }
   .incoming-circle:active:not(:disabled) { transform: scale(0.94); }
   .incoming-circle:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 3px; }
-  .incoming-circle--decline { background: var(--color-call-danger); color: var(--color-call-text); }
-  .incoming-circle--accept { background: var(--color-call-focus-ring); color: var(--color-call-control-off-text); }
+  .incoming-circle--decline { background: var(--color-call-danger); color: var(--color-call-text); --color-icon-duotone: var(--color-icon-duotone-on-dark-fill); }
+  .incoming-circle--accept { background: var(--color-call-focus-ring); color: var(--color-call-control-off-text); --color-icon-duotone: var(--color-icon-duotone-on-light-fill); }
   .incoming-circle:disabled,
   .incoming-message:disabled {
     background: var(--color-call-control);
     color: var(--color-call-muted);
+    --color-icon-duotone: var(--color-call-duotone);
     cursor: default;
   }
   .incoming-action__label {
