@@ -1,4 +1,4 @@
-import { deriveAesGcmKey } from './mls-engine.js'
+import { deriveAesGcmKey } from './preferences-crypto.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()

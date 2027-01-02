@@ -1,12 +1,7 @@
-import {
-  ATOLL_MLS_CIPHERSUITE_ID,
-  deserializeMlsValue,
-  serializeMlsValue
-} from './mls-engine.js'
-
-const KP_META_KEY = 'mls_keypackages'
 const KP_ROTATED_META_KEY = 'key_packages_rotated_at'
-const groupMetaKey = (roomId) => `mls_group:${roomId}`
+
+/** CoreCrypto MLS 128-bit cipher suite id (MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519). */
+export const ATOLL_MLS_CIPHERSUITE_ID = 1
 
 /** Keep this many unconsumed KeyPackages on the server per device (V2-89). */
 export const KEY_PACKAGE_TARGET = 20
@@ -54,84 +49,65 @@ async function responseError(response, fallback) {
   return error
 }
 
-const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes))
+const toBase64 = (bytes) => {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  return btoa(binary)
+}
 
 const fromBase64 = (value) => {
   const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
-  return Uint8Array.from(atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4)), (char) => char.charCodeAt(0))
+  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
+  return out
 }
 
-/** CoreCrypto owns its keystore and commit delivery; ts-mls needs local snapshots. */
-const isCoreEngine = (mls) => mls?.engineKind === 'corecrypto'
-
-/**
- * Load locally persisted private KeyPackages from per-user encrypted storage.
- */
-async function loadLocalKeyPackages(db) {
-  if (!db || typeof db.get !== 'function') return []
-  const raw = await db.get('meta', KP_META_KEY)
-  if (!raw) return []
-  try {
-    return deserializeMlsValue(raw)
-  } catch {
-    return []
+/** Production supports Wire CoreCrypto only; fail closed with a clear error. */
+function requireCoreCrypto(mls) {
+  if (!mls || mls.engineKind !== 'corecrypto') {
+    const error = new Error('CoreCrypto MLS engine is required')
+    error.code = 'corecrypto_unavailable'
+    throw error
   }
+  return mls
 }
 
-async function saveLocalKeyPackages(db, list) {
-  if (!db || typeof db.put !== 'function') return
-  await db.put('meta', KP_META_KEY, serializeMlsValue(list))
-}
-
-/**
- * Persist an MLS group's state. CoreCrypto persists itself, so this is a no-op
- * for it; the ts-mls engine writes a ClientState snapshot.
- */
-export async function persistRoomGroup({ mls, db, roomId }) {
-  if (isCoreEngine(mls)) return
-  if (!db || typeof db.put !== 'function') return
-  const snapshot = mls.exportGroupState(roomId)
-  if (snapshot) {
-    await db.put('meta', groupMetaKey(roomId), snapshot)
-  }
+const readyEngine = async (mls) => {
+  requireCoreCrypto(mls)
+  if (typeof mls.ready === 'function') await mls.ready()
+  return mls
 }
 
 /**
- * Restore an MLS group. CoreCrypto checks its own database; ts-mls imports the
- * stored snapshot.
+ * CoreCrypto persists its own MLS group state inside its encrypted database;
+ * this stays as a no-op helper for callers that persist after mutations.
  */
-export async function restoreRoomGroup({ mls, db, roomId }) {
+export async function persistRoomGroup() {}
+
+/**
+ * Re-attaches a persisted CoreCrypto conversation after reload.
+ */
+export async function restoreRoomGroup({ mls, roomId }) {
+  if (!mls || !roomId) return false
   if (mls.hasGroup(roomId)) return true
-  if (typeof mls.ensureGroup === 'function') {
-    try {
-      return await mls.ensureGroup(roomId)
-    } catch {
-      return false
-    }
+  if (typeof mls.ensureGroup !== 'function') return false
+  try {
+    return Boolean(await mls.ensureGroup(roomId))
+  } catch {
+    return false
   }
-  if (!db || typeof db.get !== 'function') return false
-  const snapshot = await db.get('meta', groupMetaKey(roomId))
-  if (!snapshot) return false
-  return mls.importGroupState(roomId, snapshot)
 }
 
 /**
- * Keeps the device's server-side KeyPackage pool healthy (V2-89):
- * - tops up to `targetCount` (default 20) once the pool drops below the low
- *   water mark (default 5),
- * - rotates the whole pool every 30 days, uploading replacements before
- *   deleting the old packages,
- * - retries the upload up to three times and never blocks boot on failure.
- *
- * `meta` is a tiny `{ get(key), put(key, value) }` store for the last rotation
- * time (defaults to the `meta` table of `db`).
+ * CoreCrypto owns commit rollback/recovery; retained for API compatibility.
  */
+export async function rollbackRoomGroup() {
+  return false
+}
+
 /**
  * Unconsumed key package count for one client from the server count payload.
- *
- * The server returns `{ total, by_client: { [client_id]: n } }`. A missing
- * entry means zero packages for that client, not the other devices' total;
- * older payloads used `{ devices: [{ client_id, unconsumed_count }] }`.
  */
 export function keyPackageCountForClient(body, clientId) {
   if (!body || typeof body !== 'object') return 0
@@ -145,6 +121,12 @@ export function keyPackageCountForClient(body, clientId) {
   return Number(body.total ?? body.unconsumed_count ?? 0)
 }
 
+/**
+ * Keeps the device's server-side CoreCrypto KeyPackage pool healthy:
+ * - tops up to `targetCount` once below the low-water mark,
+ * - rotates the whole pool after 30 days (upload replacements first),
+ * - retries uploads up to three times.
+ */
 export async function ensureKeyPackages({
   mls,
   db,
@@ -162,9 +144,9 @@ export async function ensureKeyPackages({
   maxUploadAttempts = 3
 } = {}) {
   if (!token || !clientId || typeof fetchFn !== 'function') return { uploaded: 0, reason: 'unavailable' }
+  await readyEngine(mls)
 
   const target = Math.max(1, Number(minCount ?? targetCount) || KEY_PACKAGE_TARGET)
-  // An explicit minCount keeps the old "fill whenever below" behavior.
   const water = minCount != null ? target : Math.min(lowWater, target)
   const metaStore = meta ?? (db ? { get: (key) => db.get('meta', key), put: (key, value) => db.put('meta', key, value) } : null)
 
@@ -178,36 +160,24 @@ export async function ensureKeyPackages({
     return { uploaded: 0, reason: 'count_failed' }
   }
 
-  const core = isCoreEngine(mls)
-
-  /** Generates `needed` packages and uploads them, retrying the same batch. */
   const generateAndUpload = async (needed, existing) => {
-    const stored = core ? [] : await loadLocalKeyPackages(db)
     const batch = []
-
     for (let i = 0; i < needed; i++) {
-      const kp = await mls.generateKeyPackage(`${userId}:${clientId}`)
-      const isLastResort = existing === 0 && i === needed - 1
-      if (core) {
-        batch.push({
-          client_id: clientId,
-          cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
-          key_package_data: toBase64(kp.serialize()),
-          is_last_resort: isLastResort
-        })
-      } else {
-        stored.push({
-          keyPackage: kp.keyPackage,
-          privateKeyPackage: kp.privateKeyPackage,
-          encodedKeyPackage: kp.encodedKeyPackage
-        })
-        batch.push({
-          client_id: clientId,
-          cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
-          key_package_data: kp.encodedKeyPackage,
-          is_last_resort: isLastResort
-        })
+      const kp = await mls.generateKeyPackage()
+      const serialized = typeof kp?.serialize === 'function'
+        ? kp.serialize()
+        : (kp instanceof Uint8Array ? kp : null)
+      if (!serialized) {
+        const error = new Error('CoreCrypto KeyPackage serialization failed')
+        error.code = 'keypackage_serialize_failed'
+        throw error
       }
+      batch.push({
+        client_id: clientId,
+        cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
+        key_package_data: toBase64(serialized),
+        is_last_resort: existing === 0 && i === needed - 1
+      })
     }
 
     let lastError = null
@@ -218,12 +188,8 @@ export async function ensureKeyPackages({
           headers: authHeaders(token, { 'content-type': 'application/json' }),
           body: JSON.stringify({ packages: batch })
         })
-        if (uploadRes.ok) {
-          if (!core) await saveLocalKeyPackages(db, stored)
-          return await uploadRes.json().catch(() => ({ uploaded: batch.length }))
-        }
+        if (uploadRes.ok) return await uploadRes.json().catch(() => ({ uploaded: batch.length }))
         lastError = new Error(`KeyPackage upload failed with ${uploadRes.status}`)
-        // A quota error will not clear by retrying.
         if (uploadRes.status === 409) break
       } catch (error) {
         lastError = error
@@ -239,17 +205,13 @@ export async function ensureKeyPackages({
 
   if (rotationDue) {
     const rotationStartedAt = new Date(now).toISOString()
-    // Quota pressure: the server caps packages per device, so a full pool
-    // must make room before the replacements are uploaded.
     const deleteOld = () => fetchFn('/api/v1/keypackages', {
       method: 'DELETE',
       headers: authHeaders(token, { 'content-type': 'application/json' }),
       body: JSON.stringify({ client_id: clientId, before: rotationStartedAt })
     })
     if (existingCount + target > KEY_PACKAGE_SERVER_CAP) await deleteOld()
-
     const uploaded = await generateAndUpload(target, existingCount)
-    // Only drop the old packages once the replacements exist.
     const deleteRes = await deleteOld()
     const deleted = deleteRes.ok ? Number((await deleteRes.json().catch(() => ({})))?.deleted ?? 0) : 0
     await writeMeta(metaStore, KP_ROTATED_META_KEY, String(now))
@@ -261,170 +223,96 @@ export async function ensureKeyPackages({
     }
   }
 
-  // First run starts the rotation clock without deleting anything.
   if (rotatedAt == null) await writeMeta(metaStore, KP_ROTATED_META_KEY, String(now))
-
   if (existingCount >= water) return { uploaded: 0, unconsumed_count: existingCount }
-
-  const uploaded = await generateAndUpload(target - existingCount, existingCount)
-  return uploaded
+  return generateAndUpload(target - existingCount, existingCount)
 }
 
 /**
- * Initialize a new MLS group for a room.
+ * Initializes the local CoreCrypto group for a room.
  */
-export async function createEncryptedRoomGroup({ mls, db, roomId, userId }) {
-  if (isCoreEngine(mls)) {
-    return mls.createGroup(roomId)
-  }
-  const creatorKp = await mls.generateKeyPackage(userId)
-  const info = await mls.createGroup(roomId, creatorKp)
-  await persistRoomGroup({ mls, db, roomId })
-  return info
+export async function createEncryptedRoomGroup({ mls, roomId }) {
+  await readyEngine(mls)
+  const info = await mls.createGroup(roomId)
+  return info ?? { roomId }
 }
 
 /**
- * Adds one target client to the room's MLS group using a KeyPackage that was
- * already claimed (either from a pending add or from the claim endpoint).
- *
- * With CoreCrypto the commit bundle (welcome + commit) is delivered by the
- * engine's transport; with ts-mls the welcome is posted to the members endpoint
- * and the commit to the messages endpoint here. On any delivery failure the
- * local group is rolled back so a retry starts from the last committed state.
+ * Adds one target client (human device or bot) to the room MLS group using a
+ * queued KeyPackage. CoreCrypto's transport posts the commit and routes the
+ * Welcome to `/members` for humans or `/rooms/{id}/bots/{bot_id}/welcome`
+ * for bots.
  */
 export async function addMemberByKeyPackage({
   mls,
-  db,
   roomId,
-  targetUserId,
+  targetUserId = null,
+  targetBotId = null,
   targetClientId = null,
   keyPackageData,
   keyPackageId = null,
-  pendingAddId = null,
-  clientId,
-  token,
-  fetchFn = globalThis.fetch
+  pendingAddId = null
 }) {
-  await restoreRoomGroup({ mls, db, roomId })
-  if (!mls?.hasGroup?.(roomId)) {
+  await readyEngine(mls)
+  if (!(await restoreRoomGroup({ mls, roomId }))) {
     throw new Error(`No MLS group state for room '${roomId}'`)
   }
-
-  if (isCoreEngine(mls)) {
-    if (typeof mls.ready === 'function') await mls.ready()
-    const cc = mls.module
-    const keyPackageBytes = fromBase64(keyPackageData)
-    const bundle = await mls.addMember(roomId, new cc.KeyPackage(keyPackageBytes), {
-      targetUserId,
-      targetClientId,
-      pendingAddId
-    })
-    return {
-      roomId,
-      targetUserId,
-      targetClientId,
-      pendingAddId,
-      claimedKeyPackageId: keyPackageId,
-      welcome: Boolean(bundle?.welcome)
-    }
-  }
-
-  const added = await mls.addMember(roomId, keyPackageData)
-  try {
-    // Submit the commit before the Welcome so an epoch race cannot leave an
-    // orphan Welcome the target might join into a group the server rejected.
-    const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-      method: 'POST',
-      headers: authHeaders(token, { 'content-type': 'application/json' }),
-      body: JSON.stringify({
-        sender_client_id: clientId,
-        epoch: added.previousEpoch,
-        content_type: 'commit',
-        ciphertext: added.encodedCommit,
-        transcript_hash: added.transcriptHash
-      })
-    })
-    if (!commitRes.ok) {
-      throw await responseError(commitRes, 'MLS commit submit failed')
-    }
-
-    const memberBody = {
-      user_id: targetUserId,
-      welcome_data: added.encodedWelcome
-    }
-    if (targetClientId) memberBody.client_id = targetClientId
-    if (pendingAddId) memberBody.pending_add_id = pendingAddId
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      try {
-        const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-          method: 'POST',
-          headers: authHeaders(token, { 'content-type': 'application/json' }),
-          body: JSON.stringify(memberBody)
-        })
-        if (memberRes.ok) break
-        if (memberRes.status === 409 || memberRes.status === 404) break
-      } catch {}
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1) ** 2))
-    }
-  } catch (error) {
-    await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
+  const cc = mls.module
+  if (!cc) {
+    const error = new Error('CoreCrypto MLS module is not initialized')
+    error.code = 'corecrypto_unavailable'
     throw error
   }
-
-  await persistRoomGroup({ mls, db, roomId })
+  const keyPackage = new cc.KeyPackage(fromBase64(keyPackageData))
+  const bundle = await mls.addMember(roomId, keyPackage, {
+    targetUserId,
+    targetBotId,
+    targetClientId,
+    pendingAddId
+  })
   return {
     roomId,
-    epoch: added.epoch,
     targetUserId,
+    targetBotId,
     targetClientId,
     pendingAddId,
-    claimedKeyPackageId: keyPackageId
+    claimedKeyPackageId: keyPackageId,
+    welcome: Boolean(bundle?.welcome)
   }
 }
 
 /**
- * Directly add or repair a member for every device with a KeyPackage: the
- * server queues pending adds without a Welcome, then the actor immediately
- * commits each queued add from its own MLS group.
+ * Queues pending adds for a user member (every device with a KeyPackage) and
+ * immediately applies them from the local group.
  */
 export async function addMemberByUserId({
   mls,
-  db,
   roomId,
   targetUserId,
   clientId,
   token,
   fetchFn = globalThis.fetch
 }) {
-  await restoreRoomGroup({ mls, db, roomId })
-  if (!mls?.hasGroup?.(roomId)) {
+  await readyEngine(mls)
+  if (!(await restoreRoomGroup({ mls, roomId }))) {
     throw new Error(`No MLS group state for room '${roomId}'`)
   }
-
   const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
     method: 'POST',
     headers: authHeaders(token, { 'content-type': 'application/json' }),
     body: JSON.stringify({ user_id: targetUserId })
   })
-  if (!memberRes.ok) {
-    throw await responseError(memberRes, 'Add room member failed')
-  }
-
+  if (!memberRes.ok) throw await responseError(memberRes, 'Add room member failed')
   const processed = await processPendingAdds({
     mls,
-    db,
     roomId,
+    selfUserId: null,
     clientId,
     token,
     fetchFn
   })
   const epoch = typeof mls.getEpoch === 'function' ? await mls.getEpoch(roomId) : undefined
-  return {
-    roomId,
-    epoch,
-    targetUserId,
-    ...processed
-  }
+  return { roomId, epoch, targetUserId, ...processed }
 }
 
 async function consumePendingAdd({ roomId, addId, token, fetchFn }) {
@@ -435,16 +323,29 @@ async function consumePendingAdd({ roomId, addId, token, fetchFn }) {
   return res.ok || res.status === 404 || res.status === 409
 }
 
+function normalizePendingTarget(row) {
+  const targetUserId = row?.target_user_id ?? null
+  const targetBotId = row?.target_bot_id ?? row?.bot_id ?? null
+  const isBot = Boolean(targetBotId && !targetUserId)
+  const identity = targetUserId ?? (isBot ? targetBotId : null)
+  const clientId = row?.target_client_id ?? (isBot ? `bot-${targetBotId}` : null)
+  if (!identity) return null
+  return {
+    targetUserId: targetUserId || null,
+    targetBotId: isBot ? targetBotId : null,
+    identity,
+    clientId,
+    isBot
+  }
+}
+
 /**
- * Applies the room's queued user MLS adds: lists pending user-target rows,
- * skips clients already in the local MLS group (consuming those rows), and
- * commits each remaining add from its queued KeyPackage. A concurrent commit
- * (`409 epoch_mismatch`) rolls the local group back and re-lists for retry;
- * the pending row is consumed only after the commit succeeds.
+ * Applies queued human and bot MLS adds: skips clients already present,
+ * performs exact-client remove/re-add when repair is requested, and consumes
+ * each pending row after the commit/Welcome is delivered.
  */
 export async function processPendingAdds({
   mls,
-  db,
   roomId,
   selfUserId = null,
   clientId = null,
@@ -454,29 +355,9 @@ export async function processPendingAdds({
 } = {}) {
   const result = { processed: 0, added: 0, targets: [] }
   if (!roomId || !token || typeof fetchFn !== 'function') return result
-
-  await restoreRoomGroup({ mls, db, roomId })
-  if (!mls?.hasGroup?.(roomId)) return result
-
-  const submitTsRepairCommit = async (removed) => {
-    if (isCoreEngine(mls) || !removed) return
-    const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-      method: 'POST',
-      headers: authHeaders(token, { 'content-type': 'application/json' }),
-      body: JSON.stringify({
-        sender_client_id: clientId,
-        epoch: removed.previousEpoch,
-        content_type: 'commit',
-        ciphertext: removed.encodedCommit,
-        transcript_hash: removed.transcriptHash
-      })
-    })
-    if (!commitRes.ok) {
-      await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
-      throw await responseError(commitRes, 'MLS repair remove commit failed')
-    }
-    await persistRoomGroup({ mls, db, roomId })
-  }
+  await readyEngine(mls)
+  await restoreRoomGroup({ mls, roomId })
+  if (!mls.hasGroup(roomId)) return result
 
   for (let round = 0; round < maxRounds; round += 1) {
     const listRes = await fetchFn(
@@ -485,49 +366,30 @@ export async function processPendingAdds({
     )
     if (!listRes.ok) return result
     const body = await listRes.json().catch(() => ({}))
-    const rows = (Array.isArray(body.pending_adds) ? body.pending_adds : []).filter((row) =>
-      row?.id &&
-      row.target_user_id &&
-      !row.target_bot_id &&
-      row.target_client_id &&
-      row.key_package_data
-    )
+    const rows = (Array.isArray(body.pending_adds) ? body.pending_adds : [])
+      .map((row) => ({ row, target: normalizePendingTarget(row) }))
+      .filter(({ row, target }) => row?.id && row?.key_package_data && target?.clientId)
     if (rows.length === 0) break
 
     let conflicted = false
-    for (const row of rows) {
+    for (const { row, target } of rows) {
       let alreadyPresent = false
-      if (typeof mls.hasClient === 'function') {
-        try {
-          alreadyPresent = Boolean(await mls.hasClient(roomId, row.target_user_id, row.target_client_id))
-        } catch {
-          alreadyPresent = false
-        }
+      try {
+        alreadyPresent = Boolean(await mls.hasClient?.(roomId, target.identity, target.clientId))
+      } catch {
+        alreadyPresent = false
       }
-      const isSelfTarget = row.target_user_id === selfUserId && row.target_client_id === clientId
+      const isSelfTarget = !target.isBot && target.targetUserId === selfUserId && target.clientId === clientId
       if (alreadyPresent && row.repair && !isSelfTarget) {
-        // Exact-client repair: remove the stranded leaf, then add it back with
-        // the queued KeyPackage so it receives a fresh Welcome at this epoch.
-        try {
-          const removed = typeof mls.removeClient === 'function'
-            ? await mls.removeClient(roomId, row.target_user_id, row.target_client_id)
-            : await mls.removeMembers(roomId, [row.target_user_id])
-          if (!removed) throw new Error('MLS repair target is not in the group')
-          await submitTsRepairCommit(removed)
-        } catch (error) {
-          if (error?.status === 409 && error?.code === 'epoch_mismatch') {
-            await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
-            conflicted = true
-            break
-          }
-          throw error
-        }
+        const removed = typeof mls.removeClient === 'function'
+          ? await mls.removeClient(roomId, target.identity, target.clientId)
+          : await mls.removeMembers(roomId, [target.identity])
+        if (!removed) throw new Error('MLS repair target is not in the group')
       } else if (alreadyPresent) {
-        // Leave a self-targeted repair for another member to execute.
         if (row.repair && isSelfTarget) continue
         if (await consumePendingAdd({ roomId, addId: row.id, token, fetchFn })) {
           result.processed += 1
-          result.targets.push(row.target_client_id)
+          result.targets.push(target.clientId)
         }
         continue
       }
@@ -535,10 +397,10 @@ export async function processPendingAdds({
       try {
         await addMemberByKeyPackage({
           mls,
-          db,
           roomId,
-          targetUserId: row.target_user_id,
-          targetClientId: row.target_client_id,
+          targetUserId: target.targetUserId,
+          targetBotId: target.targetBotId,
+          targetClientId: target.clientId,
           keyPackageData: row.key_package_data,
           keyPackageId: row.key_package_id ?? null,
           pendingAddId: row.id,
@@ -548,7 +410,6 @@ export async function processPendingAdds({
         })
       } catch (error) {
         if (error?.status === 409 && error?.code === 'epoch_mismatch') {
-          await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
           conflicted = true
           break
         }
@@ -559,39 +420,22 @@ export async function processPendingAdds({
       result.added += 1
       if (await consumePendingAdd({ roomId, addId: row.id, token, fetchFn })) {
         result.processed += 1
-        result.targets.push(row.target_client_id)
+        result.targets.push(target.clientId)
       }
     }
     if (!conflicted) break
-    await restoreRoomGroup({ mls, db, roomId })
+    await restoreRoomGroup({ mls, roomId })
   }
 
   return result
 }
 
 /**
- * Discards an unsubmitted ts-mls commit by reloading the last persisted
- * snapshot. CoreCrypto manages its own pending commit.
- */
-export async function rollbackRoomGroup({ mls, db, roomId }) {
-  if (isCoreEngine(mls) || !db || typeof db.get !== 'function') return false
-  const snapshot = await db.get('meta', groupMetaKey(roomId))
-  if (!snapshot) return false
-  return mls.importGroupState(roomId, snapshot)
-}
-
-/**
- * Applies the server's pending MLS removes for a room: lists them, creates one
- * remove commit for every queued target still in the group, submits it and
- * only then consumes the removes.
- *
- * A concurrent member may win the epoch race; a rejected commit rolls the
- * local ts-mls group back to its persisted snapshot and the removes stay
- * queued for the next round.
+ * Applies queued human and bot MLS removes. CoreCrypto delivers the remove
+ * commit through its transport; rows are consumed only after the commit.
  */
 export async function processPendingRemoves({
   mls,
-  db,
   roomId,
   selfUserId = null,
   clientId = null,
@@ -600,6 +444,7 @@ export async function processPendingRemoves({
 }) {
   const skipped = { processed: 0, targets: [] }
   if (!token || typeof fetchFn !== 'function') return skipped
+  await readyEngine(mls)
 
   const headers = authHeaders(token)
   const listRes = await fetchFn(
@@ -608,100 +453,77 @@ export async function processPendingRemoves({
   )
   if (!listRes.ok) return skipped
   const body = await listRes.json().catch(() => ({}))
-  const removes = (body.removes ?? []).filter((row) =>
-    row?.id &&
-    row.target_user_id &&
-    !row.remove_confirmed_at &&
-    (row.target_user_id !== selfUserId ||
-      (row.target_client_id && row.target_client_id !== clientId))
-  )
+  const removes = (body.removes ?? [])
+    .map((row) => ({ row, target: normalizePendingTarget(row) }))
+    .filter(({ row, target }) => {
+      if (!row?.id || !target || row.remove_confirmed_at) return false
+      if (target.isBot) return true
+      if (target.targetUserId !== selfUserId) return true
+      return Boolean(target.clientId && target.clientId !== clientId)
+    })
   if (removes.length === 0) return skipped
 
-  await restoreRoomGroup({ mls, db, roomId })
-  const core = isCoreEngine(mls)
-  const legacyRows = removes.filter((row) => !row.target_client_id)
-  const clientRows = removes.filter((row) => Boolean(row.target_client_id))
-  const legacyUsers = [...new Set(legacyRows.map((row) => row.target_user_id))]
+  await restoreRoomGroup({ mls, roomId })
+  if (!mls.hasGroup(roomId)) return skipped
+
+  const legacyRows = removes.filter(({ target }) => !target.clientId)
+  const clientRows = removes.filter(({ target }) => Boolean(target.clientId))
+  const legacyIdentities = [...new Set(legacyRows.map(({ target }) => target.identity))]
   const targets = new Set()
   let processed = 0
 
-  const consumeRow = async (row) => {
+  const consumeRow = async ({ row, target }) => {
     const consumeRes = await fetchFn(
       `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes/${encodeURIComponent(row.id)}/consume`,
       { method: 'POST', headers }
     )
     if (consumeRes.ok || consumeRes.status === 404) {
       processed += 1
-      targets.add(row.target_user_id)
+      targets.add(target.identity)
       return true
     }
     return false
   }
 
-  const submitTsCommit = async (removed) => {
-    const commitRes = await fetchFn(
-      `/api/v1/rooms/${encodeURIComponent(roomId)}/messages`,
-      {
-        method: 'POST',
-        headers: authHeaders(token, { 'content-type': 'application/json' }),
-        body: JSON.stringify({
-          sender_client_id: clientId,
-          epoch: removed.previousEpoch,
-          content_type: 'commit',
-          ciphertext: removed.encodedCommit,
-          transcript_hash: removed.transcriptHash
-        })
-      }
-    )
-    if (!commitRes.ok) {
-      await rollbackRoomGroup({ mls, db, roomId })
-      throw await responseError(commitRes, 'MLS remove commit failed')
-    }
-    await persistRoomGroup({ mls, db, roomId })
-  }
-
-  if (legacyUsers.length > 0) {
-    const removed = core
-      ? await mls.removeMembers(roomId, legacyUsers)
-      : await mls.removeMembers(roomId, legacyUsers)
+  if (legacyIdentities.length > 0) {
+    const removed = await mls.removeMembers(roomId, legacyIdentities)
     if (removed) {
-      if (!core) await submitTsCommit(removed)
-      for (const row of legacyRows) await consumeRow(row)
+      for (const entry of legacyRows) await consumeRow(entry)
     }
   }
 
-  for (const row of clientRows) {
+  for (const { row, target } of clientRows) {
     let present = true
-    if (typeof mls.hasClient === 'function') {
-      try {
-        present = Boolean(await mls.hasClient(roomId, row.target_user_id, row.target_client_id))
-      } catch {
-        present = true
-      }
+    try {
+      present = Boolean(await mls.hasClient?.(roomId, target.identity, target.clientId))
+    } catch {
+      present = true
     }
     if (present) {
-      const removed = typeof mls.removeClient === 'function'
-        ? await mls.removeClient(roomId, row.target_user_id, row.target_client_id)
-        : await mls.removeMembers(roomId, [row.target_user_id])
-      if (removed && !core) await submitTsCommit(removed)
+      if (typeof mls.removeClient === 'function') {
+        await mls.removeClient(roomId, target.identity, target.clientId)
+      } else {
+        await mls.removeMembers(roomId, [target.identity])
+      }
     }
-    await consumeRow(row)
+    await consumeRow({ row, target })
   }
 
   return { processed, targets: [...targets] }
 }
 
 /**
- * Poll pending welcomes, join each MLS group, and consume the welcome.
+ * Polls pending human MLS Welcomes, joins each CoreCrypto conversation, and
+ * consumes the Welcome.
  */
 export async function pollAndJoinWelcomes({
   mls,
-  db,
   token,
   clientId = null,
   fetchFn = globalThis.fetch
 }) {
   if (!token || typeof fetchFn !== 'function') return []
+  await readyEngine(mls)
 
   const listRes = await fetchFn('/api/v1/welcomes', { headers: authHeaders(token) })
   if (!listRes.ok) return []
@@ -710,10 +532,7 @@ export async function pollAndJoinWelcomes({
     .filter((item) => !clientId || !item?.recipient_client_id || item.recipient_client_id === clientId)
   if (pending.length === 0) return []
 
-  const core = isCoreEngine(mls)
-  const localKps = core ? [] : await loadLocalKeyPackages(db)
   const joinedRooms = []
-
   for (const item of pending) {
     const detailRes = await fetchFn(`/api/v1/welcomes/${encodeURIComponent(item.id)}`, {
       headers: authHeaders(token)
@@ -724,44 +543,24 @@ export async function pollAndJoinWelcomes({
     if (clientId && detail.recipient_client_id && detail.recipient_client_id !== clientId) continue
 
     let joined = null
-    if (core) {
-      try {
-        if (typeof mls.ready === 'function') await mls.ready()
-        const welcome = new mls.module.Welcome(fromBase64(detail.welcome_data))
-        joined = await mls.joinFromWelcome(detail.room_id, welcome)
-      } catch {
-        joined = null
-      }
-    } else {
-      const { welcome, ratchetTree } = mls.decodeWelcomeEnvelope(detail.welcome_data)
-      for (const kp of localKps) {
-        try {
-          joined = await mls.joinFromWelcome(detail.room_id, {
-            welcome,
-            keyPackage: kp.keyPackage,
-            privateKeyPackage: kp.privateKeyPackage,
-            ratchetTree
-          })
-          break
-        } catch {
-          // Try next stored KeyPackage
-        }
-      }
+    try {
+      const cc = mls.module
+      if (!cc) throw new Error('CoreCrypto MLS module is not initialized')
+      const welcome = new cc.Welcome(fromBase64(detail.welcome_data))
+      joined = await mls.joinFromWelcome(detail.room_id, welcome)
+    } catch {
+      joined = null
     }
+    if (!joined) continue
 
-    if (joined) {
-      await persistRoomGroup({ mls, db, roomId: detail.room_id })
-      await fetchFn(`/api/v1/welcomes/${encodeURIComponent(item.id)}/consume`, {
-        method: 'POST',
-        headers: authHeaders(token)
-      }).catch(() => {})
-      // CoreCrypto's processWelcomeMessage result is engine-specific; the
-      // authoritative room id comes from the Welcome detail.
-      joinedRooms.push({
-        ...(joined && typeof joined === 'object' ? joined : {}),
-        roomId: detail.room_id
-      })
-    }
+    await fetchFn(`/api/v1/welcomes/${encodeURIComponent(item.id)}/consume`, {
+      method: 'POST',
+      headers: authHeaders(token)
+    }).catch(() => {})
+    joinedRooms.push({
+      ...(joined && typeof joined === 'object' ? joined : {}),
+      roomId: detail.room_id
+    })
   }
 
   return joinedRooms

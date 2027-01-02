@@ -104,7 +104,13 @@ export function buildGrantView (grant = {}) {
     version: grant.version ?? null,
     requestedBy: grant.requested_by ?? grant.requestedBy ?? null,
     grantedBy: grant.granted_by ?? grant.grantedBy ?? null,
-    revokeGraceUntil: grant.revoke_grace_until ?? grant.revokeGraceUntil ?? null
+    revokeGraceUntil: grant.revoke_grace_until ?? grant.revokeGraceUntil ?? null,
+    mlsState: grant.mls_state ?? grant.mlsState ?? 'none',
+    mlsDetail: grant.mls_detail ?? grant.mlsDetail ?? null,
+    mlsFailureCount: Number(grant.mls_failure_count ?? grant.mlsFailureCount ?? 0),
+    mlsLastError: grant.mls_last_error ?? grant.mlsLastError ?? null,
+    mlsRepairRequested: Boolean(grant.mls_repair_requested ?? grant.mlsRepairRequested),
+    mlsJoinedAt: grant.mls_joined_at ?? grant.mlsJoinedAt ?? null
   }
 }
 

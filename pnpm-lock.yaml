@@ -134,9 +134,6 @@ importers:
       snarkdown:
         specifier: ^2.0.0
         version: 2.0.0
-      ts-mls:
-        specifier: ^2.0.0
-        version: 2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.4.0)(@noble/hashes@1.8.0)
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
@@ -531,14 +528,6 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@hpke/common@1.13.0':
-    resolution: {integrity: sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==}
-    engines: {node: '>=16.0.0'}
-
-  '@hpke/core@1.10.1':
-    resolution: {integrity: sha512-VZOk0rHC4vPsbW/fIRz7Q2IviSl0+9dRhP9yi/PmkKVKjj4vZDs1ufkN47twBFLZmiw37YFtTqBrxKAI7dlOrg==}
-    engines: {node: '>=16.0.0'}
-
   '@huggingface/jinja@0.5.13':
     resolution: {integrity: sha512-jM17MqFily1iyT/1LD3r5w8/CZiyapVB0+7vOw48PfVtzyKsXStmHE4jVTyDAD05Tqv3un1xrS9ILUU1ugQAYQ==}
     engines: {node: '>=18'}
@@ -794,10 +783,6 @@ packages:
 
   '@livekit/protocol@1.56.0':
     resolution: {integrity: sha512-HpC/MAyqfKLXZvQFjrtnQAOl809RUfAARxyThyrgACOvo4hh3oONOidHcwSqCT1MlyHtfWGqK7OnxnFVm93QAg==}
-
-  '@noble/ciphers@2.4.0':
-    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
-    engines: {node: '>= 20.19.0'}
 
   '@noble/curves@2.4.0':
     resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
@@ -2834,33 +2819,6 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4'
 
-  ts-mls@2.0.0:
-    resolution: {integrity: sha512-Yyn1zjtzEOFPjrU/7ZeEwE5FHWGM4KytdCeFLsshXeR6pYdpsoG2iQVl5quh4Ics/TJgPAhplPtHWFDAdc+0UA==}
-    peerDependencies:
-      '@hpke/chacha20poly1305': 1.8.1
-      '@hpke/dhkem-x448': 1.8.0
-      '@hpke/hybridkem-x-wing': 0.7.1
-      '@hpke/ml-kem': 0.3.1
-      '@noble/ciphers': 2.4.0
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@noble/post-quantum': 0.7.1
-    peerDependenciesMeta:
-      '@hpke/chacha20poly1305':
-        optional: true
-      '@hpke/dhkem-x448':
-        optional: true
-      '@hpke/hybridkem-x-wing':
-        optional: true
-      '@hpke/ml-kem':
-        optional: true
-      '@noble/curves':
-        optional: true
-      '@noble/hashes':
-        optional: true
-      '@noble/post-quantum':
-        optional: true
-
   tsconfig-paths@3.15.0:
     resolution: {integrity: sha512-2Ac2RgzDe/cn48GvOe3M+o82pEFewD3UPbyoUHHdKasHwJKjds4fLXWf/Ux5kATBKN20oaFGu+jbElp1pos0mg==}
 
@@ -3301,12 +3259,6 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@hpke/common@1.13.0': {}
-
-  '@hpke/core@1.10.1':
-    dependencies:
-      '@hpke/common': 1.13.0
-
   '@huggingface/jinja@0.5.13': {}
 
   '@huggingface/tokenizers@0.2.0': {}
@@ -3577,8 +3529,6 @@ snapshots:
   '@livekit/protocol@1.56.0':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
-
-  '@noble/ciphers@2.4.0': {}
 
   '@noble/curves@2.4.0':
     dependencies:
@@ -5832,14 +5782,6 @@ snapshots:
   ts-api-utils@2.5.0(typescript@5.9.3):
     dependencies:
       typescript: 5.9.3
-
-  ts-mls@2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.4.0)(@noble/hashes@1.8.0):
-    dependencies:
-      '@hpke/core': 1.10.1
-      '@noble/ciphers': 2.4.0
-    optionalDependencies:
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 1.8.0
 
   tsconfig-paths@3.15.0:
     dependencies:

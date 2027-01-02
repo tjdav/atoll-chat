@@ -1,8 +1,8 @@
 import { definePlugin } from 'coralite'
 
 /**
- * Level 2, position 20 - MLS (CoreCrypto in the browser, ts-mls in Node tests)
- * + multi-client sync + preferences AES-GCM + two-phase MLS commit.
+ * Level 2, position 20 - CoreCrypto MLS + multi-client sync + preferences
+ * AES-GCM + two-phase MLS commit.
  */
 export default definePlugin({
   name: 'crypto',
@@ -13,11 +13,10 @@ export default definePlugin({
     context: async (_pluginContext) => {
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const {
-        createMlsEngine,
         deriveAesGcmKey,
         encryptPreferenceValue,
         decryptPreferenceValue
-      } = await import('../lib/crypto/mls-engine.js')
+      } = await import('../lib/crypto/preferences-crypto.js')
       const {
         ensureKeyPackages,
         keyPackageCountForClient,
@@ -35,8 +34,6 @@ export default definePlugin({
       const canUseCoreCrypto =
         typeof globalThis.window !== 'undefined' &&
         typeof globalThis.WebAssembly !== 'undefined'
-
-      const tsEngine = createMlsEngine()
 
       // Plugin-wide: exactly one CoreCrypto engine may open the keystore.
       let coreEngine = null
@@ -95,25 +92,34 @@ export default definePlugin({
             })
             if (!res.ok) throw await transportError(res, 'MLS commit submit failed')
 
-            if (!bundle?.welcome || !meta.targetUserId) return
+            if (!bundle?.welcome || (!meta.targetUserId && !meta.targetBotId)) return
             const welcomeBytes = bundle.welcome instanceof Uint8Array
               ? bundle.welcome
               : bundle.welcome.serialize()
-            const memberBody = {
-              user_id: meta.targetUserId,
-              welcome_data: toBase64(welcomeBytes)
-            }
-            if (meta.targetClientId) memberBody.client_id = meta.targetClientId
-            if (meta.pendingAddId) memberBody.pending_add_id = meta.pendingAddId
+            const botTarget = Boolean(meta.targetBotId)
+            const welcomeBody = botTarget
+              ? {
+                  welcome_data: toBase64(welcomeBytes),
+                  client_id: meta.targetClientId ?? `bot-${meta.targetBotId}`
+                }
+              : {
+                  user_id: meta.targetUserId,
+                  welcome_data: toBase64(welcomeBytes)
+                }
+            if (!botTarget && meta.targetClientId) welcomeBody.client_id = meta.targetClientId
+            if (meta.pendingAddId) welcomeBody.pending_add_id = meta.pendingAddId
+            const welcomeUrl = botTarget
+              ? `/api/v1/rooms/${encodeURIComponent(roomId)}/bots/${encodeURIComponent(meta.targetBotId)}/welcome`
+              : `/api/v1/rooms/${encodeURIComponent(roomId)}/members`
             // The commit is already accepted, so the local group must merge.
             // Retry the Welcome; if all attempts fail, the target's next
             // self-repair performs an exact-client remove/re-add.
             for (let attempt = 0; attempt < 3; attempt += 1) {
               try {
-                const welcomeRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+                const welcomeRes = await fetch(welcomeUrl, {
                   method: 'POST',
                   headers: { ...headers, 'content-type': 'application/json' },
-                  body: JSON.stringify(memberBody)
+                  body: JSON.stringify(welcomeBody)
                 })
                 if (welcomeRes.ok) return
                 if (welcomeRes.status === 409 || welcomeRes.status === 404) return
@@ -126,6 +132,11 @@ export default definePlugin({
         const ensureCoreEngine = async () => {
           const userId = getUserId()
           if (!userId) throw new Error('MLS requires an authenticated session')
+          if (!canUseCoreCrypto) {
+            const error = new Error('CoreCrypto MLS engine is unavailable in this runtime')
+            error.code = 'corecrypto_unavailable'
+            throw error
+          }
           if (coreEngine && coreUserId === userId) return coreEngine
           // One engine per user: the browser keystore VFS cannot be opened twice.
           coreEnginePromise ??= (async () => {
@@ -150,14 +161,21 @@ export default definePlugin({
               }
             } catch {}
 
-            coreEngine = await createCoreCryptoEngine({
-              userId,
-              deviceId,
-              domain: globalThis.location?.hostname || 'atoll.chat',
-              transport,
-              databaseKey,
-              databaseName: `atoll-mls-${userId}`
-            })
+            try {
+              coreEngine = await createCoreCryptoEngine({
+                userId,
+                deviceId,
+                domain: globalThis.location?.hostname || 'atoll.chat',
+                transport,
+                databaseKey,
+                databaseName: `atoll-mls-${userId}`
+              })
+            } catch (cause) {
+              const error = new Error('CoreCrypto MLS initialization failed')
+              error.code = 'corecrypto_unavailable'
+              error.cause = cause
+              throw error
+            }
             coreUserId = userId
             return coreEngine
           })()
@@ -194,7 +212,7 @@ export default definePlugin({
           deleteGroup: (roomId) => coreEngine?.deleteGroup(roomId)
         }
 
-        const mlsEngine = canUseCoreCrypto ? coreFacade : tsEngine
+        const mlsEngine = coreFacade
 
         const shareRoomKeyAfterAdd = async (roomId) => {
           for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -231,7 +249,7 @@ export default definePlugin({
               mls: mlsEngine,
               db: await openMlsDb(),
               userId: opts.userId ?? getUserId() ?? 'anon',
-              clientId: opts.clientId ?? (canUseCoreCrypto ? undefined : opts.clientId),
+              clientId: opts.clientId ?? await getClientId(),
               token: opts.token ?? getToken(),
               minCount: opts.minCount,
               // Rotation metadata outlives the page: preferences are the only
@@ -279,8 +297,10 @@ export default definePlugin({
                 clientId: opts.clientId ?? (await getClientId()),
                 token: opts.token ?? getToken()
               })
-              if (result.added > 0) await shareRoomKeyAfterAdd(opts.roomId)
-              return result
+              const sharedRoomKey = result.added > 0
+                ? await shareRoomKeyAfterAdd(opts.roomId)
+                : null
+              return { ...result, sharedRoomKey }
             },
             pollWelcomes: async (opts = {}) => pollAndJoinWelcomes({
               mls: mlsEngine,
@@ -308,7 +328,7 @@ export default definePlugin({
                 put: (key, value) => instanceContext.preferences.set(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
               },
               userId: getUserId() ?? 'anon',
-              clientId: opts.clientId,
+              clientId: opts.clientId ?? await getClientId(),
               token: opts.token ?? getToken()
             }),
             getCount: async (opts = {}) => {
@@ -327,7 +347,7 @@ export default definePlugin({
                 put: (key, value) => instanceContext.preferences.set(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
               },
               userId: getUserId() ?? 'anon',
-              clientId: opts.clientId,
+              clientId: opts.clientId ?? await getClientId(),
               token: opts.token ?? getToken(),
               // A manual rotation ignores the 30-day clock.
               rotateAfterMs: -1,

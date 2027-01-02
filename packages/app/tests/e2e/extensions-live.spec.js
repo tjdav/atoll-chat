@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { attachStrictApiGuard, BASE_URL, backIfVisible, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser, waitForAppShell } from './helpers.js'
-import { createMlsEngine } from '../../src/lib/crypto/mls-engine.js'
+import { createFetchTransport, createTestCoreCryptoEngine } from '../helpers/corecrypto-node.js'
 import {
   ensureKeyPackages,
   createEncryptedRoomGroup,
   addMemberByUserId,
   pollAndJoinWelcomes
 } from '../../src/lib/crypto/mls-sync.js'
-import { createMemoryKv } from '../helpers/memory-kv.js'
 
 test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and loads live admin endpoints @admin @slow', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -337,16 +336,21 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   await expect(bobPage.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
   await expect(bobPage.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
-  // 2. Run real ts-mls 2-client KeyPackage -> Welcome -> Commit -> Encrypt/Decrypt against live SQLite
+  // 2. Run real CoreCrypto 2-client KeyPackage -> Welcome -> Commit -> Encrypt/Decrypt against live SQLite
   const liveFetch = (path, opts) => fetch(`${BASE_URL}${path}`, opts)
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
+  const aliceMls = await createTestCoreCryptoEngine({
+    userId: aliceMe.id,
+    clientId: aliceClientId,
+    transport: createFetchTransport({ fetchFn: liveFetch, token: aliceToken, clientId: aliceClientId })
+  })
+  const bobMls = await createTestCoreCryptoEngine({
+    userId: bobMe.id,
+    clientId: bobClientId,
+    transport: createFetchTransport({ fetchFn: liveFetch, token: bobToken, clientId: bobClientId })
+  })
 
   const uploaded = await ensureKeyPackages({
     mls: bobMls,
-    db: bobDb,
     userId: bobMe.id,
     clientId: bobClientId,
     token: bobToken,
@@ -361,10 +365,9 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
     body: '{}'
   })).json()
 
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId: room.id, userId: aliceMe.id })
+  await createEncryptedRoomGroup({ mls: aliceMls, roomId: room.id, userId: aliceMe.id })
   const added = await addMemberByUserId({
     mls: aliceMls,
-    db: aliceDb,
     roomId: room.id,
     targetUserId: bobMe.id,
     clientId: aliceClientId,
@@ -375,8 +378,8 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
 
   const joined = await pollAndJoinWelcomes({
     mls: bobMls,
-    db: bobDb,
     token: bobToken,
+    clientId: bobClientId,
     fetchFn: liveFetch
   })
   expect(joined.some((j) => j.roomId === room.id)).toBe(true)
@@ -404,8 +407,6 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   const decrypted = await bobMls.decryptMessage(room.id, ctBody.ciphertext)
   expect(decrypted.plaintext).toBe('End-to-end MLS verified on SQLite!')
 
-  await aliceDb.destroy()
-  await bobDb.destroy()
   await bobContext.close()
 })
 

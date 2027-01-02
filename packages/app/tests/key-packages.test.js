@@ -8,7 +8,7 @@ import {
   ensureKeyPackages,
   keyPackageCountForClient
 } from '../src/lib/crypto/mls-sync.js'
-import { createMlsEngine } from '../src/lib/crypto/mls-engine.js'
+import { createTestCoreCryptoEngine } from './helpers/corecrypto-node.js'
 import { createMemoryKv } from './helpers/memory-kv.js'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -38,8 +38,14 @@ const createFetch = ({ count = 0, upload = (calls) => ({ ok: true, status: 201, 
   return { fetchFn, calls }
 }
 
-const run = (options = {}) => ensureKeyPackages({
-  mls: createMlsEngine(),
+let sharedMlsPromise = null
+const sharedMls = () => {
+  sharedMlsPromise ??= createTestCoreCryptoEngine({ userId: 'u-1', clientId: CLIENT })
+  return sharedMlsPromise
+}
+
+const run = async (options = {}) => ensureKeyPackages({
+  mls: await sharedMls(),
   meta: createMeta(),
   userId: 'u-1',
   clientId: CLIENT,
@@ -199,7 +205,7 @@ test('a client missing from by_client counts as zero, not the user total', async
 })
 
 test('no token, client id or fetch means no work', async () => {
-  assert.deepEqual(await ensureKeyPackages({ mls: createMlsEngine() }), { uploaded: 0, reason: 'unavailable' })
+  assert.deepEqual(await ensureKeyPackages({ mls: await sharedMls() }), { uploaded: 0, reason: 'unavailable' })
   assert.deepEqual(await run({ token: null }), { uploaded: 0, reason: 'unavailable' })
   assert.deepEqual(await run({ clientId: null }), { uploaded: 0, reason: 'unavailable' })
 })

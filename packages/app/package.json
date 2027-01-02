@@ -74,8 +74,7 @@
     "mediabunny": "^1.66.8",
     "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "qrcode": "^1.5.4",
-    "snarkdown": "^2.0.0",
-    "ts-mls": "^2.0.0"
+    "snarkdown": "^2.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -88,7 +88,7 @@ test('CoreCrypto runs an MLS group and an encrypted message round-trip', async (
   })
 })
 
-test('the CoreCrypto engine mirrors the ts-mls engine surface', async () => {
+test('the CoreCrypto engine exposes the MLS sync surface', async () => {
   await withWasm(async (wasmUrl) => {
     const bundles = []
     const bobUserId = crypto.randomUUID()

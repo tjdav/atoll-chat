@@ -1586,6 +1586,8 @@ export default Object.freeze({
   'bots.roomGrantsRemove': "Retirer l’app",
   'bots.roomGrantsGraceUntil': 'Grâce de l’état jusqu’à',
   'bots.roomGrantsUpgradePending': "Cette app demande de nouvelles autorisations. Examinez-les pour continuer à l’utiliser.",
+  'bots.roomGrantsMlsPending': 'Chiffrement de l’app en attente…',
+  'bots.roomGrantsMlsSynced': 'Chiffrement de l’app synchronisé.',
   'bots.roomGrantsRequires': '{capability} nécessite {dependency}',
   'bots.upgradeCapsule': "Mettre à jour l’app",
   'bots.builderUpgradeHint': "Créez une nouvelle version pour cette app.",

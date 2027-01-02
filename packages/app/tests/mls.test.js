@@ -92,3 +92,21 @@ test('security plugin derives a stable safety number and reports identity change
   api.identityChanged({ reason: 'password-change' })
   assert.deepEqual(changes, [{ reason: 'password-change' }])
 })
+
+test('MLS operations require CoreCrypto and fail closed with a clear error', async () => {
+  const api = (await cryptoPlugin.client.context(testContext({})))(testContext({
+    auth: { session: () => ({ user_id: 'user_1' }) }
+  }))
+  await assert.rejects(
+    () => api.mlsSync.ensureKeyPackages({
+      token: 'tok',
+      clientId: 'client-web-123456',
+      fetchFn: async () => ({ ok: true, status: 200, json: async () => ({}) })
+    }),
+    (error) => error?.code === 'corecrypto_unavailable' && /CoreCrypto/.test(error.message)
+  )
+  await assert.rejects(
+    () => api.mlsSync.processPendingAdds({ roomId: 'room-1', token: 'tok', clientId: 'client-web-123456' }),
+    (error) => error?.code === 'corecrypto_unavailable' && /CoreCrypto/.test(error.message)
+  )
+})
