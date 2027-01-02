@@ -38,6 +38,9 @@
     --color-icon-inactive: var(--color-call-text);
     --color-icon-danger: var(--color-call-danger-text);
     --color-icon-accent: var(--color-call-focus-ring);
+    --color-icon-duotone: var(--color-call-duotone);
+    --color-icon-duotone-danger: var(--color-call-duotone-danger);
+    --color-icon-duotone-accent: var(--color-call-duotone-accent);
     box-shadow: var(--shadow-modal);
     overflow: hidden;
     border: 1px solid var(--color-call-control-border);
@@ -80,7 +83,7 @@
   .pip-window__actions button::after { content: ''; position: absolute; inset: -4px; }
   .pip-window__actions button:hover { background: var(--color-call-control-hover); }
   .pip-window__actions button:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
-  .pip-window__end { background: var(--color-call-danger) !important; color: var(--color-call-text); }
+  .pip-window__end { background: var(--color-call-danger) !important; color: var(--color-call-text); --color-icon-duotone: var(--color-icon-duotone-on-dark-fill); }
   @media (pointer: coarse) {
     .pip-window__actions button { width: 44px; height: 44px; }
     .pip-window__actions button::after { inset: 0; }

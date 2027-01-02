@@ -34,9 +34,12 @@
   .ui-icon--xl { width: 32px; height: 32px; }
   .ui-icon--2xl { width: 48px; height: 48px; }
   :host([animate="spin"]) .ui-icon { transform-origin: center; animation: ui-icon-spin 0.9s linear infinite; }
-  .ui-icon[data-tone="danger"] { color: var(--color-icon-danger); }
-  .ui-icon[data-tone="accent"] { color: var(--color-icon-accent); }
-  .ui-icon[data-tone="success"] { color: var(--color-icon-success); }
+  .ui-icon { --solar-secondary-color: var(--color-icon-duotone); }
+  .ui-icon[data-tone="danger"] { color: var(--color-icon-danger); --solar-secondary-color: var(--color-icon-duotone-danger); }
+  .ui-icon[data-tone="accent"] { color: var(--color-icon-accent); --solar-secondary-color: var(--color-icon-duotone-accent); }
+  .ui-icon[data-tone="success"] { color: var(--color-icon-success); --solar-secondary-color: var(--color-icon-duotone-success); }
+  .ui-icon[data-tone="warning"] { color: var(--color-icon-warning); --solar-secondary-color: var(--color-icon-duotone-warning); }
+  .ui-icon[data-tone="info"] { color: var(--color-icon-info); --solar-secondary-color: var(--color-icon-duotone-info); }
 </style>
 
 <script type="module">

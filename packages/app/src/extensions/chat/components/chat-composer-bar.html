@@ -108,8 +108,8 @@
   .composer-attachment[data-status="failed"] { box-shadow: inset 0 0 0 2px var(--color-danger); }
   .composer-attachment__thumb { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .composer-attachment__ext { position: absolute; inset-inline: 0; bottom: 4px; overflow: hidden; padding: 0 4px; color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-  .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-icon-success); }
-  .composer-attachment__state[data-status="failed"] { color: var(--color-icon-danger); }
+  .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-icon-success); --color-icon-duotone: var(--color-icon-duotone-success); }
+  .composer-attachment__state[data-status="failed"] { color: var(--color-icon-danger); --color-icon-duotone: var(--color-icon-duotone-danger); }
   .composer-attachment__status { position: absolute; inset: 0; pointer-events: none; }
   .composer-attachment__status button { pointer-events: auto; }
   .composer-attachment__progress { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: 4px; accent-color: var(--color-accent-500); }
