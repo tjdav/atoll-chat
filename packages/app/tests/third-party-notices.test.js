@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -70,6 +70,7 @@ test('generated dependency license report is present and tracked', () => {
 test('workspace manifests declare the AGPL-3.0-only license', () => {
   const manifests = ['package.json']
   for (const dir of readdirSync(new URL('../../../packages/', import.meta.url))) {
+    if (!existsSync(new URL(`../../../packages/${dir}/package.json`, import.meta.url))) continue
     manifests.push(`packages/${dir}/package.json`)
   }
   for (const manifest of manifests) {

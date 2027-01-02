@@ -1,24 +1,39 @@
 package chat.atoll.callui;
 
+import android.Manifest;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "CallUI")
+@CapacitorPlugin(
+    name = "CallUI",
+    permissions = {
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+    }
+)
 public class CallUIPlugin extends Plugin {
     private static volatile boolean foreground = false;
     private static volatile CallUIPlugin instance;
     private static JSObject pendingAction;
+    private static PluginCall pendingUnifiedPushCall;
     private static final java.util.List<JSObject> pendingDismissals = new java.util.ArrayList<>();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
     public static boolean isAppForeground() {
         return foreground;
@@ -49,6 +64,42 @@ public class CallUIPlugin extends Plugin {
                 while (pendingDismissals.size() > 20) pendingDismissals.remove(0);
             }
         } catch (Exception ignored) {}
+    }
+
+    static void deliverUnifiedPushEndpoint(String url, String p256dh, String auth, String distributor) {
+        MAIN_HANDLER.post(() -> {
+            PluginCall pending = pendingUnifiedPushCall;
+            pendingUnifiedPushCall = null;
+            JSObject result = new JSObject();
+            result.put("endpoint", url);
+            result.put("p256dh", p256dh);
+            result.put("auth", auth);
+            result.put("distributor", distributor);
+            if (pending != null) pending.resolve(result);
+            CallUIPlugin p = instance;
+            if (p != null) p.notifyListeners("unifiedPushEndpoint", result, true);
+        });
+    }
+
+    static void deliverUnifiedPushFailure(String reason) {
+        MAIN_HANDLER.post(() -> {
+            PluginCall pending = pendingUnifiedPushCall;
+            pendingUnifiedPushCall = null;
+            if (pending != null) pending.reject("UnifiedPush registration failed", reason);
+            CallUIPlugin p = instance;
+            if (p != null) {
+                JSObject detail = new JSObject();
+                detail.put("reason", reason);
+                p.notifyListeners("unifiedPushRegistrationFailed", detail, true);
+            }
+        });
+    }
+
+    static void deliverUnifiedPushUnregistered() {
+        MAIN_HANDLER.post(() -> {
+            CallUIPlugin p = instance;
+            if (p != null) p.notifyListeners("unifiedPushUnregistered", new JSObject(), true);
+        });
     }
 
     private void parseNotificationIntent(Intent intent) {
@@ -118,10 +169,110 @@ public class CallUIPlugin extends Plugin {
     public void pushAvailable(PluginCall call) {
         boolean available = false;
         try {
-            available = !com.google.firebase.FirebaseApp.getApps(getContext()).isEmpty();
+            available = !UnifiedPushBridge.distributors(getContext()).isEmpty()
+                || UnifiedPushBridge.savedDistributor(getContext()) != null;
         } catch (Exception ignored) {}
         JSObject result = new JSObject();
         result.put("available", available);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void unifiedPushStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        JSONArray distributors = new JSONArray();
+        try {
+            for (String distributor : UnifiedPushBridge.distributors(getContext())) distributors.put(distributor);
+        } catch (Exception ignored) {}
+        String saved = UnifiedPushBridge.savedDistributor(getContext());
+        result.put("available", distributors.length() > 0 || saved != null);
+        result.put("distributor", saved == null ? JSONObject.NULL : saved);
+        result.put("distributors", distributors);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void unifiedPushRegistration(PluginCall call) {
+        SharedPreferences prefs = CallNotificationManager.prefs(getContext());
+        String endpoint = prefs.getString("unifiedpush_endpoint", null);
+        String p256dh = prefs.getString("unifiedpush_p256dh", null);
+        String auth = prefs.getString("unifiedpush_auth", null);
+        String distributor = prefs.getString("unifiedpush_distributor", UnifiedPushBridge.savedDistributor(getContext()));
+        JSObject result = new JSObject();
+        if (endpoint == null || p256dh == null || auth == null) {
+            result.put("endpoint", JSONObject.NULL);
+        } else {
+            result.put("endpoint", endpoint);
+            result.put("p256dh", p256dh);
+            result.put("auth", auth);
+        }
+        result.put("distributor", distributor == null ? JSONObject.NULL : distributor);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void unifiedPushRegister(PluginCall call) {
+        String vapid = call.getString("vapidKey", null);
+        if (pendingUnifiedPushCall != null) {
+            pendingUnifiedPushCall.reject("UnifiedPush registration already in progress", "in_progress");
+        }
+        pendingUnifiedPushCall = call;
+        getActivity().runOnUiThread(() -> UnifiedPushBridge.register(getActivity(), vapid, success -> {
+            if (!success) {
+                MAIN_HANDLER.post(() -> {
+                    if (pendingUnifiedPushCall == call) {
+                        pendingUnifiedPushCall = null;
+                        call.reject("No UnifiedPush distributor selected or installed", "no_distributor");
+                    }
+                });
+            }
+        }));
+    }
+
+    @PluginMethod
+    public void pickUnifiedPushDistributor(PluginCall call) {
+        getActivity().runOnUiThread(() -> UnifiedPushBridge.pickDistributor(getActivity(), success -> {
+            JSObject result = new JSObject();
+            result.put("selected", success);
+            MAIN_HANDLER.post(() -> call.resolve(result));
+        }));
+    }
+
+    @PluginMethod
+    public void unifiedPushUnregister(PluginCall call) {
+        try {
+            UnifiedPushBridge.unregister(getContext());
+        } catch (Exception ignored) {}
+        CallNotificationManager.prefs(getContext()).edit()
+            .remove("unifiedpush_endpoint")
+            .remove("unifiedpush_p256dh")
+            .remove("unifiedpush_auth")
+            .apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void checkNotificationPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject result = new JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
         call.resolve(result);
     }
 

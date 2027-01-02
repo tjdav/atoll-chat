@@ -1432,7 +1432,7 @@ Notifications carry metadata only:
 
 #### Native Delivery
 
-Native push notification senders for iOS (APNs) and Android (FCM) extend push delivery across all supported platforms (`web`, `desktop`, `ios`, `android`).
+Native push notification senders for iOS (APNs) and Android UnifiedPush/ntfy extend push delivery across all supported platforms (`web`, `desktop`, `ios`, `unifiedpush`). FCM is not supported.
 
 #### Environment Variables
 
@@ -1443,7 +1443,7 @@ Native push notification senders for iOS (APNs) and Android (FCM) extend push de
 | `PUSH_APNS_TEAM_ID` | 10-character Team ID from Apple Developer Portal. | Unset |
 | `PUSH_APNS_BUNDLE_ID` | App bundle identifier (used as `apns-topic` header). | Unset |
 | `PUSH_APNS_USE_SANDBOX` | Connect to `api.sandbox.push.apple.com` if `true`, else `api.push.apple.com`. | `false` |
-| `PUSH_FCM_SERVICE_ACCOUNT_JSON` | File path to Google service account JSON or inline JSON string. | Unset |
+| `PUSH_NTFY_URL` | Base URL of the self-hosted ntfy server used by Android UnifiedPush. Unset disables UnifiedPush. | Unset |
 
 #### Provider Configuration & Graceful Startup
 
@@ -1480,39 +1480,6 @@ APNs notifications use HTTP/2 with JWT ES256 authentication and bundle the `aps`
 
 - **Device Token Validation**: APNs device tokens are validated locally before issuing network calls. Tokens not matching 64 hex characters are rejected immediately with a permanent failure error to prevent unnecessary round trips.
 
-#### FCM Payload Envelope
-
-FCM requests use HTTP/1.1 to the FCM HTTP v1 API (`fcm.googleapis.com`) with OAuth 2.0 bearer tokens obtained via service account authentication (scope `https://www.googleapis.com/auth/firebase.messaging`):
-
-```json
-{
-  "message": {
-    "token": "<push_token>",
-    "notification": {
-      "title": "New message",
-      "body": "New message"
-    },
-    "data": {
-      "type": "message",
-      "room_id": "<room_id>",
-      "sender_user_id": "<user_id>",
-      "encrypted_payload": "",
-      "notification_id": "<ulid>",
-      "priority": "high",
-      "collapse_key": "<room_id>",
-      "timestamp": "<ISO 8601>"
-    },
-    "android": {
-      "priority": "high",
-      "collapse_key": "<room_id>",
-      "notification": {
-        "channel_id": "messages_v2"
-      }
-    }
-  }
-}
-```
-
 #### Status Code Mapping
 
 - **410 Gone / 404 Not Found / UNREGISTERED**: Indicates invalid or expired tokens/endpoints. The subscription is deleted (`DELETE FROM push_subscriptions`).
@@ -1530,23 +1497,25 @@ FCM requests use HTTP/1.1 to the FCM HTTP v1 API (`fcm.googleapis.com`) with OAu
     "web": true,
     "desktop": true,
     "ios": true,
-    "android": true
+    "android": false,
+    "unifiedpush": true,
+    "unifiedpush_server_url": "https://ntfy.atoll.chat"
   }
 }
 ```
 
-Clients check `push_providers` on startup to determine whether native push registration should be attempted for their platform.
+Clients check `push_providers` on startup to determine whether registration should be attempted for their platform. Android clients use UnifiedPush and register a `unifiedpush` subscription whose endpoint must match `PUSH_NTFY_URL` (scheme, host and port). If `PUSH_NTFY_URL` is unset, `unifiedpush` is false and `unifiedpush_server_url` is null.
 
 #### Pre-Deployment Manual Verification Checklist
 
-Automated CI integration tests mock APNs and FCM endpoints using synthetic credentials. Before deploying to production, operators should manually verify end-to-end delivery:
+Automated CI integration tests mock APNs and Web Push endpoints using synthetic credentials. Before deploying to production, operators should manually verify end-to-end delivery:
 
-1. Obtain valid APNs `.p8` credentials from Apple Developer Console and FCM Service Account JSON from Firebase Console.
-2. Set `PUSH_ENABLED=true`, `PUSH_DELIVERY_ENABLED=true`, and provider credentials in `.env`.
-3. Start the server and confirm `push: APNs sender registered` and `push: FCM sender registered` appear in server logs.
-4. Verify `GET /api/v1/capabilities` returns `ios: true` and `android: true` in `push_providers`.
-5. Install and launch the iOS/Android client on physical devices, register push subscriptions, and send a message from another account.
-6. Confirm real-time notification alerts appear on physical mobile devices.
+1. Obtain valid APNs `.p8` credentials from Apple Developer Console, and run a self-hosted ntfy server.
+2. Set `PUSH_ENABLED=true`, `PUSH_DELIVERY_ENABLED=true`, `PUSH_NTFY_URL=https://ntfy.example.com`, and APNs credentials in `.env`.
+3. Start the server and confirm `push: APNs sender registered` and `push: UnifiedPush sender registered` appear in server logs.
+4. Verify `GET /api/v1/capabilities` returns `ios: true`, `unifiedpush: true`, and the configured `unifiedpush_server_url`.
+5. Install the ntfy distributor on Android, configure it for the same ntfy server, launch the app and register a subscription.
+6. Send a message and an incoming call from another account and confirm encrypted previews and call actions work.
 
 ## Operator CLI
 

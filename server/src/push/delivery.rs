@@ -13,7 +13,6 @@ use tracing::{info, warn};
 use crate::config::Config;
 use crate::identity::token::sender_ref_from_username_token;
 use crate::push::apns::ApnsSender;
-use crate::push::fcm::FcmSender;
 use crate::push::payload::{
     build_call_dismiss_payload, build_call_payload, build_message_payload, NotificationPayload,
 };
@@ -41,7 +40,11 @@ impl DeliveryCoordinator {
 
         let web_sender = Arc::new(WebPushSender::new(config, vapid_keys)?);
         senders.insert(platform::WEB, web_sender.clone());
-        senders.insert(platform::DESKTOP, web_sender);
+        senders.insert(platform::DESKTOP, web_sender.clone());
+        if config.push_ntfy_url.is_some() {
+            senders.insert(platform::UNIFIEDPUSH, web_sender);
+            info!("push: UnifiedPush sender registered");
+        }
 
         // APNs
         if let Some(apns) = ApnsSender::new(config)? {
@@ -55,14 +58,6 @@ impl DeliveryCoordinator {
             if partial {
                 warn!("push: APNs sender not registered (partial configuration)");
             }
-        }
-
-        // FCM
-        if let Some(fcm) = FcmSender::new(config).await? {
-            senders.insert(platform::ANDROID, Arc::new(fcm));
-            info!("push: FCM sender registered");
-        } else if config.push_fcm_service_account_json.is_some() {
-            warn!("push: FCM sender not registered (partial configuration)");
         }
 
         Ok(Self {

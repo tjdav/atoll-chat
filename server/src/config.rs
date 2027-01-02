@@ -199,7 +199,6 @@ pub struct Config {
     pub push_vapid_public_key: String,
     pub push_vapid_private_key: String,
     pub push_vapid_subject: Option<String>,
-    pub push_gateway_url: Option<String>,
     pub push_delivery_enabled: bool,
     pub push_suppression_window_secs: u64,
     pub push_delivery_timeout_secs: u64,
@@ -211,7 +210,8 @@ pub struct Config {
     pub push_apns_bundle_id: Option<String>,
     pub push_apns_use_sandbox: bool,
 
-    pub push_fcm_service_account_json: Option<String>,
+    /// Self-hosted ntfy server advertised for UnifiedPush and allowed for endpoints.
+    pub push_ntfy_url: Option<String>,
 }
 
 /// Enforces the C2SP startup invariant: at least the smallest bucket (plus its
@@ -1365,10 +1365,6 @@ impl Config {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
 
-        let push_gateway_url = env::var("PUSH_GATEWAY_URL")
-            .ok()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
 
         let push_delivery_enabled = env::var("PUSH_DELIVERY_ENABLED")
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
@@ -1417,10 +1413,20 @@ impl Config {
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
             .unwrap_or(false);
 
-        let push_fcm_service_account_json = env::var("PUSH_FCM_SERVICE_ACCOUNT_JSON")
+        let push_ntfy_url = env::var("PUSH_NTFY_URL")
             .ok()
-            .map(|s| s.trim().to_string())
+            .map(|s| s.trim().trim_end_matches('/').to_string())
             .filter(|s| !s.is_empty());
+        if let Some(ref ntfy_url) = push_ntfy_url {
+            let parsed = url::Url::parse(ntfy_url)
+                .map_err(|e| anyhow::anyhow!("Invalid PUSH_NTFY_URL: {e}"))?;
+            if !matches!(parsed.scheme(), "https" | "http") || parsed.host_str().is_none() {
+                anyhow::bail!("Invalid PUSH_NTFY_URL: must be an absolute http(s) URL");
+            }
+            if app_env == "production" && parsed.scheme() != "https" {
+                anyhow::bail!("Invalid PUSH_NTFY_URL: production requires https");
+            }
+        }
 
         if push_enabled {
             let pub_auto = push_vapid_public_key == "auto";
@@ -1591,7 +1597,6 @@ impl Config {
             push_vapid_public_key,
             push_vapid_private_key,
             push_vapid_subject,
-            push_gateway_url,
             push_delivery_enabled,
             push_suppression_window_secs,
             push_delivery_timeout_secs,
@@ -1601,7 +1606,7 @@ impl Config {
             push_apns_team_id,
             push_apns_bundle_id,
             push_apns_use_sandbox,
-            push_fcm_service_account_json,
+            push_ntfy_url,
         })
     }
 
@@ -1777,7 +1782,6 @@ impl Config {
             push_vapid_public_key: "auto".to_string(),
             push_vapid_private_key: "auto".to_string(),
             push_vapid_subject: None,
-            push_gateway_url: None,
             push_delivery_enabled: true,
             push_suppression_window_secs: 30,
             push_delivery_timeout_secs: 10,
@@ -1787,7 +1791,7 @@ impl Config {
             push_apns_team_id: None,
             push_apns_bundle_id: None,
             push_apns_use_sandbox: false,
-            push_fcm_service_account_json: None,
+            push_ntfy_url: None,
         }
     }
 }

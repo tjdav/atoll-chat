@@ -3,7 +3,6 @@ ext {
     androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.0'
     androidxJunitVersion = project.hasProperty('androidxJunitVersion') ? rootProject.ext.androidxJunitVersion : '1.2.1'
     androidxEspressoCoreVersion = project.hasProperty('androidxEspressoCoreVersion') ? rootProject.ext.androidxEspressoCoreVersion : '3.6.1'
-    firebaseMessagingVersion = project.hasProperty('firebaseMessagingVersion') ? rootProject.ext.firebaseMessagingVersion : '24.1.0'
 }
 
 buildscript {
@@ -16,10 +15,12 @@ buildscript {
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
     }
 }
 
 apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
 
 android {
     namespace "chat.atoll.callui"
@@ -53,10 +54,19 @@ repositories {
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':capacitor-android')
-    implementation project(':capacitor-push-notifications')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.core:core:1.15.0"
-    implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
+    implementation "org.unifiedpush.android:connector:3.3.6"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.20"
+}
+
+configurations.configureEach {
+    resolutionStrategy {
+        force 'com.google.crypto.tink:tink-android:1.24.0'
+        dependencySubstitution {
+            substitute module('com.google.crypto.tink:tink') using module('com.google.crypto.tink:tink-android:1.24.0')
+        }
+    }
 }
 
 // Native ringtone/notification WAVs are generated from the canonical web

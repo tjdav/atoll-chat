@@ -5,7 +5,7 @@ pub mod platform {
     pub const WEB: &str = "web";
     pub const DESKTOP: &str = "desktop";
     pub const IOS: &str = "ios";
-    pub const ANDROID: &str = "android";
+    pub const UNIFIEDPUSH: &str = "unifiedpush";
 }
 
 use crate::config::Config;

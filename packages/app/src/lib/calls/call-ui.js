@@ -23,6 +23,17 @@ export async function nativePushAvailable() {
   }
 }
 
+export async function pickUnifiedPushDistributor() {
+  const plugin = nativeCallUI()
+  if (!plugin?.pickUnifiedPushDistributor) return false
+  try {
+    const result = await plugin.pickUnifiedPushDistributor()
+    return Boolean(result?.selected)
+  } catch {
+    return false
+  }
+}
+
 export async function configureNativeCallUI(serverUrl) {
   const plugin = nativeCallUI()
   if (!plugin?.configure || !serverUrl) return false

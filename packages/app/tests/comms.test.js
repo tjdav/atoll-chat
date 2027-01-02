@@ -251,11 +251,20 @@ test('native push registration posts the device token to the subscriptions endpo
     Capacitor: {
       getPlatform: () => 'android',
       Plugins: {
-        PushNotifications: {
-          requestPermissions: async () => ({ receive: 'granted' }),
-          register: async () => {
-            queueMicrotask(() => listeners.get('registration')?.({ value: 'token-123' }))
-          },
+        CallUI: {
+          pushAvailable: async () => ({ available: true }),
+          unifiedPushStatus: async () => ({ available: true, distributor: 'io.heckel.ntfy', distributors: ['io.heckel.ntfy'] }),
+          unifiedPushRegistration: async () => null,
+          unifiedPushRegister: async () => ({
+            endpoint: 'https://ntfy.atoll.chat/up/token-123',
+            p256dh: 'key-123',
+            auth: 'auth-123',
+            distributor: 'io.heckel.ntfy'
+          }),
+          unifiedPushUnregister: async () => {},
+          requestNotificationPermission: async () => ({ granted: true }),
+          configure: async () => {},
+          getPreviewKey: async () => ({ publicKey: 'preview-key' }),
           addListener: (name, callback) => {
             listeners.set(name, callback)
             return { remove: () => listeners.delete(name) }
@@ -272,10 +281,15 @@ test('native push registration posts the device token to the subscriptions endpo
     assert.equal(row.id, 'sub-1')
     assert.equal(calls[0].url, '/api/v1/users/me/push-subscriptions')
     const body = JSON.parse(calls[0].options.body)
-    assert.equal(body.platform, 'android')
-    assert.equal(body.push_token, 'token-123')
+    assert.equal(body.platform, 'unifiedpush')
+    assert.equal(body.endpoint, 'https://ntfy.atoll.chat/up/token-123')
+    assert.equal(body.p256dh, 'key-123')
+    assert.equal(body.auth, 'auth-123')
     assert.equal(api.permission(), 'granted')
-    assert.deepEqual(await api.subscription(), { endpoint: 'token-123', platform: 'android' })
+    assert.deepEqual(await api.subscription(), {
+      endpoint: 'https://ntfy.atoll.chat/up/token-123',
+      platform: 'unifiedpush'
+    })
 
     await api.unsubscribe()
     assert.equal(calls[1].url, '/api/v1/users/me/push-subscriptions/sub-1')

@@ -1,0 +1,10 @@
+Atoll Chat is an end-to-end encrypted, self-hostable messaging and calling app.
+
+- Encrypted rooms, direct messages, attachments, voice messages and calls
+- Multi-device sync and device linking
+- Self-hosted Atoll server instances
+- Background notifications through UnifiedPush and a self-hosted ntfy server
+- On-device voice enhancement with GigaEdge Enhance
+- No ads, analytics or Google Play Services
+
+Atoll Chat is free software under the GNU Affero General Public License v3.0.

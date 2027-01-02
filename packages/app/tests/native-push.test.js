@@ -11,7 +11,12 @@ import {
   onNativePushEvent,
   readNativePushState,
   requestNativeToken,
-  writeNativePushState
+  writeNativePushState,
+  unifiedPushRegistration,
+  registerUnifiedPush,
+  unregisterUnifiedPush,
+  requestAndroidNotificationPermission,
+  checkAndroidNotificationPermission
 } from '../src/lib/push/native-push.js'
 
 const memoryStorage = () => {
@@ -44,14 +49,22 @@ const fakePlugin = ({ receive = 'granted', token = 'tok-1', fail = false } = {})
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-test('nativePushTarget only resolves on Capacitor ios/android with the plugin', () => {
+test('nativePushTarget resolves Android UnifiedPush and iOS APNs plugins', () => {
   assert.equal(nativePushTarget(null), null)
   assert.equal(nativePushTarget({ getPlatform: () => 'web', Plugins: {} }), null)
   assert.equal(nativePushTarget({ getPlatform: () => 'ios', Plugins: {} }), null)
-  const plugin = {}
-  assert.deepEqual(nativePushTarget({ getPlatform: () => 'android', Plugins: { PushNotifications: plugin } }), {
+  assert.equal(nativePushTarget({ getPlatform: () => 'android', Plugins: { PushNotifications: {} } }), null)
+  const callUI = { unifiedPushStatus: async () => ({ available: true }) }
+  assert.deepEqual(nativePushTarget({ getPlatform: () => 'android', Plugins: { CallUI: callUI } }), {
     platform: 'android',
-    plugin
+    plugin: callUI,
+    transport: 'unifiedpush'
+  })
+  const apns = {}
+  assert.deepEqual(nativePushTarget({ getPlatform: () => 'ios', Plugins: { PushNotifications: apns } }), {
+    platform: 'ios',
+    plugin: apns,
+    transport: 'apns'
   })
 })
 
@@ -112,6 +125,59 @@ test('the subscription body keeps the push token and device fields', () => {
       browser_id: null
     }
   )
+})
+
+test('unifiedpush subscription body carries endpoint and encryption keys', () => {
+  assert.deepEqual(
+    nativeSubscriptionBody({
+      platform: 'unifiedpush',
+      token: 'https://ntfy.example/up/abc',
+      endpoint: 'https://ntfy.example/up/abc',
+      p256dh: 'key-1',
+      auth: 'auth-1',
+      notificationPreviewKey: 'pk'
+    }),
+    {
+      platform: 'unifiedpush',
+      endpoint: 'https://ntfy.example/up/abc',
+      p256dh: 'key-1',
+      auth: 'auth-1',
+      notification_preview_key: 'pk',
+      notification_previews_enabled: true,
+      device_id: null,
+      user_agent: null,
+      browser_id: null
+    }
+  )
+})
+
+test('UnifiedPush registration helpers use the native CallUI methods', async () => {
+  const plugin = {
+    unifiedPushRegistration: async () => ({
+      endpoint: 'https://ntfy.example/up/abc',
+      p256dh: 'key-1',
+      auth: 'auth-1',
+      distributor: 'io.heckel.ntfy'
+    }),
+    unifiedPushRegister: async ({ vapidKey }) => {
+      assert.equal(vapidKey, 'vapid')
+      return {
+        endpoint: 'https://ntfy.example/up/new',
+        p256dh: 'key-2',
+        auth: 'auth-2',
+        distributor: 'io.heckel.ntfy'
+      }
+    },
+    unifiedPushUnregister: async () => { plugin.unregistered = true },
+    requestNotificationPermission: async () => ({ granted: true }),
+    checkNotificationPermission: async () => ({ granted: false })
+  }
+  assert.equal((await unifiedPushRegistration(plugin)).p256dh, 'key-1')
+  assert.equal((await registerUnifiedPush(plugin, 'vapid')).endpoint, 'https://ntfy.example/up/new')
+  await unregisterUnifiedPush(plugin)
+  assert.equal(plugin.unregistered, true)
+  assert.equal(await requestAndroidNotificationPermission(plugin), true)
+  assert.equal(await checkAndroidNotificationPermission(plugin), 'default')
 })
 
 test('nativePushPermission maps plugin permission states without prompting', async () => {

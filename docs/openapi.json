@@ -22074,17 +22074,28 @@
           "web",
           "desktop",
           "ios",
-          "android"
+          "android",
+          "unifiedpush"
         ],
         "properties": {
           "android": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Deprecated: FCM support has been removed from Android clients."
           },
           "desktop": {
             "type": "boolean"
           },
           "ios": {
             "type": "boolean"
+          },
+          "unifiedpush": {
+            "type": "boolean"
+          },
+          "unifiedpush_server_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "web": {
             "type": "boolean"

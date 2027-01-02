@@ -37,7 +37,7 @@
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
     "capacitor:sync:before": "node scripts/sync-sound-assets.mjs && node scripts/sync-gigaedge-native.mjs",
-    "capacitor:sync:after": "trapeze run trapeze.yml -y && node scripts/configure-ios-notification-extension.mjs && node scripts/configure-android-google-services.mjs",
+    "capacitor:sync:after": "trapeze run trapeze.yml -y && node scripts/configure-ios-notification-extension.mjs && node scripts/configure-android-fdroid.mjs",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },
   "dependencies": {

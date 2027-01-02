@@ -1,0 +1,5 @@
+Initial F-Droid release.
+
+- UnifiedPush / ntfy notifications without Firebase
+- Source-built GigaEdge voice enhancement for calls, sessions and recordings
+- Self-hosted ntfy configuration supplied by each Atoll server instance

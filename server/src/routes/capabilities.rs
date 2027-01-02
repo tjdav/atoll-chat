@@ -35,7 +35,10 @@ pub struct PushProvidersCapability {
     pub web: bool,
     pub desktop: bool,
     pub ios: bool,
+    /// Deprecated: FCM support has been removed from Android clients.
     pub android: bool,
+    pub unifiedpush: bool,
+    pub unifiedpush_server_url: Option<String>,
 }
 
 impl Default for PushProvidersCapability {
@@ -45,6 +48,8 @@ impl Default for PushProvidersCapability {
             desktop: false,
             ios: false,
             android: false,
+            unifiedpush: false,
+            unifiedpush_server_url: None,
         }
     }
 }
@@ -237,7 +242,13 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
             web: has("web"),
             desktop: has("desktop"),
             ios: has("ios"),
-            android: has("android"),
+            android: false,
+            unifiedpush: has("unifiedpush"),
+            unifiedpush_server_url: if has("unifiedpush") {
+                state.config.push_ntfy_url.clone()
+            } else {
+                None
+            },
         }
     } else {
         PushProvidersCapability::default()

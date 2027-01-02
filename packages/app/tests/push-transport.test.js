@@ -402,28 +402,54 @@ test('push status reflects server and provider availability', async () => {
 })
 
 const withNativePushGlobals = async (run, {
-  capability = { push_enabled: true, push_providers: { android: true } },
+  capability = {
+    push_enabled: true,
+    push_providers: {
+      unifiedpush: true,
+      unifiedpush_server_url: 'https://ntfy.example',
+      android: false
+    }
+  },
   pluginOverrides = {},
-  disable = false
+  disable = false,
+  registration = null
 } = {}) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const storage = new Map()
   if (disable) storage.set('atoll_push_disabled', '1')
   const calls = { permission: 0, register: 0, unregister: 0, refresh: 0 }
   const listeners = new Map()
+  let currentRegistration = registration
   const plugin = {
-    checkPermissions: async () => ({ receive: calls.permission === 0 ? 'prompt' : 'granted' }),
-    requestPermissions: async () => {
-      calls.permission += 1
-      return { receive: 'granted' }
-    },
-    register: async () => {
+    configure: async () => {},
+    getPreviewKey: async () => ({ publicKey: 'preview-key' }),
+    pushAvailable: async () => ({ available: true }),
+    unifiedPushStatus: async () => ({
+      available: true,
+      distributor: 'io.heckel.ntfy',
+      distributors: ['io.heckel.ntfy']
+    }),
+    unifiedPushRegistration: async () => currentRegistration,
+    unifiedPushRegister: async () => {
       calls.register += 1
-      queueMicrotask(() => listeners.get('registration')?.({ value: 'fcm-token-1' }))
+      currentRegistration = {
+        endpoint: 'https://ntfy.example/up/token-1',
+        p256dh: 'p256dh-1',
+        auth: 'auth-1',
+        distributor: 'io.heckel.ntfy'
+      }
+      return currentRegistration
     },
-    unregister: async () => { calls.unregister += 1 },
-    refresh: async () => { calls.refresh += 1 },
-    createChannel: async () => true,
+    unifiedPushUnregister: async () => {
+      calls.unregister += 1
+      currentRegistration = null
+    },
+    pickUnifiedPushDistributor: async () => ({ selected: true }),
+    checkNotificationPermission: async () => ({ granted: calls.permission > 0 }),
+    requestNotificationPermission: async () => {
+      calls.permission += 1
+      return { granted: true }
+    },
     addListener: (name, callback) => {
       listeners.set(name, callback)
       return { remove: () => listeners.delete(name) }
@@ -431,7 +457,7 @@ const withNativePushGlobals = async (run, {
     ...pluginOverrides
   }
   globalThis.window = {
-    Capacitor: { getPlatform: () => 'android', Plugins: { PushNotifications: plugin } }
+    Capacitor: { getPlatform: () => 'android', Plugins: { CallUI: plugin } }
   }
   globalThis.localStorage = {
     getItem: (key) => storage.has(key) ? storage.get(key) : null,
@@ -449,7 +475,14 @@ const withNativePushGlobals = async (run, {
     })
   }
   try {
-    return await run({ calls, storage, fetchCalls, listeners })
+    return await run({
+      calls,
+      storage,
+      fetchCalls,
+      listeners,
+      plugin,
+      setRegistration: (next) => { currentRegistration = next }
+    })
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
     else delete globalThis.window
@@ -462,13 +495,17 @@ test('native push opt-out prevents automatic registration and disable persists i
   await withNativePushGlobals(async ({ calls, storage, fetchCalls }) => {
     const api = (await pushPlugin.client.context(testContext({})))(testContext({
       auth: { getToken: () => 'token-1' },
-      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
+      capabilities: { get: async () => ({
+        push_enabled: true,
+        push_providers: { unifiedpush: true, unifiedpush_server_url: 'https://ntfy.example', android: false }
+      }) }
     }))
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(calls.permission, 0)
     assert.equal(fetchCalls.length, 0)
     assert.equal(storage.get('atoll_push_disabled'), '1')
     assert.equal((await api.status()).optOut, true)
+    assert.equal((await api.status()).serverUrl, 'https://ntfy.example')
 
     const result = await api.subscribe()
     assert.equal(result.id, 'sub-native-1')
@@ -476,7 +513,11 @@ test('native push opt-out prevents automatic registration and disable persists i
     assert.equal(calls.permission, 1)
     assert.equal(calls.register, 1)
     assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions')
-    assert.equal(JSON.parse(fetchCalls[0].options.body).push_token, 'fcm-token-1')
+    const body = JSON.parse(fetchCalls[0].options.body)
+    assert.equal(body.platform, 'unifiedpush')
+    assert.equal(body.endpoint, 'https://ntfy.example/up/token-1')
+    assert.equal(body.p256dh, 'p256dh-1')
+    assert.equal(body.auth, 'auth-1')
     assert.equal((await api.status()).kind, 'enabled')
 
     assert.equal(await api.unsubscribe(), true)
@@ -487,28 +528,38 @@ test('native push opt-out prevents automatic registration and disable persists i
   }, { disable: true })
 })
 
-test('native push reports missing build config and disabled server providers', async () => {
+test('native push reports missing distributor and disabled server providers', async () => {
   await withNativePushGlobals(async ({ calls, fetchCalls }) => {
-    // Missing Firebase configuration makes CallUI.pushAvailable() false.
-    globalThis.window.Capacitor.Plugins.CallUI = { pushAvailable: async () => ({ available: false }) }
     const api = (await pushPlugin.client.context(testContext({})))(testContext({
       auth: { getToken: () => null },
-      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
+      capabilities: { get: async () => ({
+        push_enabled: true,
+        push_providers: { unifiedpush: true, unifiedpush_server_url: 'https://ntfy.example' }
+      }) }
     }))
     const status = await api.status()
     assert.equal(status.kind, 'unavailable')
-    assert.equal(status.providerReason, 'native-unavailable')
+    assert.equal(status.providerReason, 'no-distributor')
+    assert.equal(status.serverUrl, 'https://ntfy.example')
     assert.equal(await api.subscribe(), null)
     assert.equal(calls.register, 0)
     assert.equal(fetchCalls.length, 0)
 
-    delete globalThis.window.Capacitor.Plugins.CallUI
     const providerOff = (await pushPlugin.client.context(testContext({})))(testContext({
-      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: false } }) }
+      capabilities: { get: async () => ({
+        push_enabled: true,
+        push_providers: { unifiedpush: false, unifiedpush_server_url: 'https://ntfy.example' }
+      }) }
     }))
     const offStatus = await providerOff.status()
     assert.equal(offStatus.kind, 'unavailable')
     assert.equal(offStatus.providerReason, 'provider-unavailable')
+  }, {
+    pluginOverrides: {
+      pushAvailable: async () => ({ available: false }),
+      unifiedPushStatus: async () => ({ available: false, distributor: null, distributors: [] }),
+      unifiedPushRegistration: async () => null
+    }
   })
 })
 
@@ -566,81 +617,90 @@ test('the mark-read notification action forwards the room to chat', async () => 
 })
 
 
-test('native startup reconciles an existing subscription with the current preview key', async () => {
+test('native startup reconciles an existing UnifiedPush subscription with the current preview key', async () => {
   await withNativePushGlobals(async ({ calls, storage, fetchCalls }) => {
     storage.set('atoll_native_push', JSON.stringify({
-      token: 'existing-fcm-token',
-      platform: 'android',
+      token: 'https://ntfy.example/up/existing',
+      platform: 'unifiedpush',
       subscriptionId: 'sub-old'
     }))
-    globalThis.window.Capacitor.Plugins.CallUI = {
-      configure: async () => {},
-      getPreviewKey: async () => ({ publicKey: 'fresh-preview-key' })
-    }
-    try {
-      let prefersPreviews = false
-      ;(await pushPlugin.client.context(testContext({})))(testContext({
-        preferences: {
-          get: (key) => (key === 'app:notificationPreviews' ? prefersPreviews : null),
-          ready: async () => {},
-          subscribe: () => () => {}
-        },
-        auth: { getToken: () => 'token-1' }
-      }))
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      assert.equal(calls.register, 0, 'existing token is reused instead of requesting a new one')
-      assert.equal(fetchCalls.length, 1)
-      assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions')
-      const body = JSON.parse(fetchCalls[0].options.body)
-      assert.equal(body.platform, 'android')
-      assert.equal(body.push_token, 'existing-fcm-token')
-      assert.equal(body.notification_preview_key, 'fresh-preview-key')
-      assert.equal(body.notification_previews_enabled, false)
-      assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
-    } finally {
-      delete globalThis.window.Capacitor.Plugins.CallUI
+    let prefersPreviews = false
+    ;(await pushPlugin.client.context(testContext({})))(testContext({
+      preferences: {
+        get: (key) => (key === 'app:notificationPreviews' ? prefersPreviews : null),
+        ready: async () => {},
+        subscribe: () => () => {}
+      },
+      auth: { getToken: () => 'token-1' }
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    assert.equal(calls.register, 0, 'existing registration is reused instead of registering again')
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions')
+    const body = JSON.parse(fetchCalls[0].options.body)
+    assert.equal(body.platform, 'unifiedpush')
+    assert.equal(body.endpoint, 'https://ntfy.example/up/existing')
+    assert.equal(body.p256dh, 'p256dh-existing')
+    assert.equal(body.auth, 'auth-existing')
+    assert.equal(body.notification_preview_key, 'preview-key')
+    assert.equal(body.notification_previews_enabled, false)
+    assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
+  }, {
+    registration: {
+      endpoint: 'https://ntfy.example/up/existing',
+      p256dh: 'p256dh-existing',
+      auth: 'auth-existing',
+      distributor: 'io.heckel.ntfy'
     }
   })
 })
 
 
-test('native token rotation revokes the old row and re-registers the new token', async () => {
-  await withNativePushGlobals(async ({ storage, fetchCalls, listeners }) => {
+test('UnifiedPush endpoint rotation revokes the old row and re-registers the new endpoint', async () => {
+  await withNativePushGlobals(async ({ storage, fetchCalls, listeners, setRegistration }) => {
     storage.set('atoll_native_push', JSON.stringify({
-      token: 'old-fcm-token',
-      platform: 'android',
+      token: 'https://ntfy.example/up/old',
+      platform: 'unifiedpush',
       subscriptionId: 'sub-old'
     }))
-    globalThis.window.Capacitor.Plugins.CallUI = {
-      configure: async () => {},
-      getPreviewKey: async () => ({ publicKey: 'preview-key' })
-    }
-    try {
-      ;(await pushPlugin.client.context(testContext({})))(testContext({
-        preferences: {
-          get: () => true,
-          ready: async () => {},
-          subscribe: () => () => {}
-        },
-        auth: { getToken: () => 'token-1' }
-      }))
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      fetchCalls.length = 0
-      const registration = listeners.get('registration')
-      assert.equal(typeof registration, 'function')
-      registration({ value: 'new-fcm-token' })
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions/sub-native-1')
-      assert.equal(fetchCalls[0].options.method, 'DELETE')
-      assert.equal(fetchCalls[1].url, '/api/v1/users/me/push-subscriptions')
-      assert.equal(fetchCalls[1].options.method, 'POST')
-      const body = JSON.parse(fetchCalls[1].options.body)
-      assert.equal(body.push_token, 'new-fcm-token')
-      assert.equal(body.notification_preview_key, 'preview-key')
-      assert.equal(JSON.parse(storage.get('atoll_native_push')).token, 'new-fcm-token')
-      assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
-    } finally {
-      delete globalThis.window.Capacitor.Plugins.CallUI
+    ;(await pushPlugin.client.context(testContext({})))(testContext({
+      preferences: {
+        get: () => true,
+        ready: async () => {},
+        subscribe: () => () => {}
+      },
+      auth: { getToken: () => 'token-1' }
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    fetchCalls.length = 0
+    setRegistration({
+      endpoint: 'https://ntfy.example/up/new',
+      p256dh: 'p256dh-new',
+      auth: 'auth-new',
+      distributor: 'io.heckel.ntfy'
+    })
+    const endpointListener = listeners.get('unifiedPushEndpoint')
+    assert.equal(typeof endpointListener, 'function')
+    endpointListener({ endpoint: 'https://ntfy.example/up/new' })
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions/sub-native-1')
+    assert.equal(fetchCalls[0].options.method, 'DELETE')
+    assert.equal(fetchCalls[1].url, '/api/v1/users/me/push-subscriptions')
+    assert.equal(fetchCalls[1].options.method, 'POST')
+    const body = JSON.parse(fetchCalls[1].options.body)
+    assert.equal(body.platform, 'unifiedpush')
+    assert.equal(body.endpoint, 'https://ntfy.example/up/new')
+    assert.equal(body.p256dh, 'p256dh-new')
+    assert.equal(body.auth, 'auth-new')
+    assert.equal(body.notification_preview_key, 'preview-key')
+    assert.equal(JSON.parse(storage.get('atoll_native_push')).token, 'https://ntfy.example/up/new')
+    assert.equal(JSON.parse(storage.get('atoll_native_push')).subscriptionId, 'sub-native-1')
+  }, {
+    registration: {
+      endpoint: 'https://ntfy.example/up/old',
+      p256dh: 'p256dh-old',
+      auth: 'auth-old',
+      distributor: 'io.heckel.ntfy'
     }
   })
 })

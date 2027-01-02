@@ -15,7 +15,12 @@ export default definePlugin({
         onNativePushEvent,
         readNativePushState,
         requestNativeToken,
-        writeNativePushState
+        writeNativePushState,
+        unifiedPushRegistration,
+        registerUnifiedPush,
+        unregisterUnifiedPush,
+        checkAndroidNotificationPermission,
+        requestAndroidNotificationPermission
       } = await import('../lib/push/native-push.js')
       const { getActiveInstance } = await import('../lib/instance.js')
       const {
@@ -93,20 +98,22 @@ export default definePlugin({
               instanceContext.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(roomId) })
             })).catch(() => {})
           }
-          onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
-            const data = action?.notification?.data ?? {}
-            if (!data.room_id) return
-            instanceContext.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(data.room_id) })
-          })
-          onNativePushEvent(target.plugin, 'pushNotificationReceived', (notification) => {
-            const data = notification?.data ?? {}
-            instanceContext.notificationRouter.show({
-              title: notification?.title ?? 'Atoll Chat',
-              body: notification?.body ?? '',
-              roomId: data.room_id,
-              category: data.type === 'call' ? 'call' : 'message'
+          if (target.transport === 'apns') {
+            onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
+              const data = action?.notification?.data ?? {}
+              if (!data.room_id) return
+              instanceContext.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(data.room_id) })
             })
-          })
+            onNativePushEvent(target.plugin, 'pushNotificationReceived', (notification) => {
+              const data = notification?.data ?? {}
+              instanceContext.notificationRouter.show({
+                title: notification?.title ?? 'Atoll Chat',
+                body: notification?.body ?? '',
+                roomId: data.room_id,
+                category: data.type === 'call' ? 'call' : 'message'
+              })
+            })
+          }
         }
         const initializeNative = () => {
           const target = nativeTarget()
@@ -335,27 +342,45 @@ export default definePlugin({
           })
         }
 
+        const unifiedPushServerUrl = async () => {
+          const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
+          return capabilities?.push_providers?.unifiedpush_server_url ?? null
+        }
+
         const providerStatus = async () => {
           const target = nativeTarget()
           const platform = target ? target.platform : (webPushSupported() ? 'web' : null)
-          if (!platform) return { available: false, platform: null, reason: 'unsupported', vapidKey: null }
+          if (!platform) return { available: false, platform: null, reason: 'unsupported', vapidKey: null, serverUrl: null }
           const capabilities = await Promise.resolve(instanceContext.capabilities.get()).catch(() => null)
           if (capabilities?.push_enabled === false) {
-            return { available: false, platform, reason: 'server-disabled', vapidKey: null }
+            return { available: false, platform, reason: 'server-disabled', vapidKey: null, serverUrl: null }
           }
           const providers = capabilities?.push_providers
-          if (providers && typeof providers === 'object' && providers[platform] === false) {
-            return { available: false, platform, reason: 'provider-unavailable', vapidKey: null }
+          const providerKey = target?.transport === 'unifiedpush' ? 'unifiedpush' : platform
+          if (providers && typeof providers === 'object' && providers[providerKey] === false) {
+            return { available: false, platform, reason: 'provider-unavailable', vapidKey: null, serverUrl: providers?.unifiedpush_server_url ?? null }
           }
           if (target) {
             if (!(await nativePushAvailable())) {
-              return { available: false, platform, reason: 'native-unavailable', vapidKey: null }
+              return {
+                available: false,
+                platform,
+                reason: target.transport === 'unifiedpush' ? 'no-distributor' : 'native-unavailable',
+                vapidKey: target.transport === 'unifiedpush' ? (capabilities?.push_vapid_public_key ?? null) : null,
+                serverUrl: providers?.unifiedpush_server_url ?? null
+              }
             }
-            return { available: true, platform, reason: null, vapidKey: null }
+            return {
+              available: true,
+              platform,
+              reason: null,
+              vapidKey: target.transport === 'unifiedpush' ? (capabilities?.push_vapid_public_key ?? null) : null,
+              serverUrl: providers?.unifiedpush_server_url ?? null
+            }
           }
           const vapidKey = capabilities?.push_vapid_public_key ?? null
-          if (!vapidKey) return { available: false, platform, reason: 'provider-unavailable', vapidKey: null }
-          return { available: true, platform, reason: null, vapidKey }
+          if (!vapidKey) return { available: false, platform, reason: 'provider-unavailable', vapidKey: null, serverUrl: null }
+          return { available: true, platform, reason: null, vapidKey, serverUrl: null }
         }
 
         const api = {
@@ -382,11 +407,23 @@ export default definePlugin({
             const target = nativeTarget()
             let permission = 'denied'
             if (provider.platform === 'web') permission = webPermission()
-            else if (target) {
+            else if (target?.transport === 'unifiedpush') {
+              permission = await checkAndroidNotificationPermission(target.plugin)
+              if (readNativePushState(nativeStorage())?.token) permission = 'granted'
+            } else if (target) {
               permission = (await nativePushPermission(target.plugin)) ??
                 (readNativePushState(nativeStorage())?.token ? 'granted' : 'default')
             }
             const current = provider.platform ? await api.subscription().catch(() => null) : null
+            let serverMismatch = false
+            if (target?.transport === 'unifiedpush' && provider.serverUrl) {
+              const registration = await unifiedPushRegistration(target.plugin)
+              if (registration?.endpoint) {
+                try {
+                  serverMismatch = new URL(registration.endpoint).origin !== new URL(provider.serverUrl).origin
+                } catch {}
+              }
+            }
             let kind = 'disabled'
             if (!provider.platform || provider.reason === 'unsupported') kind = 'unsupported'
             else if (!provider.available) kind = 'unavailable'
@@ -399,6 +436,8 @@ export default definePlugin({
               platform: provider.platform,
               providerAvailable: provider.available,
               providerReason: provider.reason,
+              serverUrl: provider.serverUrl,
+              serverMismatch,
               permission,
               subscribed: Boolean(current),
               optOut: readOptOut(),
@@ -408,12 +447,17 @@ export default definePlugin({
 
           supported,
 
-          permission: () => {
-            if (nativeTarget()) return readNativePushState(nativeStorage())?.token ? 'granted' : 'default'
+          permission() {
+            const target = nativeTarget()
+            if (target) return readNativePushState(nativeStorage())?.token ? 'granted' : 'default'
             return webPermission()
           },
 
           async requestPermission() {
+            const target = nativeTarget()
+            if (target?.transport === 'unifiedpush') {
+              return (await requestAndroidNotificationPermission(target.plugin)) ? 'granted' : 'denied'
+            }
             if (!globalThis.Notification) return 'denied'
             return globalThis.Notification.requestPermission()
           },
@@ -440,6 +484,51 @@ export default definePlugin({
             const target = nativeTarget()
             if (target) {
               try {
+                if (target.transport === 'unifiedpush') {
+                  const granted = await requestAndroidNotificationPermission(target.plugin)
+                  if (!granted) {
+                    lastError = 'permission-denied'
+                    notifyStatus()
+                    return null
+                  }
+                  await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+                  const notificationPreviewKey = await ensureNotificationPreviewKey()
+                  const vapidKey = provider.vapidKey ?? await api.vapidKey()
+                  let registration = await unifiedPushRegistration(target.plugin)
+                  if (!registration) {
+                    registration = await registerUnifiedPush(target.plugin, vapidKey)
+                  }
+                  const response = await fetch('/api/v1/users/me/push-subscriptions', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', ...authHeaders() },
+                    body: JSON.stringify(nativeSubscriptionBody({
+                      platform: 'unifiedpush',
+                      token: registration.endpoint,
+                      endpoint: registration.endpoint,
+                      p256dh: registration.p256dh,
+                      auth: registration.auth,
+                      notificationPreviewKey,
+                      notificationPreviewsEnabled: instanceContext.preferences.get('app:notificationPreviews') !== false,
+                      deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                      userAgent: globalThis.navigator?.userAgent ?? null
+                    }))
+                  })
+                  if (!response.ok) {
+                    const body = await response.json().catch(() => ({}))
+                    const failure = new Error(body?.error || `Push subscription failed with ${response.status}`)
+                    failure.status = response.status
+                    throw failure
+                  }
+                  const row = await response.json().catch(() => ({}))
+                  writeNativePushState(nativeStorage(), {
+                    token: registration.endpoint,
+                    platform: 'unifiedpush',
+                    subscriptionId: row.id ?? null
+                  })
+                  lastError = null
+                  notifyStatus()
+                  return row
+                }
                 const deviceToken = await requestNativeToken(target.plugin)
                 if (!deviceToken) {
                   const denied = await nativePushPermission(target.plugin)
@@ -533,7 +622,9 @@ export default definePlugin({
                   headers: authHeaders()
                 }).catch(() => {})
               }
-              if (typeof target.plugin?.unregister === 'function') {
+              if (target.transport === 'unifiedpush') {
+                await unregisterUnifiedPush(target.plugin)
+              } else if (typeof target.plugin?.unregister === 'function') {
                 await Promise.resolve(target.plugin.unregister()).catch(() => {})
               }
               const removed = Boolean(current)
@@ -584,7 +675,12 @@ export default definePlugin({
             const target = nativeTarget()
             if (target) {
               const current = readNativePushState(nativeStorage())
-              return current ? { endpoint: current.token, platform: current.platform } : null
+              if (current?.token) return { endpoint: current.token, platform: current.platform }
+              if (target.transport === 'unifiedpush') {
+                const registration = await unifiedPushRegistration(target.plugin)
+                if (registration) return { endpoint: registration.endpoint, platform: 'unifiedpush' }
+              }
+              return null
             }
             const container = globalThis.navigator?.serviceWorker
             const ready = (await container?.getRegistration?.()) ?? null
@@ -595,7 +691,7 @@ export default definePlugin({
           /** Push messages and native actions forwarded to the app. */
           onNotification(callback, signal) {
             const target = nativeTarget()
-            if (target) {
+            if (target?.transport === 'apns') {
               const unsub = onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
                 callback(action?.notification?.data ?? action ?? {})
               })
@@ -647,7 +743,15 @@ export default definePlugin({
         const syncNativeSubscription = async (voipTokenOverride = null) => {
           const target = nativeTarget()
           const current = readNativePushState(nativeStorage())
-          if (!target || !current?.token || !instanceContext.auth.getToken() || readOptOut()) return
+          if (!target || !instanceContext.auth.getToken() || readOptOut()) return
+          let registration = null
+          if (target.transport === 'unifiedpush') {
+            registration = await unifiedPushRegistration(target.plugin)
+            if (!registration) return
+          } else if (!current?.token) {
+            return
+          }
+          const token = registration?.endpoint ?? current?.token
           try {
             await instanceContext.preferences.ready()
             await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
@@ -662,8 +766,11 @@ export default definePlugin({
               method: 'POST',
               headers: { 'content-type': 'application/json', ...authHeaders() },
               body: JSON.stringify(nativeSubscriptionBody({
-                platform: target.platform,
-                token: current.token,
+                platform: target.transport === 'unifiedpush' ? 'unifiedpush' : target.platform,
+                token,
+                endpoint: registration?.endpoint,
+                p256dh: registration?.p256dh,
+                auth: registration?.auth,
                 notificationPreviewKey: previewKey,
                 voipToken,
                 notificationPreviewsEnabled: currentPreviewPreference(),
@@ -677,9 +784,9 @@ export default definePlugin({
             }
             const row = await response.json().catch(() => ({}))
             writeNativePushState(nativeStorage(), {
-              token: current.token,
-              platform: target.platform,
-              subscriptionId: row?.id ?? current.subscriptionId ?? null
+              token,
+              platform: target.transport === 'unifiedpush' ? 'unifiedpush' : target.platform,
+              subscriptionId: row?.id ?? current?.subscriptionId ?? null
             })
           } catch (error) {
             console.warn('Failed to reconcile native push subscription', error?.message ?? error)
@@ -710,6 +817,12 @@ export default definePlugin({
           if (!target) return null
           if (readOptOut()) return null
           if (!instanceContext.auth.getToken()) return null
+          if (target.transport === 'unifiedpush') {
+            if (readNativePushState(nativeStorage())?.token || await unifiedPushRegistration(target.plugin)) {
+              await syncNativeSubscription()
+            }
+            return null
+          }
           if (readNativePushState(nativeStorage())?.token) {
             await syncNativeSubscription()
             return null
@@ -735,27 +848,45 @@ export default definePlugin({
             void syncNativeSubscription()
           })
           const target = nativeTarget()
-          onNativePushEvent(target.plugin, 'registration', (value) => {
-            const nextToken = typeof value?.value === 'string' ? value.value : ''
-            const current = readNativePushState(nativeStorage())
-            if (!nextToken || !current?.token || nextToken === current.token) return
-            if (!instanceContext.auth.getToken() || readOptOut()) return
-            writeNativePushState(nativeStorage(), { ...current, token: nextToken })
-            void (async () => {
-              if (current.subscriptionId) {
-                try {
-                  await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
-                    method: 'DELETE',
-                    headers: authHeaders()
-                  })
-                } catch {}
-              }
-              await syncNativeSubscription()
-            })()
-          })
-          if (target.platform === 'ios') {
+          if (target.transport === 'apns') {
+            onNativePushEvent(target.plugin, 'registration', (value) => {
+              const nextToken = typeof value?.value === 'string' ? value.value : ''
+              const current = readNativePushState(nativeStorage())
+              if (!nextToken || !current?.token || nextToken === current.token) return
+              if (!instanceContext.auth.getToken() || readOptOut()) return
+              writeNativePushState(nativeStorage(), { ...current, token: nextToken })
+              void (async () => {
+                if (current.subscriptionId) {
+                  try {
+                    await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
+                      method: 'DELETE',
+                      headers: authHeaders()
+                    })
+                  } catch {}
+                }
+                await syncNativeSubscription()
+              })()
+            })
             onNativeVoipToken((voipToken) => {
               void syncNativeSubscription(voipToken)
+            })
+          } else {
+            onNativePushEvent(target.plugin, 'unifiedPushEndpoint', () => {
+              if (!instanceContext.auth.getToken() || readOptOut()) return
+              void (async () => {
+                const current = readNativePushState(nativeStorage())
+                const registration = await unifiedPushRegistration(target.plugin)
+                if (!registration) return
+                if (current?.subscriptionId && current.token !== registration.endpoint) {
+                  try {
+                    await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
+                      method: 'DELETE',
+                      headers: authHeaders()
+                    })
+                  } catch {}
+                }
+                await syncNativeSubscription()
+              })()
             })
           }
         }
