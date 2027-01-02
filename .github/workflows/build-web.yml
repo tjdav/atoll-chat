@@ -46,6 +46,14 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run browser smoke tests
         run: pnpm test:smoke
+      - name: Build design gallery
+        run: pnpm --filter @atoll/design build
+        working-directory: .
+      - name: Run app icon contrast audit
+        run: pnpm exec playwright test tests/icon-contrast.spec.js
+      - name: Run design gallery icon contrast audit
+        run: pnpm exec playwright test tests/icon-contrast.spec.js
+        working-directory: packages/design
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:

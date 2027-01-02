@@ -65,6 +65,10 @@
     box-sizing: border-box;
   }
   .ui-player[data-tone="dark"] {
+    --color-icon-inactive: var(--color-call-text);
+    --color-icon-danger: var(--color-call-danger-text);
+    --color-icon-accent: var(--color-call-focus-ring);
+    --color-icon-success: var(--color-call-focus-ring);
     --ui-player-fg: var(--color-call-text);
     --ui-player-muted: var(--color-call-muted);
     --ui-player-surface: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
@@ -297,7 +301,7 @@
   .ui-player__actions:empty { display: none; }
   .ui-player[data-buffering="true"] .ui-player__play ui-icon { animation: ui-player-spin 0.9s linear infinite; }
   @keyframes ui-player-spin { to { transform: rotate(360deg); } }
-  .ui-player[data-state="error"] .ui-player__play { opacity: 0.55; cursor: default; }
+  .ui-player[data-state="error"] .ui-player__play { cursor: default; }
   [hidden] { display: none !important; }
   @media (prefers-reduced-motion: reduce) {
     .ui-player__play,

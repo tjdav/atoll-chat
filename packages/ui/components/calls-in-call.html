@@ -66,7 +66,7 @@
 
 <style>
   :host { display: block; height: 100%; color-scheme: dark; }
-  .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: var(--color-call-bg); color: var(--color-call-text); }
+  .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: var(--color-call-bg); color: var(--color-call-text); --color-icon-inactive: var(--color-call-text); --color-icon-danger: var(--color-call-danger-text); --color-icon-accent: var(--color-call-focus-ring); --color-icon-success: var(--color-call-focus-ring); }
   .incall__top, .incall__controls { transition: opacity var(--motion-duration-normal) var(--motion-ease-out); }
   .incall.incall--idle .incall__top, .incall.incall--idle .incall__controls { opacity: 0; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .incall__top, .incall__controls { transition: none; } }

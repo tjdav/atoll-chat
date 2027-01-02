@@ -79,7 +79,7 @@ test('incoming call follows the device presentation, hierarchy, controls, and fo
   expect(messageBox.height).toBeGreaterThanOrEqual(48)
   expect(declineBox.y).toBeLessThan(messageBox.y)
   expect(acceptBox.y).toBeLessThan(messageBox.y)
-  await expect(decline).toHaveCSS('background-color', 'rgb(229, 80, 80)')
+  await expect(decline).toHaveCSS('background-color', 'rgb(211, 47, 47)')
   await expect(accept).toHaveCSS('background-color', 'rgb(77, 208, 196)')
   await expect(decline.locator('ui-icon')).toHaveAttribute('name', 'end-call')
   await expect(accept.locator('ui-icon')).toHaveAttribute('name', 'phone-calling')

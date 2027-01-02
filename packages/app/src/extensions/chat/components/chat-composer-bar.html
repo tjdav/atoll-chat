@@ -83,7 +83,7 @@
   }
   .composer-bar__camera { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; overflow: hidden; transition: width var(--motion-duration-normal) var(--motion-ease-out), margin-inline-start var(--motion-duration-normal) var(--motion-ease-out), opacity var(--motion-duration-normal) var(--motion-ease-out), transform var(--motion-duration-normal) var(--motion-ease-out); }
   .composer-bar__camera:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
-  .composer-bar__camera:disabled { opacity: 0.45; cursor: not-allowed; }
+  .composer-bar__camera:disabled { background: var(--color-surface-1); color: var(--color-text-muted); cursor: not-allowed; }
   .composer-bar__camera[data-input-focused="true"] { width: 0; min-width: 0; margin-inline-start: calc(var(--space-2) * -1); opacity: 0; transform: translateX(16px); pointer-events: none; }
   @media (prefers-reduced-motion: reduce) {
     .composer-bar__camera { transition: none; }
@@ -108,8 +108,8 @@
   .composer-attachment[data-status="failed"] { box-shadow: inset 0 0 0 2px var(--color-danger); }
   .composer-attachment__thumb { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .composer-attachment__ext { position: absolute; inset-inline: 0; bottom: 4px; overflow: hidden; padding: 0 4px; color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-  .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-success); }
-  .composer-attachment__state[data-status="failed"] { color: var(--color-danger-text); }
+  .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-icon-success); }
+  .composer-attachment__state[data-status="failed"] { color: var(--color-icon-danger); }
   .composer-attachment__status { position: absolute; inset: 0; pointer-events: none; }
   .composer-attachment__status button { pointer-events: auto; }
   .composer-attachment__progress { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: 4px; accent-color: var(--color-accent-500); }

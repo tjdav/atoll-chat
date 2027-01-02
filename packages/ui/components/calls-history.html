@@ -2,7 +2,7 @@
   <ui-panel heading="{{ heading }}" variant="{{ panelVariant }}">
     <slot name="header-actions" slot="header-actions"></slot>
 
-    <div class="history-page__body" aria-label="{{ historyLabel }}">
+    <div class="history-page__body" role="region" aria-label="{{ historyLabel }}">
       <div class="history-group" hidden="{{ todayHidden }}">
         <h2 class="history-group-title">{{ todayLabel }}</h2>
         <div class="history-group__items">

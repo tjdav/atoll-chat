@@ -151,8 +151,14 @@
     background: var(--color-surface-1);
     color: var(--color-accent-text);
   }
-  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn { color: var(--color-call-text); }
-  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn:hover {
+  .surface-host__detail:has(session-full, .calls-stage[data-active="true"]) {
+    --color-icon-inactive: var(--color-call-text);
+    --color-icon-danger: var(--color-call-danger-text);
+    --color-icon-accent: var(--color-call-focus-ring);
+    --color-icon-success: var(--color-call-focus-ring);
+  }
+  .surface-host__detail:has(session-full, .calls-stage[data-active="true"]) .surface-host__back-btn { color: var(--color-call-text); }
+  .surface-host__detail:has(session-full, .calls-stage[data-active="true"]) .surface-host__back-btn:hover {
     background: var(--color-call-control);
     color: var(--color-call-text);
   }
@@ -338,7 +344,7 @@
     color: var(--color-text-primary);
   }
   .surface-host__incompatible-card p { margin: 0; font-size: var(--font-size-sm); line-height: 1.5; }
-  .surface-host__incompatible-card ui-icon { color: var(--color-danger-text); }
+  .surface-host__incompatible-card ui-icon { color: var(--color-icon-danger); }
   @media (prefers-reduced-motion: reduce) {
     .surface-host__overlay-card { animation: none !important; }
   }

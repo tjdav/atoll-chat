@@ -42,7 +42,7 @@
 
 <style>
   :host { display: block; height: 100%; color-scheme: dark; }
-  .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: var(--color-call-bg); color: var(--color-call-text); }
+  .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: var(--color-call-bg); color: var(--color-call-text); --color-icon-inactive: var(--color-call-text); --color-icon-danger: var(--color-call-danger-text); --color-icon-accent: var(--color-call-focus-ring); --color-icon-success: var(--color-call-focus-ring); }
   .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: calc(var(--space-4) + var(--safe-area-inset-top)) max(var(--space-4), var(--safe-area-inset-right)) var(--space-4) var(--mobile-back-inset, max(var(--space-4), var(--safe-area-inset-left))); border-bottom: 1px solid var(--color-call-control-border); }
   .session-full__title-wrap { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
   .session-full__title { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,7 +76,7 @@
   .session-full__disclosure { margin: 0; padding: var(--space-3) var(--space-4); background: var(--color-call-tile); border-top: 1px solid var(--color-call-control-border); font-size: var(--font-size-xs); color: var(--color-call-muted); line-height: var(--line-height-body); }
   .session-full__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); padding-bottom: calc(var(--space-4) + var(--safe-area-inset-bottom)); border-top: 1px solid var(--color-call-control-border); }
   .session-full__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--color-call-control); color: var(--color-call-text); font-size: 18px; cursor: pointer; display: grid; place-items: center; }
-  .session-full__ctrl[data-active="false"] { background: var(--color-call-control-hover); opacity: 0.55; }
+  .session-full__ctrl[data-active="false"] { background: var(--color-call-control-hover); color: var(--color-call-muted); }
   .session-full__leave { height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--color-call-danger); color: var(--color-call-text); font: inherit; font-weight: var(--font-weight-semibold); cursor: pointer; }
   @media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) {
     .session-full__header { flex-wrap: wrap; }

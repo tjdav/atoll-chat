@@ -33,6 +33,13 @@
   --color-divider: #EEEEEE;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #297370;
+  --color-icon-inactive: #111111;
+  --color-icon-danger: var(--color-danger-text);
+  --color-icon-accent: var(--color-accent-text);
+  --color-icon-success: #1B5E20;
+  --color-icon-warning: #8A5A00;
+  --color-icon-info: #0B5CAD;
+  --solar-secondary-opacity: 0.8;
 
   /* Default chat wallpaper, theme-swapped below. */
   --chat-wallpaper-image: url('/assets/wallpaper/default_light.webp');
@@ -62,7 +69,7 @@
   --color-call-control-border: rgba(255, 255, 255, 0.14);
   --color-call-control-off: #F5F5F5;
   --color-call-control-off-text: #111111;
-  --color-call-danger: #E55050;
+  --color-call-danger: #D32F2F;
   --color-call-danger-text: #FFB4B4;
   --color-call-focus-ring: #4DD0C4;
 
@@ -165,6 +172,10 @@
   --color-divider: #2A2A2A;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #4DD0C4;
+  --color-icon-inactive: #FFFFFF;
+  --color-icon-success: #66BB6A;
+  --color-icon-warning: #FFB74D;
+  --color-icon-info: #64B5F6;
   --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
   --color-danger: #FF6B6B;
@@ -209,6 +220,10 @@
     --color-divider: #2A2A2A;
     --color-scrim: rgba(0, 0, 0, 0.5);
     --color-focus-ring: #4DD0C4;
+    --color-icon-inactive: #FFFFFF;
+    --color-icon-success: #66BB6A;
+    --color-icon-warning: #FFB74D;
+    --color-icon-info: #64B5F6;
     --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
     --color-danger: #FF6B6B;

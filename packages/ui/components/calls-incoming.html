@@ -66,6 +66,10 @@
     box-sizing: border-box;
     color: var(--color-call-text);
     text-align: center;
+    --color-icon-inactive: var(--color-call-text);
+    --color-icon-danger: var(--color-call-danger-text);
+    --color-icon-accent: var(--color-call-focus-ring);
+    --color-icon-success: var(--color-call-focus-ring);
   }
   .incoming-screen[data-presentation="fullscreen"] {
     gap: var(--space-4);
@@ -211,7 +215,8 @@
   .incoming-circle--accept { background: var(--color-call-focus-ring); color: var(--color-call-control-off-text); }
   .incoming-circle:disabled,
   .incoming-message:disabled {
-    opacity: 0.45;
+    background: var(--color-call-control);
+    color: var(--color-call-muted);
     cursor: default;
   }
   .incoming-action__label {

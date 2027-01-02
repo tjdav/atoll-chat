@@ -92,6 +92,10 @@
   .rail-host[data-mode="rail"] .rail__item:hover .rail__icon,
   .rail-host[data-mode="rail"] .rail__item:focus-visible .rail__icon { background: var(--color-surface-1); }
   .rail-host[data-mode="rail"] .rail__item { min-height: 48px; padding: var(--space-1) var(--space-2); }
+  .rail__item .rail__icon { color: var(--color-icon-inactive); }
+  .rail__item--active .rail__icon { color: var(--color-accent-text); }
+  .rail__more-item ui-icon { color: var(--color-icon-inactive); }
+  .rail__more-item[data-active="true"] ui-icon { color: currentColor; }
   /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
   .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; padding: var(--space-1) 0; }
