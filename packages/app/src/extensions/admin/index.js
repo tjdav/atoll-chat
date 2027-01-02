@@ -13,6 +13,7 @@ export default defineExtension({
   rail: {
     icon: { name: 'shield-keyhole' },
     order: 95,
+    placement: 'bottom',
     mobile: { placement: 'more' },
     visible: (ctx) => Boolean(ctx.$state?.get?.('user')?.isAdmin)
   },

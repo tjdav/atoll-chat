@@ -52,6 +52,24 @@ test('ExtensionRegistry resolves detail, list, and overlay routes and verifies c
   assert.equal(registry.ownsComponent('core.chat', 'x-rss-btn'), false)
 })
 
+test('rail placement defaults to top, accepts bottom, and rejects other values', () => {
+  const make = (id, short, extra = {}) => defineExtension({
+    id,
+    apiVersion: '1.0.0',
+    hostApi: '^1.0',
+    label: 'Notes',
+    rail: { icon: { name: 'notes' }, order: 20, ...extra },
+    detail: { route: `${short}-view`, component: `x-${short}-view`, title: 'Notes' }
+  })
+  const top = make('vendor.notes-top', 'notes-top')
+  assert.equal(top.rail.placement, 'top')
+
+  const bottom = make('vendor.notes-bottom', 'notes-bottom', { placement: 'bottom' })
+  assert.equal(bottom.rail.placement, 'bottom')
+
+  assert.throws(() => make('vendor.notes-side', 'notes-side', { placement: 'side' }), /rail\.placement/)
+})
+
 test('validateLink catches overlay route collisions and derived settings command collisions', () => {
   const reg1 = new ExtensionRegistry()
   reg1.add(chatExt())

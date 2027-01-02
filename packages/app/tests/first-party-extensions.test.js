@@ -49,6 +49,10 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
     registry.byRailOrder().map((e) => e.id),
     ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.bots', 'core.settings', 'core.admin', 'dev.atoll.recipes.operator-console']
   )
+  assert.equal(registry.get('core.settings').rail.placement, 'bottom')
+  assert.equal(registry.get('core.admin').rail.placement, 'bottom')
+  assert.equal(registry.get('core.chat').rail.placement, 'top')
+  assert.equal(registry.get('dev.atoll.recipes.operator-console').rail.placement, 'top')
 
   const store = storeActionsPlugin.client.context(testContext({ store: createFrameworkStore({ user: null }) }))(testContext({}))
   const runtime = new ExtensionRuntime({

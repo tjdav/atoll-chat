@@ -8,6 +8,7 @@ An extension can contribute a rail entry, a list, a detail view, overlays and sl
 rail: {
   icon: { name: 'gallery' },        // required
   order: 20,                       // required, lower comes first
+  placement: 'top',                // 'top' (default) or 'bottom' desktop rail group
   badge: (ctx) => ctx.$state?.unread ?? null,  // plain function, returns string/number/null
   visible: (ctx) => ctx.$state?.user != null,   // optional predicate
   mobile: { placement: 'bottom', order: 2 }     // 'bottom' or 'more' (default 'more')

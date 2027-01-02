@@ -12,6 +12,7 @@ export default defineExtension({
   rail: {
     icon: { name: 'settings' },
     order: 90,
+    placement: 'bottom',
     mobile: { placement: 'more' }
   },
   list: {

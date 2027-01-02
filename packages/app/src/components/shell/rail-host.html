@@ -51,7 +51,10 @@
     cursor: pointer;
   }
   .rail__avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
-  .rail__nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; }
+  .rail__nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-height: 0; }
+  .rail__nav-primary { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .rail__nav-primary::-webkit-scrollbar { display: none; }
+  .rail__nav-bottom { display: flex; flex-direction: column; gap: var(--space-1); flex: 0 0 auto; }
   .rail-host[data-mode="bottom"] .rail__nav { flex-direction: row; align-items: stretch; }
   .rail__item {
     position: relative;
@@ -342,8 +345,22 @@
 
       if (!isMobile) {
         state.moreOpen = false
+        const primaryButtons = []
+        const bottomButtons = []
         for (const { ext, ctx } of visibleExts) {
-          listEl.appendChild(makeNavBtn(ext, activeId, ctx, true))
+          const button = makeNavBtn(ext, activeId, ctx, true)
+          if (ext.rail?.placement === 'bottom') bottomButtons.push(button)
+          else primaryButtons.push(button)
+        }
+        const primary = document.createElement('div')
+        primary.className = 'rail__nav-primary'
+        primary.append(...primaryButtons)
+        listEl.appendChild(primary)
+        if (bottomButtons.length > 0) {
+          const bottom = document.createElement('div')
+          bottom.className = 'rail__nav-bottom'
+          bottom.append(...bottomButtons)
+          listEl.appendChild(bottom)
         }
         return
       }

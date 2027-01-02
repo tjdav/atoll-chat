@@ -121,6 +121,9 @@ export function validateExtensionShape(ext) {
     if (typeof ext.rail.order !== 'number' || !Number.isFinite(ext.rail.order)) {
       throw new Error(`${extCtx}.rail.order: rail.order must be a finite number. Specify a numeric order index.`)
     }
+    if (ext.rail.placement !== undefined && ext.rail.placement !== null && !['top', 'bottom'].includes(ext.rail.placement)) {
+      throw new Error(`${extCtx}.rail.placement: rail.placement must be "top" or "bottom".`)
+    }
     if (ext.rail.visible !== undefined && ext.rail.visible !== null && typeof ext.rail.visible !== 'function') {
       throw new Error(`${extCtx}.rail.visible: rail.visible must be a function.`)
     }

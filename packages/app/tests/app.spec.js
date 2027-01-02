@@ -1173,6 +1173,13 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   } else {
     await expect(page.locator('[data-rail-id="core.media"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
+    const [navBox, chatBox, settingsBox] = await Promise.all([
+      page.locator('rail-host .rail__nav').boundingBox(),
+      page.locator('[data-rail-id="core.chat"]').boundingBox(),
+      page.locator('[data-rail-id="core.settings"]').boundingBox()
+    ])
+    expect(settingsBox.y).toBeGreaterThan(chatBox.y + chatBox.height + 80)
+    expect(Math.abs((settingsBox.y + settingsBox.height) - (navBox.y + navBox.height))).toBeLessThanOrEqual(2)
   }
   await expect(page.locator('[data-rail-id="core.documents"]')).toHaveCount(0)
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
@@ -1282,6 +1289,33 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   expect(Math.round(emptyIcon?.width ?? 0)).toBe(48)
   expect(Math.round(emptyIcon?.height ?? 0)).toBe(48)
   if (!isMobile) await expect(page.locator('.surface-host__detail')).toBeVisible()
+})
+
+test('desktop rail pins utilities at the bottom and scrolls primary entries on short viewports @shell', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'desktop rail only')
+  await page.setViewportSize({ width: 1440, height: 260 })
+  await openApp(page, '/app/')
+  await expect(page.locator('rail-host .rail-host')).toHaveAttribute('data-mode', 'rail')
+  await expect(page.locator('[data-rail-id="core.chat"]')).toBeVisible()
+  await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
+  const metrics = await page.evaluate(() => {
+    const nav = document.querySelector('rail-host .rail__nav').getBoundingClientRect()
+    const primary = document.querySelector('rail-host .rail__nav-primary')
+    const bottom = document.querySelector('rail-host .rail__nav-bottom')
+    const bottomRect = bottom.getBoundingClientRect()
+    const settings = document.querySelector('[data-rail-id="core.settings"]').getBoundingClientRect()
+    return {
+      navBottom: nav.bottom,
+      bottomBottom: bottomRect.bottom,
+      settingsBottom: settings.bottom,
+      primaryOverflow: getComputedStyle(primary).overflowY,
+      scrollable: primary.scrollHeight > primary.clientHeight
+    }
+  })
+  expect(metrics.primaryOverflow).toBe('auto')
+  expect(metrics.scrollable).toBe(true)
+  expect(Math.abs(metrics.settingsBottom - metrics.navBottom)).toBeLessThanOrEqual(1)
+  expect(Math.abs(metrics.bottomBottom - metrics.navBottom)).toBeLessThanOrEqual(1)
 })
 
 test('empty chat list explains how to start and opens room creation @chat @responsive', async ({ page }) => {
@@ -9196,8 +9230,16 @@ test('admin console renders structured sections with standard components and ret
   }))
 
   await openApp(page, '/app/')
-  await expect(page.locator('[data-rail-id="core.admin"]')).toBeVisible({ timeout: 15_000 })
-  await page.locator('[data-rail-id="core.admin"]').click()
+  const adminRailButton = page.locator('[data-rail-id="core.admin"]')
+  await expect(adminRailButton).toBeVisible({ timeout: 15_000 })
+  const [navBox, settingsBox, adminBox] = await Promise.all([
+    page.locator('rail-host .rail__nav').boundingBox(),
+    page.locator('[data-rail-id="core.settings"]').boundingBox(),
+    adminRailButton.boundingBox()
+  ])
+  expect(settingsBox.y).toBeLessThan(adminBox.y)
+  expect(Math.abs((adminBox.y + adminBox.height) - (navBox.y + navBox.height))).toBeLessThanOrEqual(2)
+  await adminRailButton.click()
   await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Instance configuration')
   const config = page.locator('[data-testid="admin-config"]')
   await expect(config).toContainText('Moderation mode')
