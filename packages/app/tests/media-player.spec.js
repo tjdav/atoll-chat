@@ -80,19 +80,23 @@ test('media viewer audio uses the Solar player transport and keyboard shortcuts 
   await playBtn.click()
   await expect.poll(() => audio.evaluate((el) => el.paused)).toBe(false)
   await expect(playBtn.locator('ui-icon')).toHaveAttribute('name', 'pause')
+  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(playBtn).toHaveAttribute('aria-label', 'Pause')
 
   await playBtn.press('k')
   await expect.poll(() => audio.evaluate((el) => el.paused)).toBe(true)
   await expect(playBtn.locator('ui-icon')).toHaveAttribute('name', 'play')
+  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
 
   await playBtn.press('m')
   await expect.poll(() => audio.evaluate((el) => el.muted)).toBe(true)
   await expect(muteBtn.locator('ui-icon')).toHaveAttribute('name', 'volume-cross')
+  await expect(muteBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(muteBtn).toHaveAttribute('aria-pressed', 'true')
   await muteBtn.press('m')
   await expect.poll(() => audio.evaluate((el) => el.muted)).toBe(false)
   await expect(muteBtn.locator('ui-icon')).toHaveAttribute('name', 'volume-loud')
+  await expect(muteBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
 
   await seek.focus()
   await seek.press('ArrowRight')

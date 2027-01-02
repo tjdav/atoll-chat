@@ -17,10 +17,10 @@
         </div>
       </div>
       <button type="button" class="ui-player__mute" ref="muteBtn" aria-label="{{ muteLabelText }}" aria-pressed="false" data-action="player-mute" hidden="{{ hideMuteAttr }}">
-        <ui-icon name="volume-loud" variant="line-duotone" size="md" aria-hidden="true"></ui-icon>
+        <ui-icon name="volume-loud" variant="bold-duotone" size="md" aria-hidden="true"></ui-icon>
       </button>
       <button type="button" class="ui-player__fullscreen" ref="fullscreenBtn" aria-label="{{ fullscreenLabelText }}" data-action="player-fullscreen" hidden>
-        <ui-icon name="maximize-square" variant="line-duotone" size="md" aria-hidden="true"></ui-icon>
+        <ui-icon name="maximize-square" variant="bold-duotone" size="md" aria-hidden="true"></ui-icon>
       </button>
       <div class="ui-player__actions"><slot name="actions"></slot></div>
     </div>
@@ -459,7 +459,7 @@
       const text = labels()
       const playing = !media.paused && !media.ended
       if (errorState) {
-        setIcon(playIcon, 'danger-triangle', 'line-duotone')
+        setIcon(playIcon, 'danger-triangle', 'bold-duotone')
         playBtn.setAttribute('aria-label', text.error)
         uiRoot.dataset.state = 'error'
         uiRoot.removeAttribute('data-buffering')
@@ -471,7 +471,7 @@
         playBtn.setAttribute('aria-label', text.buffering)
         uiRoot.dataset.buffering = 'true'
       } else {
-        setIcon(playIcon, playing ? 'pause' : 'play', 'bold-duotone')
+        setIcon(playIcon, playing ? 'pause' : 'play', playing ? 'bold' : 'bold-duotone')
         playBtn.setAttribute('aria-label', playing ? text.pause : text.play)
         uiRoot.removeAttribute('data-buffering')
       }
@@ -509,7 +509,7 @@
       const muted = Boolean(media.muted || media.volume === 0)
       muteBtn.setAttribute('aria-pressed', String(muted))
       muteBtn.setAttribute('aria-label', muted ? labels().unmute : labels().mute)
-      setIcon(muteIcon, muted ? 'volume-cross' : 'volume-loud', 'line-duotone')
+      setIcon(muteIcon, muted ? 'volume-cross' : 'volume-loud', muted ? 'bold' : 'bold-duotone')
     }
 
     const isFullscreen = () => globalThis.document?.fullscreenElement === host || webkitFullscreen
@@ -517,7 +517,7 @@
     const updateFullscreen = () => {
       const active = isFullscreen()
       fullscreenBtn.setAttribute('aria-label', active ? labels().exitFullscreen : labels().fullscreen)
-      setIcon(fullscreenIcon, active ? 'minimize-square' : 'maximize-square', 'line-duotone')
+      setIcon(fullscreenIcon, active ? 'minimize-square' : 'maximize-square', active ? 'bold' : 'bold-duotone')
     }
 
     const updateAll = () => {
