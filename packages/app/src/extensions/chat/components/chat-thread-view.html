@@ -131,7 +131,7 @@
   .chat-msg__voice-play:hover, .chat-msg__voice-transcribe:hover, .chat-msg__voice-play[data-playing="true"] { background: color-mix(in srgb, currentColor 20%, transparent); }
   .chat-msg__voice-play:active, .chat-msg__voice-transcribe:active { transform: scale(0.96); }
   .chat-msg__voice-play:focus-visible, .chat-msg__voice-transcribe:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-  .chat-msg__voice-play:disabled, .chat-msg__voice-transcribe:disabled { opacity: 0.45; cursor: default; }
+  .chat-msg__voice-play:disabled, .chat-msg__voice-transcribe:disabled { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); cursor: default; }
   .chat-msg__voice-play ui-icon, .chat-msg__voice-transcribe ui-icon, .chat-msg__voice-spinner ui-icon { color: inherit; }
   .chat-msg__voice-bars { display: flex; align-items: center; gap: 2px; height: 22px; flex: 1; min-width: 60px; }
   .chat-msg__voice-bars span { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
@@ -180,16 +180,16 @@
   .chat-msg__attachment-player { flex-basis: 100%; width: 100%; min-width: 0; }
   .chat-msg__attachment-preview { display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; object-position: center; background: color-mix(in srgb, currentColor 15%, transparent); }
   .chat-msg__attachment-load { flex-basis: 100%; margin-bottom: var(--space-2); padding: var(--space-2); border: 1px dashed currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); cursor: pointer; opacity: 0.9; }
-  .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-danger-text); }
-  .chat-msg__attachment-icon[data-tone="sheet"] { color: var(--color-success); }
-  .chat-msg__attachment-icon[data-tone="presentation"] { color: var(--color-warning); }
-  .chat-msg__attachment-icon[data-tone="code"] { color: var(--color-info); }
-  .chat-msg__attachment-icon[data-tone="archive"] { color: var(--color-accent-warm); }
-  .chat-msg__attachment-icon[data-tone="design"] { color: var(--color-accent-500); }
-  .chat-msg__attachment-icon[data-tone="audio"] { color: var(--color-info); }
-  .chat-msg__attachment-icon[data-tone="image"] { color: var(--color-info); }
-  .chat-msg__attachment-icon[data-tone="video"] { color: var(--color-accent-500); }
-  .chat-msg__attachment-icon[data-tone="generic"] { color: var(--color-text-muted); }
+  .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-icon-danger); }
+  .chat-msg__attachment-icon[data-tone="sheet"] { color: var(--color-icon-success); }
+  .chat-msg__attachment-icon[data-tone="presentation"] { color: var(--color-icon-warning); }
+  .chat-msg__attachment-icon[data-tone="code"] { color: var(--color-icon-info); }
+  .chat-msg__attachment-icon[data-tone="archive"] { color: var(--color-icon-warning); }
+  .chat-msg__attachment-icon[data-tone="design"] { color: var(--color-icon-accent); }
+  .chat-msg__attachment-icon[data-tone="audio"] { color: var(--color-icon-info); }
+  .chat-msg__attachment-icon[data-tone="image"] { color: var(--color-icon-info); }
+  .chat-msg__attachment-icon[data-tone="video"] { color: var(--color-icon-accent); }
+  .chat-msg__attachment-icon[data-tone="generic"] { color: var(--color-icon-inactive); }
   .chat-msg__attachment-info { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
   .chat-msg__attachment-meta { display: flex; flex-direction: column; min-width: 0; }
   .chat-msg__attachment-size { font-size: var(--font-size-xs); opacity: 0.8; }
@@ -200,6 +200,7 @@
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
   .chat-msg__timer { font-size: var(--font-size-xs); opacity: 0.8; }
   .chat-msg__state { display: inline-flex; align-items: center; gap: 3px; font-size: var(--font-size-xs); opacity: 0.85; }
+  .chat-msg__state { --color-icon-inactive: currentColor; }
   .chat-msg__state[data-send-state="failed"] { color: var(--color-danger-text); opacity: 1; }
   .chat-msg__state[data-send-state="reconnecting"] { color: var(--color-warning, var(--color-text-muted)); }
   .chat-msg__state-progress { font-variant-numeric: tabular-nums; }

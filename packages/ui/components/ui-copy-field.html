@@ -105,15 +105,15 @@
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
-    color: var(--color-text-muted);
+    color: var(--color-icon-inactive);
     cursor: pointer;
   }
   .ui-copy-field__button:hover:not(:disabled) { background: var(--color-surface-1); color: var(--color-text-primary); }
   .ui-copy-field__button:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
-  .ui-copy-field__button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-copy-field__button:disabled { cursor: not-allowed; color: var(--color-icon-inactive); }
   .ui-copy-field[data-variant="plain"] .ui-copy-field__button { inset-inline-end: 0; border-radius: var(--radius-pill); }
-  .ui-copy-field__button[data-copied="true"] { color: var(--color-success); }
-  .ui-copy-field__button[data-copy-state="failed"] { color: var(--color-danger-text); }
+  .ui-copy-field__button[data-copied="true"] { color: var(--color-icon-success); }
+  .ui-copy-field__button[data-copy-state="failed"] { color: var(--color-icon-danger); }
 </style>
 
 <script type="module">

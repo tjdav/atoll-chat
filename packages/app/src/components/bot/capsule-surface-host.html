@@ -30,7 +30,7 @@
   .capsule-surface__body { min-width: 0; min-height: 0; overflow: auto; padding: var(--space-3); }
   .capsule-surface[data-kind="slot"] .capsule-surface__body { padding: 0; overflow: hidden; max-width: 100%; max-height: 44px; }
   .capsule-surface[data-kind="slot"] .capsule-surface__body > capsule-host { display: block; max-width: 100%; max-height: 44px; overflow: hidden; }
-  :host([data-gated="true"]) .capsule-surface__body { opacity: 0.55; pointer-events: none; }
+  :host([data-gated="true"]) .capsule-surface__body { pointer-events: none; user-select: none; }
   :host([kind="slot"]) { display: block; width: 100%; max-width: 100%; min-width: 0; vertical-align: middle; }
 </style>
 

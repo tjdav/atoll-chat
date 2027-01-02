@@ -129,6 +129,15 @@ body {
 
 button, input, textarea { font: inherit; }
 
+/* Icons default to the high-contrast inactive icon token. Controls that set
+   their own foreground (buttons, links, badges/pills) keep icon inheritance. */
+ui-icon { color: var(--color-icon-inactive); }
+button ui-icon,
+a ui-icon,
+[role="button"] ui-icon,
+[class*="badge"] ui-icon,
+[class*="pill"] ui-icon { color: inherit; }
+
 a { color: var(--color-accent-text); }
 
 .c-btn {
@@ -150,7 +159,7 @@ a { color: var(--color-accent-text); }
 .c-btn:hover { filter: brightness(0.96); }
 .c-btn:active { filter: brightness(0.9); }
 .c-btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.c-btn[aria-busy="true"] { cursor: progress; opacity: 0.75; }
+.c-btn[aria-busy="true"] { cursor: progress; }
 
 .c-btn--primary { background: var(--color-accent-contrast); color: var(--color-text-inverse); }
 .c-btn--secondary { background: transparent; border-color: var(--color-border); color: var(--color-text-primary); }
@@ -166,7 +175,7 @@ a { color: var(--color-accent-text); }
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-icon-inactive);
   font-size: 20px;
   cursor: pointer;
   display: inline-flex;
@@ -175,11 +184,19 @@ a { color: var(--color-accent-text); }
   flex-shrink: 0;
   transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out);
 }
-.c-btn--icon:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
-.c-btn--icon:active { background: var(--color-surface-2); }
+.c-btn--icon:hover { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--color-icon-inactive); }
+.c-btn--icon:active { background: color-mix(in srgb, currentColor 18%, transparent); }
 .c-btn--icon:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 .c-btn--icon[data-active="true"], .c-btn--icon[aria-pressed="true"] { background: var(--color-accent-tint); color: var(--color-accent-text); }
-.c-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.c-btn:disabled {
+  cursor: not-allowed;
+  background: var(--color-surface-1);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+  filter: none;
+}
+.c-btn:disabled:hover, .c-btn:disabled:active { filter: none; }
+.c-btn--icon:disabled { color: var(--color-icon-inactive); }
 
 .c-badge { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 .c-card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); }
@@ -248,7 +265,7 @@ a { color: var(--color-accent-text); }
   cursor: pointer;
   flex-shrink: 0;
 }
-.session-card__join:disabled { opacity: 0.5; cursor: not-allowed; }
+.session-card__join:disabled { background: var(--color-surface-2); color: var(--color-text-muted); cursor: not-allowed; }
 
 /* Privacy screen: covers content while the app is backgrounded. */
 html[data-privacy="hidden"] body::after {

@@ -57,11 +57,13 @@
     border-radius: var(--radius-pill);
     background: var(--color-call-badge);
     color: var(--color-call-text);
+    --color-icon-inactive: currentColor;
+    --color-icon-danger: var(--color-call-danger-text);
     font-size: var(--font-size-xs);
     box-sizing: border-box;
   }
   .participant__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .participant__mic[data-muted="true"] { color: var(--color-danger-text); }
+  .participant__mic[data-muted="true"] { color: var(--color-call-danger-text); }
 </style>
 
 <script type="module">

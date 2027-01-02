@@ -80,7 +80,7 @@ test('incoming call overlay follows device presentation, focus, live status, and
   expect(messageBox.height).toBeGreaterThanOrEqual(48)
   expect(messageBox.y).toBeGreaterThan(declineBox.y)
   expect(messageBox.y).toBeGreaterThan(acceptBox.y)
-  await expect(decline).toHaveCSS('background-color', 'rgb(229, 80, 80)')
+  await expect(decline).toHaveCSS('background-color', 'rgb(211, 47, 47)')
   await expect(accept).toHaveCSS('background-color', 'rgb(77, 208, 196)')
   await expect(decline.locator('ui-icon')).toHaveAttribute('name', 'end-call')
   await expect(accept.locator('ui-icon')).toHaveAttribute('name', 'phone-calling')
