@@ -235,11 +235,14 @@ impl Host for DryRunHost {
             .push(json!({"type":"setting_write","key":key,"value":value}));
         Ok(json!({"ok": true}))
     }
-    async fn post_message(&self, room_id: &str, text: &str, _ct: &str, _rt: Option<&str>) -> Result<Value, ExecError> {
-        self.effects
-            .lock()
-            .unwrap()
-            .push(json!({"type":"room_message","roomId":room_id,"text":text}));
+    async fn post_message(&self, room_id: &str, text: &str, ct: &str, rt: Option<&str>) -> Result<Value, ExecError> {
+        self.effects.lock().unwrap().push(json!({
+            "type": "room_message",
+            "roomId": room_id,
+            "text": text,
+            "contentType": ct,
+            "replyTo": rt
+        }));
         Ok(json!({"messageId":"preview_msg"}))
     }
     async fn upload_attachment(&self, _r: &str, _m: &str, _f: &str, _c: Option<&str>, _d: Value) -> Result<Value, ExecError> {
@@ -417,7 +420,18 @@ pub async fn simulate_ast(request: &Value) -> Result<Value, EngineError> {
         if is_command {
             json!({"id":"evt_preview","type":"bot.command_invoked","payload":{"commandId":"preview_cmd"}})
         } else {
-            json!({"id":"evt_preview","type":"bot.preview","payload":{}})
+            json!({
+                "id": "evt_preview",
+                "type": "room.message",
+                "payload": {
+                    "roomId": "preview_room",
+                    "messageId": "preview_message",
+                    "senderType": "user",
+                    "senderId": "preview_user",
+                    "contentType": "application",
+                    "text": "preview"
+                }
+            })
         },
         json!({"kind":"user","id":"preview_user","roles":["owner"],"chain":[]}),
         "preview_room".into(),

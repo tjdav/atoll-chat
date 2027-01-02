@@ -26,7 +26,7 @@ numeric values fall back to the documented defaults.
 | `BOT_MAX_STATE_BYTES_PER_BOT`, `BOT_MAX_STATE_KEYS_PER_BOT`, `BOT_MAX_TIMERS_PER_BOT` | 10 MiB / 10,000 / 100 | Per-bot state and timer limits |
 | `BOT_MAX_MANIFEST_BYTES`, `BOT_MAX_UI_SOURCE_BYTES`, `BOT_MAX_ASSET_BYTES` | 256 KiB / 256 KiB / 50 MiB | Payload caps |
 | `BOT_MAX_COMMAND_PAYLOAD_BYTES` | 64 KiB | Command ciphertext cap |
-| `BOT_MAX_EVENTS_PER_MINUTE`, `BOT_MAX_WEBHOOKS_PER_MINUTE` | 600 / 120 | Rate limits |
+| `BOT_MAX_EVENTS_PER_MINUTE`, `BOT_MAX_WEBHOOKS_PER_MINUTE` | 600 / 120 | Rate limits; the event budget also caps bot-authored room messages per minute as a safety net for content watchers |
 | `BOT_AUTO_SUSPEND_FAILURE_THRESHOLD` | `5` | Consecutive runtime failures before auto-suspend |
 | `BOT_EVENT_LOG_RETENTION_DAYS` | `30` | Event/activity retention window |
 | `BOT_COMMAND_TTL_HOURS` | `24` | Command expiry |
@@ -92,6 +92,15 @@ explicit `(room_id, bot_id)` membership state in `bot_mls_memberships`:
   (`HKDF-SHA256(..., "room-history-v1")`), never the raw RMK. `room_history_key`, cursors and local
   groups are cleared immediately when `read_content` is removed or the grant is revoked. Missing
   local groups or decrypt failures call the bot self-repair endpoint so failures surface on health.
+- `watch-pattern` runs only after local MLS/ATV2 decryption and enforces its full configuration:
+  `target` (`text`/`contentType`/`senderType`), `filters` (including `senderType`), and
+  `roomScope` (`current`, wildcard, explicit room ID, or list). Patterns are case-sensitive literal
+  substrings by default; `re:` enables bounded Rust regex matching. Content matching requires an
+  active `read_content` grant.
+- The `keyword-alert` recipe is a pure `watch-pattern` + `post-response` composition with required
+  `keyword` and `reply` slots, a human-sender filter, case-sensitive substring matching with
+  explicit `re:` support, and a plain-text reply attached via `replyTo` to the triggering
+  `messageId`. It relies on server-side event/message rate limits as the safety net for noisy rooms.
 - The server never stores decrypted message plaintext. Runtime MLS state and derived room-history
   keys live only in the runtime's encrypted per-bot storage.
 

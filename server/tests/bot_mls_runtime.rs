@@ -5,7 +5,7 @@ use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use axum::Router;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
-use bot_proto::crypto::{seal_json, CASCULE_CONFIG_INFO};
+use bot_proto::crypto::{open_json, seal_json, SealedEnvelope, CASCULE_CONFIG_INFO};
 use bot_runtime::config::RuntimeConfig;
 use bot_runtime::engine::RuntimeEngine;
 use bot_runtime::mls::{
@@ -781,4 +781,439 @@ async fn runtime_mls_self_repair_missing_local_group_and_key_rotation_reset() {
     .await
     .unwrap();
     assert_eq!(spare, 1);
+}
+
+#[tokio::test]
+async fn keyword_alert_recipe_mls_decrypt_match_reply_and_revoke_e2e() {
+    let engine_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let engine_addr = engine_listener.local_addr().unwrap();
+    let mut engine_cfg = bobtail_engine::config::EngineConfig::test_default();
+    engine_cfg.service_token = Some("engine-secret".into());
+    let engine_app = bobtail_engine::router(engine_cfg);
+    tokio::spawn(async move {
+        let _ = axum::serve(engine_listener, engine_app).await;
+    });
+    let engine_url = format!("http://{engine_addr}");
+
+    let (app, pool, _) = common::setup_test_app_with_custom_config({
+        let engine_url = engine_url.clone();
+        move |cfg| {
+            cfg.bot.bots_enabled = true;
+            cfg.bot.capsules_enabled = true;
+            cfg.bot.runtime_enrollment_token = Some("test-runtime-token".to_string());
+            cfg.bot.engine_available = true;
+            cfg.bot.engine_url = Some(engine_url.clone());
+            cfg.bot.engine_service_token = Some("engine-secret".into());
+            cfg.bot.max_asset_bytes = 1_000_000;
+            cfg.bot.max_state_bytes_per_bot = 100_000;
+            cfg.bot.max_state_keys_per_bot = 100;
+            cfg.bot.max_timers_per_bot = 20;
+            cfg.bot.mls_content_enabled = true;
+            cfg.bot.mls_domain = Some("chat.example.com".to_string());
+            cfg.bot.max_events_per_minute = 600;
+        }
+    })
+    .await;
+    let base_url = start_server(&app).await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = runtime_config(&base_url, &dir);
+    let mut engine = RuntimeEngine::from_config(config.clone()).unwrap();
+    engine.ensure_enrolled().await.unwrap();
+
+    let (_owner_id, owner_token) = register_and_login(&app, "keywordalertowner").await;
+    let owner_client = "client_keywordalertowner_123456";
+    let room_id = create_room(&app, &owner_token).await;
+
+    // The recipe requires both slots; missing slots asks for them.
+    let (status, needs_slots) = request_json(
+        &app,
+        axum::http::Method::POST,
+        "/api/v1/capsules/build/compose",
+        Some(&owner_token),
+        Some(json!({ "intent": "keyword alert", "recipeId": "keyword-alert" })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{needs_slots}");
+    assert_eq!(needs_slots["kind"], "needs_slots", "{needs_slots}");
+    let missing: Vec<&str> = needs_slots["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|slot| slot["name"].as_str())
+        .collect();
+    assert!(missing.contains(&"keyword"));
+    assert!(missing.contains(&"reply"));
+
+    let (status, matched) = request_json(
+        &app,
+        axum::http::Method::POST,
+        "/api/v1/capsules/build/match",
+        Some(&owner_token),
+        Some(json!({ "intent": "keyword alert", "locale": "en-US" })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{matched}");
+    assert_eq!(matched["recipeId"], "keyword-alert");
+
+    // French catalog metadata is available for the keyword recipe.
+    let (status, catalog) = request_json(
+        &app,
+        axum::http::Method::GET,
+        "/api/v1/capsules/build/catalog?locale=fr",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{catalog}");
+    let keyword_meta = catalog["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|recipe| recipe["id"] == "keyword-alert")
+        .expect("keyword-alert in localized catalog");
+    assert_eq!(keyword_meta["label"], "Alerte mot-clé");
+
+    let slots = json!({
+        "keyword": "ProjectX",
+        "reply": "Alert: ProjectX was mentioned."
+    });
+    let (status, composed) = request_json(
+        &app,
+        axum::http::Method::POST,
+        "/api/v1/capsules/build/compose",
+        Some(&owner_token),
+        Some(json!({
+            "intent": "keyword alert",
+            "recipeId": "keyword-alert",
+            "slots": slots
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition", "{composed}");
+    assert_eq!(composed["recipeId"], "keyword-alert");
+    let draft_id = composed["draftId"].as_str().unwrap().to_string();
+    assert_eq!(
+        composed["recipe"]["handlers"]["message"]["config"]["pattern"],
+        "ProjectX"
+    );
+    assert_eq!(
+        composed["recipe"]["handlers"]["message"]["config"]["filters"]["senderType"],
+        "user"
+    );
+    assert_eq!(
+        composed["recipe"]["handlers"]["message"]["children"][0]["config"]["replyTo"],
+        "{{ctx.event.payload.messageId}}"
+    );
+
+    let (status, deployed) = request_json(
+        &app,
+        axum::http::Method::POST,
+        "/api/v1/capsules",
+        Some(&owner_token),
+        Some(json!({
+            "name": "Keyword Alert",
+            "handle": "keyword-alert",
+            "draft_id": draft_id
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{deployed}");
+    let capsule_id = deployed["id"].as_str().unwrap().to_string();
+    let bot_id = deployed["bot_id"].as_str().unwrap().to_string();
+
+    let job_row = sqlx::query(
+        "SELECT id, payload_json FROM runtime_jobs WHERE bot_id = ? AND kind = 'runtime.provision_bot' ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(&bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let payload: Value = serde_json::from_str(&job_row.get::<String, _>("payload_json")).unwrap();
+    engine
+        .handle_job(RuntimeJob {
+            id: job_row.get("id"),
+            kind: "runtime.provision_bot".into(),
+            bot_id: Some(bot_id.clone()),
+            capsule_version_id: None,
+            payload,
+        })
+        .await
+        .unwrap();
+
+    let (status, compiled) = request_json(
+        &app,
+        axum::http::Method::POST,
+        "/api/v1/capsules/build/compile",
+        Some(&owner_token),
+        Some(json!({
+            "recipeId": "keyword-alert",
+            "slots": slots,
+            "capsuleId": capsule_id,
+            "handle": "keyword-alert",
+            "name": "Keyword Alert"
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["kind"], "compiled", "{compiled}");
+    let manifest = compiled["manifest"].clone();
+    let (status, version_resp) = request_json(
+        &app,
+        axum::http::Method::POST,
+        &format!("/api/v1/capsules/{capsule_id}/versions"),
+        Some(&owner_token),
+        Some(manifest),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{version_resp}");
+    let (status, activated) = request_json(
+        &app,
+        axum::http::Method::POST,
+        &format!("/api/v1/capsules/{capsule_id}/versions/1.0.0/activate"),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{activated}");
+    let act_row = sqlx::query(
+        "SELECT id, capsule_version_id, payload_json FROM runtime_jobs WHERE bot_id = ? AND kind = 'runtime.activate_capsule_version' ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(&bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let act_payload: Value =
+        serde_json::from_str(&act_row.get::<String, _>("payload_json")).unwrap();
+    engine
+        .handle_job(RuntimeJob {
+            id: act_row.get("id"),
+            kind: "runtime.activate_capsule_version".into(),
+            bot_id: Some(bot_id.clone()),
+            capsule_version_id: act_row.get("capsule_version_id"),
+            payload: act_payload,
+        })
+        .await
+        .unwrap();
+
+    let grant = grant_all(
+        &app,
+        &owner_token,
+        &room_id,
+        &capsule_id,
+        &["read_content", "post_message"],
+    )
+    .await;
+    assert_eq!(grant["mls_state"], "none");
+
+    // Runtime uploads a KeyPackage; the human adds the bot over CoreCrypto MLS.
+    engine.sync_bot_mls(&bot_id).await.unwrap();
+    let (_, pending) = request_json(
+        &app,
+        axum::http::Method::GET,
+        &format!("/api/v1/rooms/{room_id}/pending-adds"),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    let add_id = pending["pending_adds"][0]["id"].as_str().unwrap().to_string();
+    let kp_data = pending["pending_adds"][0]["key_package_data"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut human = HumanMls::create(&room_id).await;
+    let (welcome_bytes, commit_bytes) = human.add_bot(&kp_data).await;
+    post_wire(
+        &app,
+        &owner_token,
+        owner_client,
+        &room_id,
+        0,
+        "commit",
+        &commit_bytes,
+    )
+    .await;
+    let (status, welcome_resp) = request_json(
+        &app,
+        axum::http::Method::POST,
+        &format!("/api/v1/rooms/{room_id}/bots/{bot_id}/welcome"),
+        Some(&owner_token),
+        Some(json!({
+            "welcome_data": STANDARD.encode(&welcome_bytes),
+            "client_id": bot_client_id(&bot_id),
+            "pending_add_id": add_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{welcome_resp}");
+    engine.sync_bot_mls(&bot_id).await.unwrap();
+
+    // Matching human message triggers an MLS-decrypted watch-pattern match and
+    // a plain-text reply attached to the triggering message.
+    let trigger_text = "Please deploy ProjectX now";
+    let trigger_ct = human.encrypt(trigger_text).await;
+    let trigger_post = post_wire(
+        &app,
+        &owner_token,
+        owner_client,
+        &room_id,
+        human.epoch,
+        "application",
+        &trigger_ct,
+    )
+    .await;
+    let trigger_id = trigger_post["message_id"].as_str().unwrap().to_string();
+    engine.sync_bot_events(&bot_id).await.unwrap();
+
+    let reply_row = sqlx::query(
+        "SELECT id, content_type, reply_to, ciphertext FROM room_messages WHERE room_id = ? AND sender_type = 'bot' AND bot_id = ? ORDER BY created_at DESC, seq DESC LIMIT 1",
+    )
+    .bind(&room_id)
+    .bind(&bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reply_row.get::<String, _>("reply_to"), trigger_id);
+    assert_eq!(reply_row.get::<String, _>("content_type"), "application");
+    let reply_id: String = reply_row.get("id");
+    let reply_ciphertext: Vec<u8> = reply_row.get("ciphertext");
+    let stored = engine.keystore.data().bots.get(&bot_id).unwrap().clone();
+    let bot_secret = stored.keys().unwrap().command_secret();
+    let reply_envelope: SealedEnvelope =
+        serde_json::from_slice(&reply_ciphertext).expect("bot reply envelope");
+    let reply_payload: Value =
+        open_json(&bot_secret, b"bot-room-message-v1", &reply_envelope).unwrap();
+    assert_eq!(reply_payload["text"], "Alert: ProjectX was mentioned.");
+    assert_eq!(reply_payload["contentType"], "text");
+
+    // Literal matching is case-sensitive: lowercase does not trigger a reply.
+    let lower_ct = human.encrypt("deploy projectx now").await;
+    post_wire(
+        &app,
+        &owner_token,
+        owner_client,
+        &room_id,
+        human.epoch,
+        "application",
+        &lower_ct,
+    )
+    .await;
+    engine.sync_bot_mls(&bot_id).await.unwrap();
+    let bot_messages: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM room_messages WHERE room_id = ? AND sender_type = 'bot' AND bot_id = ?",
+    )
+    .bind(&room_id)
+    .bind(&bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bot_messages, 1);
+
+    // A bot-author message with matching text is ignored by senderType=user.
+    let other_ct = human.encrypt("ProjectX from another bot").await;
+    let (epoch, sequence): (i64, i64) =
+        sqlx::query_as("SELECT epoch, sequence FROM room_epochs WHERE room_id = ?")
+            .bind(&room_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let next_seq = sequence + 1;
+    sqlx::query(
+        "INSERT INTO room_messages (id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, created_at) VALUES ('msg_other_bot', ?, (SELECT id FROM users LIMIT 1), 'client_other_bot_123', 'bot', NULL, ?, ?, 'application', ?, CURRENT_TIMESTAMP)",
+    )
+    .bind(&room_id)
+    .bind(epoch)
+    .bind(next_seq)
+    .bind(&other_ct)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE room_epochs SET sequence = ? WHERE room_id = ?")
+        .bind(next_seq)
+        .bind(&room_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    engine.sync_bot_mls(&bot_id).await.unwrap();
+    let bot_messages: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM room_messages WHERE room_id = ? AND sender_type = 'bot' AND bot_id = ?",
+    )
+    .bind(&room_id)
+    .bind(&bot_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bot_messages, 1);
+
+    // Server storage and metadata events contain no plaintext.
+    let all_ciphertexts: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT ciphertext FROM room_messages WHERE room_id = ?")
+            .bind(&room_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    for ciphertext in &all_ciphertexts {
+        assert!(!ciphertext
+            .windows("ProjectX".len())
+            .any(|window| window == b"ProjectX"));
+        assert!(!ciphertext
+            .windows("Alert:".len())
+            .any(|window| window == b"Alert:"));
+    }
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT envelope_json FROM bot_events WHERE bot_id = ?")
+            .bind(&bot_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    for event in events {
+        assert!(!event.contains("ProjectX"));
+        assert!(!event.contains("Alert: ProjectX"));
+    }
+
+    // Revocation blocks content and wipes local MLS state; further matching
+    // messages are neither decrypted nor answered.
+    let (status, _) = request_json(
+        &app,
+        axum::http::Method::DELETE,
+        &format!("/api/v1/rooms/{room_id}/bots/{bot_id}"),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT);
+    engine.sync_bot_mls(&bot_id).await.unwrap();
+    let stored = engine.keystore.data().bots.get(&bot_id).unwrap().clone();
+    assert!(stored.mls_joined_rooms.is_empty());
+    assert!(stored.content_cursors.is_empty());
+    let (status, blocked) = request_json(
+        &app,
+        axum::http::Method::GET,
+        &format!("/api/v1/bots/me/rooms/{room_id}/content"),
+        Some(&stored.bot_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN, "{blocked}");
+    let after_revoke_ct = human.encrypt("ProjectX after revoke").await;
+    post_wire(
+        &app,
+        &owner_token,
+        owner_client,
+        &room_id,
+        human.epoch,
+        "application",
+        &after_revoke_ct,
+    )
+    .await;
+    engine.sync_bot_events(&bot_id).await.unwrap();
+    let latest_bot_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM room_messages WHERE room_id = ? AND sender_type = 'bot' AND bot_id = ? ORDER BY created_at DESC, seq DESC",
+    )
+    .bind(&room_id)
+    .bind(&bot_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(latest_bot_ids, vec![reply_id]);
 }

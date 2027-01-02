@@ -154,6 +154,23 @@ pub async fn post_bot_message(
             return Err(ApiError::BadRequest("reply_to_invalid".to_string()));
         }
     }
+    // Server-side safety net for noisy watchers (for example keyword-alert):
+    // cap bot-authored room messages per minute using the existing bot event
+    // rate budget so recipes cannot flood a room even if wakeup events are
+    // coalesced or a catch-up batch contains many matches.
+    let recent_bot_messages: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM room_messages WHERE bot_id = ? AND sender_type = 'bot' AND created_at > datetime('now', '-1 minute')",
+    )
+    .bind(&auth.bot_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let message_limit = state.config.bot.max_events_per_minute.max(1) as i64;
+    if recent_bot_messages >= message_limit {
+        return Err(ApiError::TooManyRequests {
+            message: "bot_message_rate_limit_exceeded".to_string(),
+            reset_at: Utc::now() + Duration::minutes(1),
+        });
+    }
     let mut tx = state.pool.begin().await?;
     let epoch_row: Option<(i64, i64)> = sqlx::query_as(
         "SELECT epoch, sequence FROM room_epochs WHERE room_id = ?",

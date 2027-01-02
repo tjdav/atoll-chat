@@ -5,7 +5,7 @@ use crate::crypto::{
     decrypt_from_user, decrypt_state_json_with_seed, encrypt_state_json_with_seed, open_command_payload,
 };
 use crate::interpreter::{
-    default_context, CommandInvocation, ExecError, Host, Interpreter, RunOutcome,
+    default_context, render_value, CommandInvocation, ExecError, Host, Interpreter, RunOutcome,
 };
 use crate::keystore::{encode_seed, EncryptedKeystore, KeystoreError, StoredBot};
 use crate::keys::BotKeys;
@@ -16,6 +16,7 @@ use crate::mls::{
 };
 use crate::runtime_host::RuntimeHost;
 use crate::server_api::{ApiError, ControlMessage, RuntimeJob, ServerApi};
+use crate::watch::{watch_pattern_matches, WatchMessage};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use bot_proto::crypto::SealedEnvelope;
@@ -67,6 +68,34 @@ fn grant_mls_domain(me: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+fn parse_active_grant_scopes(me: &Value) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    let Some(grants) = me.get("grants").and_then(Value::as_array) else {
+        return out;
+    };
+    for grant in grants {
+        if grant.get("status").and_then(Value::as_str) != Some("active") {
+            continue;
+        }
+        let Some(room_id) = grant.get("roomId").and_then(Value::as_str) else {
+            continue;
+        };
+        let scopes = grant
+            .get("scopes")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        out.entry(room_id.to_string()).or_insert(scopes);
+    }
+    out
 }
 
 fn parse_grant_mls_states(me: &Value) -> Vec<GrantMlsState> {
@@ -905,8 +934,187 @@ impl RuntimeEngine {
                 let _ = outcome;
                 Err(err)
             }
-            (Ok(outcome), Ok(())) => Ok(outcome),
+            (Ok(outcome), Ok(())) => {
+                if !outcome.decrypted.is_empty() {
+                    if let Err(err) = self
+                        .process_decrypted_messages(bot_id, &outcome.decrypted)
+                        .await
+                    {
+                        eprintln!(
+                            "bot runtime watch-pattern dispatch failed for {bot_id}: {err}"
+                        );
+                    }
+                }
+                Ok(outcome)
+            }
         }
+    }
+
+    async fn process_decrypted_messages(
+        &mut self,
+        bot_id: &str,
+        messages: &[MlsDecodedMessage],
+    ) -> Result<usize, RuntimeError> {
+        if messages.is_empty() {
+            return Ok(0);
+        }
+        let mut bot = self
+            .keystore
+            .data()
+            .bots
+            .get(bot_id)
+            .cloned()
+            .ok_or(RuntimeError::MissingConfig("bot"))?;
+        let me = self.api.bot_me(&bot.bot_token).await?;
+        if let Some(version) = me
+            .get("active_version")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+        {
+            bot.active_version = Some(version.to_string());
+        }
+        let Some(version) = bot.active_version.clone() else {
+            return Ok(0);
+        };
+        let scopes_by_room = parse_active_grant_scopes(&me);
+        let owner_user_id = me
+            .get("owner_user_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let (bundle, ast) = self
+            .load_capsule_for_bot_version(&bot, Some(version.as_str()))
+            .await?;
+        let keys = bot.keys()?;
+        let state_seed = bot.state_secret()?;
+        let mls_runtime = self.mls_runtimes.get(bot_id).cloned();
+        let mut processed = 0usize;
+        let mut stored_continuation: Option<String> = None;
+        'messages: for decoded in messages {
+            let room_scopes = scopes_by_room
+                .get(&decoded.room_id)
+                .cloned()
+                .unwrap_or_default();
+            if !room_scopes.iter().any(|scope| scope == "read_content") {
+                continue;
+            }
+            let watch_message = WatchMessage::from_decoded(decoded);
+            let actor = if decoded.sender_type == "bot" {
+                json!({
+                    "kind": "bot",
+                    "id": decoded.sender_id,
+                    "roles": [],
+                    "chain": []
+                })
+            } else {
+                json!({
+                    "kind": "user",
+                    "id": decoded.sender_id,
+                    "roles": [],
+                    "chain": []
+                })
+            };
+            let event_value = watch_message.event_value(bot_id, &actor);
+            let bot_meta = json!({
+                "id": bot.bot_id,
+                "capsule_id": bot.capsule_id,
+                "handle": "",
+                "version": version,
+                "config": bundle.config
+            });
+            for node in &ast.nodes {
+                if node.kind != "watch-pattern" || node.disabled || node.children.is_empty() {
+                    continue;
+                }
+                let mut ctx = default_context(
+                    bot_meta.clone(),
+                    event_value.clone(),
+                    actor.clone(),
+                    decoded.room_id.clone(),
+                    None,
+                    None,
+                    None,
+                );
+                ctx.granted_capabilities = Some(room_scopes.clone());
+                let rendered_config = render_value(&node.config, &ctx.template_root());
+                let Some(matched) =
+                    watch_pattern_matches(&rendered_config, &watch_message)
+                else {
+                    continue;
+                };
+                ctx.vars.insert("match".to_string(), json!(matched));
+                ctx.vars.insert(
+                    "message".to_string(),
+                    event_value
+                        .get("payload")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                let host = RuntimeHost {
+                    api: self.api.clone(),
+                    bot_token: bot.bot_token.clone(),
+                    bot_id: bot.bot_id.clone(),
+                    capsule_id: bot.capsule_id.clone(),
+                    version: version.clone(),
+                    keys: keys.clone(),
+                    state_seed,
+                    owner_user_id: owner_user_id.clone(),
+                    actor_user_id: decoded.sender_id.clone(),
+                    room_id: decoded.room_id.clone(),
+                    surface_sequences: std::sync::Mutex::new(HashMap::new()),
+                    user_key_cache: std::sync::Mutex::new(HashMap::new()),
+                    forced_scope: None,
+                    mls_runtime: mls_runtime.clone(),
+                };
+                let mut interpreter = Interpreter::new(self.config.max_steps_per_event);
+                match interpreter
+                    .run_nodes(&node.children, &mut ctx, &host, false)
+                    .await
+                {
+                    Ok(outcome) => {
+                        processed += 1;
+                        if let Some(susp) = outcome.suspended {
+                            let cont = StoredContinuation {
+                                correlation_key: susp.correlation_key,
+                                kind: susp.kind,
+                                node_id: susp.node_id,
+                                room_id: decoded.room_id.clone(),
+                                vars: ctx.vars.clone(),
+                                version: Some(version.clone()),
+                                actor: Some(actor.clone()),
+                                command: None,
+                                request_id: None,
+                                locale: None,
+                                timezone: None,
+                                session_id: None,
+                            };
+                            stored_continuation = Some(
+                                serde_json::to_string(&cont).map_err(|e| {
+                                    RuntimeError::Execution(e.to_string())
+                                })?,
+                            );
+                            break 'messages;
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "watch-pattern execution failed for {bot_id} room {}: {err}",
+                            decoded.room_id
+                        );
+                    }
+                }
+            }
+        }
+        if stored_continuation.is_some() || bot.active_version.is_some() {
+            if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+                stored.active_version = bot.active_version.clone();
+                if let Some(cont) = stored_continuation {
+                    stored.continuation_json = Some(cont);
+                }
+            }
+            self.keystore.save()?;
+        }
+        Ok(processed)
     }
 
     /// Engine-side history read used by integration tests and background
@@ -1848,31 +2056,26 @@ impl RuntimeEngine {
                 }
             }
             "room.message" | "bot.message" => {
-                let text = payload
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .or_else(|| payload.get("content").and_then(Value::as_str))
-                    .unwrap_or("");
-                for node in &ast.nodes {
-                    if node.kind != "watch-pattern" {
-                        continue;
-                    }
-                    let pattern = node
-                        .config
-                        .get("pattern")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let matched = if pattern.is_empty() {
-                        true
-                    } else if let Some(re_pattern) = pattern.strip_prefix("re:") {
-                        regex::Regex::new(re_pattern)
-                            .map(|re| re.is_match(text))
-                            .unwrap_or(false)
-                    } else {
-                        text.contains(pattern)
-                    };
-                    if matched {
-                        roots.push(node.clone());
+                let can_read_content = ctx
+                    .granted_capabilities
+                    .as_ref()
+                    .map(|caps| caps.iter().any(|cap| cap == "read_content"))
+                    .unwrap_or(false);
+                if can_read_content {
+                    let watch_message =
+                        WatchMessage::from_event_payload(&room_id, payload, &ctx.actor);
+                    for node in &ast.nodes {
+                        if node.kind != "watch-pattern" || node.disabled {
+                            continue;
+                        }
+                        let rendered_config =
+                            render_value(&node.config, &ctx.template_root());
+                        if let Some(matched) =
+                            watch_pattern_matches(&rendered_config, &watch_message)
+                        {
+                            ctx.vars.insert("match".to_string(), json!(matched));
+                            roots.push(node.clone());
+                        }
                     }
                 }
             }

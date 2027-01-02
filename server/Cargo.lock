@@ -702,6 +702,7 @@ dependencies = [
  "bot-runtime",
  "chrono",
  "http-body-util",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

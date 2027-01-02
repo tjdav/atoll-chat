@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "1.0",
+  "id": "keyword-alert",
+  "version": "1.0.0",
+  "label": "Keyword Alert",
+  "description": "Watches human messages for a keyword and posts a plain-text reply to the triggering message.",
+  "category": "utility",
+  "tags": [
+    "keyword",
+    "alert",
+    "watch",
+    "notification"
+  ],
+  "intents": [
+    "keyword alert",
+    "alert me when someone mentions a keyword",
+    "watch messages for a word",
+    "reply when a keyword appears",
+    "post an alert when a word is mentioned"
+  ],
+  "translations": {
+    "en": {
+      "label": "Keyword Alert",
+      "description": "Watches human messages for a keyword and posts a plain-text reply to the triggering message.",
+      "intents": [
+        "keyword alert",
+        "alert me when someone mentions a keyword",
+        "watch messages for a word",
+        "reply when a keyword appears",
+        "post an alert when a word is mentioned"
+      ]
+    },
+    "fr": {
+      "label": "Alerte mot-clé",
+      "description": "Surveille les messages humains pour un mot-clé et publie une réponse en texte brut au message déclencheur.",
+      "intents": [
+        "alerte mot-clé",
+        "prévenez-moi quand quelqu'un mentionne un mot-clé",
+        "surveiller les messages pour un mot",
+        "répondre quand un mot-clé apparaît",
+        "publier une alerte quand un mot est mentionné"
+      ]
+    }
+  },
+  "kind": "pure",
+  "target": "capsule",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_content",
+    "post_message"
+  ],
+  "slots": [
+    {
+      "name": "keyword",
+      "type": "string",
+      "question": "Which keyword should the bot watch for?",
+      "required": true,
+      "hint": "Literal case-sensitive substring, or prefix with re: for a bounded regular expression."
+    },
+    {
+      "name": "reply",
+      "type": "string",
+      "question": "What plain-text reply should the bot post?",
+      "required": true,
+      "hint": "Posted in the same room as a reply to the triggering message."
+    }
+  ],
+  "handlers": {
+    "message": {
+      "id": "watch-keyword",
+      "type": "watch-pattern",
+      "config": {
+        "pattern": "{keyword}",
+        "target": "text",
+        "filters": {
+          "senderType": "user"
+        },
+        "roomScope": "current"
+      },
+      "children": [
+        {
+          "id": "post-alert",
+          "type": "post-response",
+          "config": {
+            "text": "{reply}",
+            "contentType": "text",
+            "replyTo": "{{ctx.event.payload.messageId}}"
+          }
+        }
+      ]
+    }
+  },
+  "ui": {
+    "mode": "none"
+  },
+  "constraints": [
+    "Only human-authored messages trigger alerts; bot messages are ignored.",
+    "Keywords are literal case-sensitive substrings unless prefixed with re: for a bounded regular expression.",
+    "The bot posts a plain-text reply attached to the triggering message in the same room.",
+    "Server rate limits apply as a safety net for noisy rooms."
+  ]
+}
