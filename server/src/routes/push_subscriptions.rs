@@ -73,6 +73,26 @@ pub async fn register(
         ));
     }
 
+    let normalized_platform = body.platform.to_lowercase();
+    if normalized_platform == "unifiedpush" {
+        let Some(ntfy_url) = state.config.push_ntfy_url.as_deref() else {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "unifiedpush_not_configured" })),
+            ));
+        };
+        let endpoint = body.endpoint.as_deref().unwrap_or("");
+        if let Err(error) = push::validate_unifiedpush_endpoint(endpoint, ntfy_url) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": "invalid_endpoint",
+                    "details": { "message": error.to_string() }
+                })),
+            ));
+        }
+    }
+
     let req = RegisterRequest {
         user_id: auth_user.user_id,
         platform: body.platform,
@@ -96,7 +116,7 @@ pub async fn register(
                 "error": "invalid_platform",
                 "details": {
                     "received": received,
-                    "allowed": ["web", "ios", "android", "desktop"]
+                    "allowed": ["web", "ios", "android", "desktop", "unifiedpush"]
                 }
             })),
         )),

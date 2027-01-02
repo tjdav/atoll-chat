@@ -21,6 +21,13 @@
       <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
       <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pushBtn" data-action="toggle-push" hidden="{{ hidePushAction }}">{{ pushActionLabel }}</button>
     </div>
+    <div class="c-setting-row" hidden="{{ hidePushServer }}">
+      <span class="c-setting-row__label">{{ notificationServerLabel }}</span>
+      <span class="c-meta" data-push-server-url="{{ pushServerUrl }}">{{ pushServerUrl }}</span>
+    </div>
+    <div class="c-setting-row" hidden="{{ hidePushHint }}">
+      <span class="c-meta" data-push-hint>{{ pushHint }}</span>
+    </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ mutedRoomsLabel }}</span>
       <span class="c-meta" data-muted-empty hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
@@ -38,7 +45,9 @@
       pushAction: '',
       pushHidden: true,
       pushActionHidden: true,
-      pushActionKind: ''
+      pushActionKind: '',
+      pushServerUrl: '',
+      pushHint: ''
     }
   }
 
@@ -53,6 +62,11 @@
     pushActionLabel: ({ state }) => state.pushAction,
     hidePush: ({ state }) => state.pushHidden,
     hidePushAction: ({ state }) => state.pushActionHidden,
+    notificationServerLabel: ({ i18n }) => i18n.t('settings.notificationServer'),
+    pushServerUrl: ({ state }) => state.pushServerUrl,
+    hidePushServer: ({ state }) => !state.pushServerUrl,
+    pushHint: ({ state }) => state.pushHint,
+    hidePushHint: ({ state }) => !state.pushHint,
     mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
     noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
     hideNoMuted: ({ state }) => state.hasMutedRooms
@@ -81,6 +95,7 @@
       if (code === 'server-disabled' || code === 'push_disabled') return i18n.t('settings.pushServerDisabled')
       if (code === 'provider-unavailable') return i18n.t('settings.pushProviderUnavailable')
       if (code === 'native-unavailable') return i18n.t('settings.pushClientUnavailable')
+      if (code === 'no-distributor') return i18n.t('settings.pushDistributorMissing')
       return code ? i18n.t('settings.pushFailedWith', { reason: code }) : i18n.t('settings.pushFailed')
     }
 
@@ -88,6 +103,8 @@
     const refreshPush = async () => {
       state.pushHidden = true
       state.pushActionHidden = true
+      state.pushHint = ''
+      state.pushServerUrl = ''
       if (!push.supported()) {
         state.pushHidden = false
         state.pushKind = 'unsupported'
@@ -101,24 +118,37 @@
         state.pushLabel = i18n.t('settings.pushFailed')
         return
       }
+      state.pushServerUrl = info.serverUrl || ''
       if (info.kind === 'unsupported') {
         state.pushKind = 'unsupported'
         state.pushLabel = i18n.t('settings.pushUnsupported')
         return
       }
+      state.pushServerUrl = info.serverUrl || ''
       if (info.kind === 'unavailable') {
         state.pushKind = 'unavailable'
         state.pushLabel = info.providerReason === 'server-disabled'
           ? i18n.t('settings.pushServerDisabled')
           : info.providerReason === 'native-unavailable'
             ? i18n.t('settings.pushClientUnavailable')
-            : i18n.t('settings.pushProviderUnavailable')
+            : info.providerReason === 'no-distributor'
+              ? i18n.t('settings.pushDistributorMissing')
+              : i18n.t('settings.pushProviderUnavailable')
+        if (info.providerReason === 'no-distributor' && info.platform === 'android') {
+          state.pushHint = i18n.t('settings.pushDistributorHint', { server: info.serverUrl || 'https://ntfy.atoll.chat' })
+          state.pushActionHidden = false
+          state.pushActionKind = 'install'
+          state.pushAction = i18n.t('settings.pushInstallNtfy')
+        }
         return
       }
       if (info.kind === 'blocked') {
         state.pushKind = 'blocked'
         state.pushLabel = i18n.t('settings.pushBlocked')
         return
+      }
+      if (info.serverMismatch) {
+        state.pushHint = i18n.t('settings.pushServerMismatch', { server: info.serverUrl || '' })
       }
       if (info.kind === 'error') {
         state.pushKind = 'error'
@@ -161,7 +191,9 @@
       pushBusy = true
       pushBtn.disabled = true
       try {
-        if (state.pushActionKind === 'disable') await push.unsubscribe()
+        if (state.pushActionKind === 'install') {
+          globalThis.open?.('https://f-droid.org/packages/io.heckel.ntfy/', '_blank', 'noopener')
+        } else if (state.pushActionKind === 'disable') await push.unsubscribe()
         else await push.subscribe()
       } catch {}
       finally {

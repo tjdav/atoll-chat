@@ -16,14 +16,11 @@
             android:name="chat.atoll.callui.CallActionReceiver"
             android:exported="false" />
         <service
-            android:name="chat.atoll.callui.CallMessagingService"
+            android:name="chat.atoll.callui.UnifiedPushService"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
-        <service
-            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
-            tools:node="remove" />
     </application>
 </manifest>

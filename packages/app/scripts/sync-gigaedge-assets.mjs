@@ -26,6 +26,10 @@ import { fileURLToPath } from 'node:url'
 
 const scriptDir = fileURLToPath(new URL('.', import.meta.url))
 const appDir = join(scriptDir, '..')
+if (process.env.FDROID_BUILD === '1') {
+  throw new Error('F-Droid builds must build GigaEdge from source via build-gigaedge-from-source.mjs; release downloads are disabled')
+}
+
 export const GIGAEDGE_VERSION = '1.0.0'
 export const GIGAEDGE_ZIP_URL = `https://github.com/salute-developers/giga-edge-enhance/releases/download/v${GIGAEDGE_VERSION}/gigaedge-enhance-web-sdk-v${GIGAEDGE_VERSION}.zip`
 export const GIGAEDGE_ZIP_SHA256 = '400986ee0681f2bcf794f05cdda8af463a8224e8fc445b7cd8bf6c18f11c9e45'

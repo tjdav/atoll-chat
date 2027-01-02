@@ -1,0 +1,3 @@
+[submodule "packages/gigaedge-source"]
+	path = packages/gigaedge-source
+	url = https://github.com/tjdav/giga-edge-enhance-source.git

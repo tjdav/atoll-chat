@@ -62,12 +62,12 @@ pub async fn register_subscription(
     req: RegisterRequest,
 ) -> Result<PushSubscriptionView, PushError> {
     let platform = req.platform.to_lowercase();
-    if !matches!(platform.as_str(), "web" | "ios" | "android" | "desktop") {
+    if !matches!(platform.as_str(), "web" | "ios" | "android" | "desktop" | "unifiedpush") {
         return Err(PushError::InvalidPlatform(req.platform));
     }
 
     match platform.as_str() {
-        "web" | "desktop" => {
+        "web" | "desktop" | "unifiedpush" => {
             if req.endpoint.as_deref().unwrap_or("").trim().is_empty() {
                 return Err(PushError::MissingField("endpoint".to_string()));
             }
@@ -77,7 +77,9 @@ pub async fn register_subscription(
             if req.auth.as_deref().unwrap_or("").trim().is_empty() {
                 return Err(PushError::MissingField("auth".to_string()));
             }
-            if req.browser_id.as_deref().unwrap_or("").trim().is_empty() {
+            if platform != "unifiedpush"
+                && req.browser_id.as_deref().unwrap_or("").trim().is_empty()
+            {
                 return Err(PushError::MissingField("browser_id".to_string()));
             }
         }
@@ -139,7 +141,7 @@ pub async fn register_subscription(
         }
     }
 
-    if platform == "web" || platform == "desktop" {
+    if platform == "web" || platform == "desktop" || platform == "unifiedpush" {
         let requested_endpoint = req.endpoint.as_deref().unwrap_or("");
         let requested_browser = req.browser_id.as_deref().unwrap_or("");
         let incoming_key = req
@@ -161,7 +163,7 @@ pub async fn register_subscription(
             FROM push_subscriptions
             WHERE user_id = ?
               AND revoked_at IS NULL
-              AND platform IN ('web', 'desktop')
+              AND platform IN ('web', 'desktop', 'unifiedpush')
               AND (endpoint = ? OR browser_id = ?)
             "#,
         )
@@ -303,6 +305,23 @@ pub async fn set_notification_previews(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Validates a UnifiedPush endpoint belongs to the instance's configured ntfy server.
+pub fn validate_unifiedpush_endpoint(endpoint: &str, ntfy_url: &str) -> Result<(), PushError> {
+    let endpoint_url = url::Url::parse(endpoint.trim())
+        .map_err(|e| PushError::InvalidInput(format!("invalid UnifiedPush endpoint URL: {e}")))?;
+    let ntfy = url::Url::parse(ntfy_url.trim())
+        .map_err(|e| PushError::InvalidConfig(format!("invalid PUSH_NTFY_URL: {e}")))?;
+    let same_scheme = endpoint_url.scheme() == ntfy.scheme();
+    let same_host = endpoint_url.host_str() == ntfy.host_str();
+    let same_port = endpoint_url.port_or_known_default() == ntfy.port_or_known_default();
+    if !same_scheme || !same_host || !same_port {
+        return Err(PushError::InvalidInput(
+            "UnifiedPush endpoint must match the configured ntfy server".to_string(),
+        ));
+    }
     Ok(())
 }
 

@@ -14,7 +14,7 @@ help:
 	@echo "  make test-operations   CLI, rotation, cleanup"
 	@echo "  make test-transport    HTTPS, SPA"
 	@echo "  make test-sockudo      Sockudo, events, pending removes"
-	@echo "  make test-push         Push subscriptions, Web Push, VAPID, delivery, APNs, FCM"
+	@echo "  make test-push         Push subscriptions, Web Push, VAPID, delivery, APNs, UnifiedPush"
 	@echo "  make test-sync         User-scoped sync foundation, sequence allocation, sync endpoint, channel auth"
 	@echo "  make test-link-preview Link preview proxy, Content Key encryption, SSRF guard, size limits, and rate limiting"
 	@echo "  make test-all          Run all batches sequentially"
@@ -57,7 +57,7 @@ test-sockudo:
 
 .PHONY: test-push
 test-push:
-	$(CARGO) test --test push_apns --test push_delivery --test push_delivery_native --test push_fcm --test push_payload --test push_subscriptions --test push_suppression --test push_vapid
+	$(CARGO) test --test push_apns --test push_delivery --test push_payload --test push_subscriptions --test push_suppression --test push_unifiedpush --test push_vapid
 
 .PHONY: test-sync
 test-sync:

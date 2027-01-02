@@ -180,15 +180,14 @@ timeout_seconds = 60
 
 [[batch]]
 name = "push"
-description = "Push subscriptions, Web Push, VAPID, delivery, and native push (APNs, FCM)"
+description = "Push subscriptions, Web Push, VAPID, delivery, and native push (APNs, UnifiedPush)"
 files = [
     "push_apns",
     "push_delivery",
-    "push_delivery_native",
-    "push_fcm",
     "push_payload",
     "push_subscriptions",
     "push_suppression",
+    "push_unifiedpush",
     "push_vapid",
 ]
 timeout_seconds = 60

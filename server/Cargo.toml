@@ -61,7 +61,6 @@ futures = "0.3"
 async-stream = "0.3"
 a2 = "0.10"
 jsonwebtoken = "9"
-yup-oauth2 = "11"
 voprf = "=0.5.0"
 ed25519-dalek = "2.2"
 x25519-dalek = { version = "2.0", features = ["static_secrets"] }

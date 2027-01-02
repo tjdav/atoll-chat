@@ -111,6 +111,8 @@ async fn test_capabilities_exact_key_set_enabled() {
     assert_eq!(obj["push_providers"]["desktop"], true);
     assert_eq!(obj["push_providers"]["ios"], false);
     assert_eq!(obj["push_providers"]["android"], false);
+    assert_eq!(obj["push_providers"]["unifiedpush"], false);
+    assert_eq!(obj["push_providers"]["unifiedpush_server_url"], Value::Null);
     assert_eq!(obj["registration"]["invite_required"], false);
     assert_eq!(obj["bots_enabled"], false);
     assert_eq!(obj["capsules_enabled"], false);
@@ -201,7 +203,9 @@ async fn test_capabilities_exact_key_set_disabled() {
             "web": false,
             "desktop": false,
             "ios": false,
-            "android": false
+            "android": false,
+            "unifiedpush": false,
+            "unifiedpush_server_url": null
         })
     );
     assert_eq!(obj["altcha"]["enabled"], false);
@@ -358,4 +362,25 @@ async fn test_capabilities_reads_moderation_mode_from_config() {
         .unwrap();
     let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
     assert_eq!(json_val["moderation_mode"], "discord");
+}
+
+#[tokio::test]
+async fn test_capabilities_advertises_configured_ntfy_server() {
+    let (app, _pool, _altcha) = common::setup_test_app_with_custom_config(|c| {
+        c.push_enabled = true;
+        c.push_ntfy_url = Some("https://ntfy.example.com".to_string());
+    })
+    .await;
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let json: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["push_providers"]["unifiedpush"], true);
+    assert_eq!(json["push_providers"]["unifiedpush_server_url"], "https://ntfy.example.com");
+    assert_eq!(json["push_providers"]["android"], false);
 }
