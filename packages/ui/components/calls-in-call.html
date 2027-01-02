@@ -23,19 +23,19 @@
       <div class="incall__primary">
         <button type="button" class="incall__control" ref="muteBtn" data-action="toggle-mute" data-muted="{{ muted }}" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
           <span class="incall__ctrl" data-muted="{{ muted }}">
-            <ui-icon name="{{ micIcon }}" size="lg" aria-hidden="true"></ui-icon>
+            <ui-icon name="{{ micIcon }}" variant="{{ micVariant }}" size="lg" aria-hidden="true"></ui-icon>
           </span>
           <span class="incall__ctrl-label">{{ muteText }}</span>
         </button>
         <button type="button" class="incall__control" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}" hidden="{{ hideSpeaker }}">
           <span class="incall__ctrl" data-active="{{ speakerOn }}">
-            <ui-icon name="volume-loud" size="lg" aria-hidden="true"></ui-icon>
+            <ui-icon name="volume-loud" variant="{{ speakerVariant }}" size="lg" aria-hidden="true"></ui-icon>
           </span>
           <span class="incall__ctrl-label">{{ speakerText }}</span>
         </button>
         <button type="button" class="incall__control" ref="videoBtn" data-action="toggle-video" data-active="{{ videoEnabled }}" aria-label="{{ videoLabel }}" aria-pressed="{{ videoEnabled }}">
           <span class="incall__ctrl" data-active="{{ videoEnabled }}">
-            <ui-icon name="{{ videoIcon }}" size="lg" aria-hidden="true"></ui-icon>
+            <ui-icon name="{{ videoIcon }}" variant="{{ videoVariant }}" size="lg" aria-hidden="true"></ui-icon>
           </span>
           <span class="incall__ctrl-label">{{ cameraText }}</span>
         </button>
@@ -55,7 +55,7 @@
       <div class="incall__end-row">
         <button type="button" class="incall__control incall__control--end" ref="endBtn" data-action="end-call" aria-label="{{ endLabel }}">
           <span class="incall__ctrl incall__end">
-            <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+            <ui-icon name="end-call" variant="bold" size="lg" aria-hidden="true"></ui-icon>
           </span>
           <span class="incall__ctrl-label incall__ctrl-label--end">{{ endText }}</span>
         </button>
@@ -216,6 +216,9 @@
   export const getters = {
     phoneValue: ({ state }) => String(Boolean(state.phone)),
     micIcon: ({ state }) => (state.muted ? 'muted' : 'microphone'),
+    micVariant: ({ state }) => (state.muted ? 'bold' : 'bold-duotone'),
+    speakerVariant: ({ state }) => (state.speakerOn ? 'bold' : 'bold-duotone'),
+    videoVariant: ({ state }) => (state.videoEnabled ? 'bold' : 'bold-duotone'),
     videoIcon: ({ state }) => (state.videoEnabled ? 'videocamera' : 'videocamera-off')
   }
 

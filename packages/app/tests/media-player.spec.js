@@ -62,7 +62,7 @@ test('media viewer audio uses the Solar player transport and keyboard shortcuts 
   const muteBtn = player.locator('[data-action="player-mute"]')
   const seek = player.locator('.ui-player__seek')
   await expect(playBtn.locator('ui-icon')).toHaveAttribute('name', 'play')
-  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(playBtn).toHaveAttribute('aria-label', 'Play')
   await expect(muteBtn.locator('ui-icon')).toHaveAttribute('name', 'volume-loud')
   await expect(player.locator('[data-action="player-fullscreen"]')).toBeHidden()
@@ -86,7 +86,7 @@ test('media viewer audio uses the Solar player transport and keyboard shortcuts 
   await playBtn.press('k')
   await expect.poll(() => audio.evaluate((el) => el.paused)).toBe(true)
   await expect(playBtn.locator('ui-icon')).toHaveAttribute('name', 'play')
-  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(playBtn.locator('ui-icon')).toHaveAttribute('variant', 'bold')
 
   await playBtn.press('m')
   await expect.poll(() => audio.evaluate((el) => el.muted)).toBe(true)

@@ -1184,11 +1184,11 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('[data-rail-id="core.documents"]')).toHaveCount(0)
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
-  // Active icons use bold, inactive icons use bold-duotone.
+  // All rail icons use solid bold glyphs.
   await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold')
-  await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(page.locator('[data-rail-id="core.chat"] ui-icon svg.solar')).toHaveClass(/solar-chat-round-line-bold(?:\s|$)/)
-  await expect(page.locator('[data-rail-id="core.calls"] ui-icon svg.solar')).toHaveClass(/solar-phone-bold-duotone(?:\s|$)/)
+  await expect(page.locator('[data-rail-id="core.calls"] ui-icon svg.solar')).toHaveClass(/solar-phone-bold(?:\s|$)/)
   const activeRailStyles = await page.locator('[data-rail-id="core.chat"]').evaluate((el) => {
     const item = getComputedStyle(el)
     const icon = getComputedStyle(el.querySelector('.rail__icon'))
@@ -3330,6 +3330,7 @@ test('a recorded voice message previews and sends with a waveform @attachments',
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
   await expect(voice.locator('[data-action="play-voice"] ui-icon[name="play"]')).toBeVisible()
+  await expect(voice.locator('[data-action="play-voice"] ui-icon[name="play"]')).toHaveAttribute('variant', 'bold')
 
   // The waveform is a keyboard slider; arrows move the position.
   const bars = voice.locator('.chat-msg__voice-bars')
@@ -3402,6 +3403,7 @@ test('voice transcription shows progress, transcript actions, and readable retry
   const transcribeBtn = voice.locator('[data-action="transcribe-voice"]')
   await expect(transcribeBtn).toBeVisible()
   await expect(transcribeBtn.locator('ui-icon[name="subtitles"]')).toBeVisible()
+  await expect(transcribeBtn.locator('ui-icon[name="subtitles"]')).toHaveAttribute('variant', 'bold')
   await expect(transcribeBtn).toHaveAttribute('aria-label', 'Transcribe')
   const spinner = voice.locator('.chat-msg__voice-spinner')
   await transcribeBtn.click()
@@ -3550,7 +3552,7 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(composer).toHaveAttribute('placeholder', 'Message…')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
   await expect(sendIcon).toHaveAttribute('name', 'microphone')
-  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold')
 
   // The send/mic control sits outside the composer pill.
   const [fieldBox, sendBox] = [await field.boundingBox(), await send.boundingBox()]
@@ -3592,13 +3594,13 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   expect(tall).toBeGreaterThan(single + 20)
   await expect(send).toHaveAttribute('aria-label', 'Send message')
   await expect(sendIcon).toHaveAttribute('name', 'plane-2')
-  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('12px')
   await expect(field).toHaveCSS('transition-property', 'border-radius')
   await composer.fill('')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
   await expect(sendIcon).toHaveAttribute('name', 'microphone')
-  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold')
 
   // An attachment alone also turns the mic into send.
   await composer.fill('')

@@ -8,7 +8,7 @@
     </div>
     <div class="ui-player__controls">
       <button type="button" class="ui-player__play" ref="playBtn" aria-label="{{ playLabelText }}" data-action="player-play">
-        <ui-icon name="play" variant="bold-duotone" size="lg" aria-hidden="true"></ui-icon>
+        <ui-icon name="play" variant="bold" size="lg" aria-hidden="true"></ui-icon>
       </button>
       <div class="ui-player__timeline">
         <input type="range" class="ui-player__seek" ref="seekEl" min="0" max="1000" step="1" value="0" aria-label="{{ seekLabelText }}">
@@ -471,7 +471,7 @@
       const text = labels()
       const playing = !media.paused && !media.ended
       if (errorState) {
-        setIcon(playIcon, 'danger-triangle', 'bold-duotone')
+        setIcon(playIcon, 'danger-triangle', 'bold')
         playBtn.setAttribute('aria-label', text.error)
         uiRoot.dataset.state = 'error'
         uiRoot.removeAttribute('data-buffering')
@@ -479,11 +479,11 @@
       }
       uiRoot.dataset.state = media.ended ? 'ended' : (playing ? 'playing' : 'idle')
       if (buffering && !media.paused) {
-        setIcon(playIcon, 'loader', 'bold-duotone')
+        setIcon(playIcon, 'loader', 'bold')
         playBtn.setAttribute('aria-label', text.buffering)
         uiRoot.dataset.buffering = 'true'
       } else {
-        setIcon(playIcon, playing ? 'pause' : 'play', playing ? 'bold' : 'bold-duotone')
+        setIcon(playIcon, playing ? 'pause' : 'play', 'bold')
         playBtn.setAttribute('aria-label', playing ? text.pause : text.play)
         uiRoot.removeAttribute('data-buffering')
       }

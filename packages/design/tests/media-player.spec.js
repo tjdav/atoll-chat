@@ -9,7 +9,7 @@ test('media player demo uses the shared Solar transport in all tones', async ({ 
   const playButtons = page.locator('ui-media-player [data-action="player-play"]')
   await expect(playButtons).toHaveCount(4)
   await expect(playButtons.first().locator('ui-icon')).toHaveAttribute('name', 'play')
-  await expect(playButtons.first().locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(playButtons.first().locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(page.locator('ui-media-player [data-action="player-mute"]:visible ui-icon')).toHaveCount(3)
   await expect(page.locator('ui-media-player[compact] [data-action="player-mute"]').first()).toBeHidden()
   await expect(page.locator('ui-media-player[compact] [data-action="player-fullscreen"]').first()).toBeHidden()
