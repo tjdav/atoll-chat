@@ -4,7 +4,7 @@
       <div class="rail__avatar" data-testid="rail-avatar">AT</div>
       <div class="rail__item rail__item--active"><span class="rail__icon">◉</span><span>Chat</span></div>
       <div class="rail__item"><span class="rail__icon">☎</span><span>Calls</span><span class="rail__badge">2</span></div>
-      <div class="rail__item"><span class="rail__icon">⚙</span><span>Settings</span></div>
+      <div class="rail__item rail__item--bottom"><span class="rail__icon">⚙</span><span>Settings</span></div>
     </aside>
 
     <div class="shell-main">
@@ -38,6 +38,7 @@
   .rail__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-1) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .rail__icon { box-sizing: content-box; padding: var(--space-2); border-radius: var(--radius-panel); background: transparent; font-size: 18px; }
   .rail__item:hover .rail__icon { background: var(--color-surface-1); }
+  .rail__item--bottom { margin-top: auto; }
   .rail__item--active { color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
   .rail__item--active .rail__icon { background: var(--color-accent-tint); }
   .rail__item--active::before { content: ''; position: absolute; inset-inline-start: 0; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent-500); transform: translateY(-50%); }

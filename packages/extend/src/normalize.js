@@ -42,6 +42,7 @@ function normalizeRail(rail) {
   }
   return {
     ...rail,
+    placement: rail.placement === 'bottom' ? 'bottom' : 'top',
     badge: rail.badge ?? null,
     mobile: {
       placement: 'more',
