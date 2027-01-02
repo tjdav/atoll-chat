@@ -29,13 +29,13 @@
         <div class="incoming-actions">
           <div class="incoming-action">
             <button type="button" class="incoming-circle incoming-circle--decline" ref="declineBtn" data-action="incoming-decline" data-testid="decline" aria-label="{{ declineLabel }}" disabled="{{ actionsDisabled }}">
-              <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+              <ui-icon name="end-call" variant="bold" size="lg" aria-hidden="true"></ui-icon>
             </button>
             <span class="incoming-action__label" aria-hidden="true">{{ declineLabel }}</span>
           </div>
           <div class="incoming-action">
             <button type="button" class="incoming-circle incoming-circle--accept" ref="acceptBtn" data-action="incoming-accept" data-testid="accept" aria-label="{{ acceptLabel }}" aria-busy="{{ busyValue }}" disabled="{{ actionsDisabled }}">
-              <ui-icon name="phone-calling" size="lg" aria-hidden="true"></ui-icon>
+              <ui-icon name="phone-calling" variant="bold" size="lg" aria-hidden="true"></ui-icon>
             </button>
             <span class="incoming-action__label" aria-hidden="true">{{ acceptLabel }}</span>
           </div>

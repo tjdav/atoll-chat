@@ -93,9 +93,9 @@
   .rail-host[data-mode="rail"] .rail__item:focus-visible .rail__icon { background: var(--color-surface-1); }
   .rail-host[data-mode="rail"] .rail__item { min-height: 48px; padding: var(--space-1) var(--space-2); }
   .rail__item .rail__icon { color: var(--color-icon-inactive); }
-  .rail__item--active .rail__icon { color: var(--color-accent-text); --color-icon-duotone: var(--color-icon-duotone-accent); }
+  .rail__item--active .rail__icon { color: var(--color-accent-text); }
   .rail__more-item ui-icon { color: var(--color-icon-inactive); }
-  .rail__more-item[data-active="true"] ui-icon { color: currentColor; --color-icon-duotone: var(--color-icon-duotone-accent); }
+  .rail__more-item[data-active="true"] ui-icon { color: currentColor; }
   /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
   .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; padding: var(--space-1) 0; }
@@ -283,7 +283,7 @@
       iconEl.setAttribute('aria-hidden', 'true')
       iconEl.setAttribute('name', ext.rail?.icon?.name ?? '')
       iconEl.setAttribute('size', 'lg')
-      iconEl.setAttribute('variant', ext.id === activeId ? 'bold' : 'bold-duotone')
+      iconEl.setAttribute('variant', 'bold')
 
       const labelSpan = document.createElement('span')
       labelSpan.textContent = label
@@ -392,7 +392,7 @@
         iconSpan.setAttribute('aria-hidden', 'true')
         iconSpan.setAttribute('name', 'menu-dots')
         iconSpan.setAttribute('size', 'lg')
-        iconSpan.setAttribute('variant', moreActive ? 'bold' : 'bold-duotone')
+        iconSpan.setAttribute('variant', 'bold')
         const labelSpan = document.createElement('span')
         labelSpan.textContent = i18n.t('railhost.text.more')
         moreBtn.append(iconSpan, labelSpan)
@@ -416,7 +416,7 @@
           ic.setAttribute('aria-hidden', 'true')
           ic.setAttribute('name', ext.rail?.icon?.name ?? '')
           ic.setAttribute('size', 'sm')
-          ic.setAttribute('variant', ext.id === activeId ? 'bold' : 'bold-duotone')
+          ic.setAttribute('variant', 'bold')
           const tx = document.createElement('span')
           tx.textContent = label
           itemBtn.append(ic, tx)
