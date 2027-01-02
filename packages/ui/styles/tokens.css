@@ -14,6 +14,7 @@
   --color-accent-700: #297370;
   /* Accent text on surfaces: 4.5:1+ in both themes. */
   --color-accent-text: #297370;
+  --color-icon-duotone-accent-value: #1c444a;
   /* Background for primary controls that carry white text (AA contrast). */
   --color-accent-contrast: #297370;
   --color-accent-warm: #EC7562;
@@ -33,21 +34,15 @@
   --color-divider: #EEEEEE;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #297370;
-  --color-icon-inactive: #111111;
   --color-icon-danger: var(--color-danger-text);
   --color-icon-accent: var(--color-accent-text);
   --color-icon-success: #1B5E20;
   --color-icon-warning: #8A5A00;
   --color-icon-info: #0B5CAD;
-  --color-icon-duotone: #297370;
-  --color-icon-duotone-danger: #E55050;
-  --color-icon-duotone-accent: #111111;
-  --color-icon-duotone-success: #388E3C;
-  --color-icon-duotone-warning: #C26A00;
-  --color-icon-duotone-info: #1E88E5;
-  --color-icon-duotone-on-fill: #111111;
-  --color-icon-duotone-on-dark-fill: #111111;
-  --color-icon-duotone-on-light-fill: #4A4A4A;
+  --color-icon-duotone-danger-value: #C2185B;
+  --color-icon-duotone-success: #228B22;
+  --color-icon-duotone-warning: #C05621;
+  --color-icon-duotone-info: #0E7490;
   --solar-secondary-opacity: 1;
 
   /* Default chat wallpaper, theme-swapped below. */
@@ -82,6 +77,7 @@
   --color-call-danger-text: #FFB4B4;
   --color-call-focus-ring: #4DD0C4;
   --color-call-duotone: #2D9E94;
+  --color-call-duotone-on-danger: color-mix(in srgb, var(--color-call-danger) 25%, var(--color-call-bg));
   --color-call-duotone-danger: #FF6B6B;
   --color-call-duotone-accent: #F5F5F5;
 
@@ -167,6 +163,7 @@
   --color-accent-500: #4DD0C4;
   --color-accent-700: #297370;
   --color-accent-text: #4DD0C4;
+  --color-icon-duotone-accent-value: #b3dde6;
   --color-accent-contrast: #4DD0C4;
   --color-accent-tint: rgba(77, 208, 196, 0.15);
 
@@ -184,17 +181,13 @@
   --color-divider: #2A2A2A;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #4DD0C4;
-  --color-icon-inactive: #FFFFFF;
   --color-icon-success: #66BB6A;
   --color-icon-warning: #FFB74D;
   --color-icon-info: #64B5F6;
-  --color-icon-duotone: #2D9E94;
-  --color-icon-duotone-danger: #FF6B6B;
-  --color-icon-duotone-accent: #F5F5F5;
+  --color-icon-duotone-danger-value: #FFD6D6;
   --color-icon-duotone-success: #B9F6CA;
-  --color-icon-duotone-warning: #FFE0B2;
-  --color-icon-duotone-info: #BBDEFB;
-  --color-icon-duotone-on-fill: #4A4A4A;
+  --color-icon-duotone-warning: #FFECB3;
+  --color-icon-duotone-info: #E3F2FD;
   --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
   --color-danger: #FF6B6B;
@@ -222,6 +215,7 @@
     --color-accent-500: #4DD0C4;
     --color-accent-700: #297370;
     --color-accent-text: #4DD0C4;
+    --color-icon-duotone-accent-value: #b3dde6;
     --color-accent-contrast: #4DD0C4;
     --color-accent-tint: rgba(77, 208, 196, 0.15);
 
@@ -239,17 +233,13 @@
     --color-divider: #2A2A2A;
     --color-scrim: rgba(0, 0, 0, 0.5);
     --color-focus-ring: #4DD0C4;
-    --color-icon-inactive: #FFFFFF;
     --color-icon-success: #66BB6A;
     --color-icon-warning: #FFB74D;
     --color-icon-info: #64B5F6;
-    --color-icon-duotone: #2D9E94;
-    --color-icon-duotone-danger: #FF6B6B;
-    --color-icon-duotone-accent: #F5F5F5;
+    --color-icon-duotone-danger-value: #FFD6D6;
     --color-icon-duotone-success: #B9F6CA;
-    --color-icon-duotone-warning: #FFE0B2;
-    --color-icon-duotone-info: #BBDEFB;
-    --color-icon-duotone-on-fill: #4A4A4A;
+    --color-icon-duotone-warning: #FFECB3;
+    --color-icon-duotone-info: #E3F2FD;
     --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
     --color-danger: #FF6B6B;
@@ -298,6 +288,8 @@
   --color-accent-contrast: #0D5C70;
   --color-accent-tint: #D3EEF4;
   --color-accent-text: #0A5365;
+  --color-icon-duotone-accent-value: #1785a1;
+  --color-icon-duotone-on-wallpaper-value: #157a93;
   --color-border: #5A8794;
   --color-divider: #5A8794;
   --color-input-border: #5A8794;
@@ -326,6 +318,8 @@
   --color-accent-contrast: #2E6B3E;
   --color-accent-tint: #DCEAD2;
   --color-accent-text: #265F37;
+  --color-icon-duotone-accent-value: #2e8a42;
+  --color-icon-duotone-on-wallpaper-value: #418655;
   --color-border: #5D7A5D;
   --color-divider: #5D7A5D;
   --color-input-border: #5D7A5D;
@@ -354,6 +348,8 @@
   --color-accent-contrast: #6B3F8A;
   --color-accent-tint: #EDE0F8;
   --color-accent-text: #5F367E;
+  --color-icon-duotone-accent-value: #8e62bc;
+  --color-icon-duotone-on-wallpaper-value: #8b69a5;
   --color-border: #7E6793;
   --color-divider: #7E6793;
   --color-input-border: #7E6793;
@@ -382,6 +378,8 @@
   --color-accent-contrast: #9A451F;
   --color-accent-tint: #FBE3CC;
   --color-accent-text: #8A3D18;
+  --color-icon-duotone-accent-value: #472c1f;
+  --color-icon-duotone-on-wallpaper-value: #a7532a;
   --color-border: #9C7250;
   --color-divider: #9C7250;
   --color-input-border: #9C7250;
@@ -410,6 +408,8 @@
   --color-accent-contrast: #2C426F;
   --color-accent-tint: #DEE5F5;
   --color-accent-text: #283D68;
+  --color-icon-duotone-accent-value: #5a76af;
+  --color-icon-duotone-on-wallpaper-value: #4867a8;
   --color-border: #687B99;
   --color-divider: #687B99;
   --color-input-border: #687B99;
@@ -438,6 +438,8 @@
   --color-accent-contrast: #9C2F5C;
   --color-accent-tint: #F9DDE9;
   --color-accent-text: #8C2852;
+  --color-icon-duotone-accent-value: #42242e;
+  --color-icon-duotone-on-wallpaper-value: #a16378;
   --color-border: #946B7E;
   --color-divider: #946B7E;
   --color-input-border: #946B7E;
@@ -468,6 +470,8 @@
     --color-accent-contrast: #5FD7EA;
     --color-accent-tint: #153F4C;
     --color-accent-text: #7EE3F2;
+    --color-icon-duotone-accent-value: #389aa8;
+    --color-icon-duotone-on-wallpaper-value: #519da9;
     --color-border: #6E9AAA;
     --color-divider: #6E9AAA;
     --color-input-border: #6E9AAA;
@@ -496,6 +500,8 @@
     --color-accent-contrast: #86D89B;
     --color-accent-tint: #233D2B;
     --color-accent-text: #9FE4B1;
+    --color-icon-duotone-accent-value: #439d62;
+    --color-icon-duotone-on-wallpaper-value: #549c67;
     --color-border: #6F9278;
     --color-divider: #6F9278;
     --color-input-border: #6F9278;
@@ -524,6 +530,8 @@
     --color-accent-contrast: #D6A4FF;
     --color-accent-tint: #39264B;
     --color-accent-text: #E4BEFF;
+    --color-icon-duotone-accent-value: #9a6db0;
+    --color-icon-duotone-on-wallpaper-value: #a17eb9;
     --color-border: #9179A3;
     --color-divider: #9179A3;
     --color-input-border: #9179A3;
@@ -552,6 +560,8 @@
     --color-accent-contrast: #FFB07A;
     --color-accent-tint: #4A2D1D;
     --color-accent-text: #FFC79E;
+    --color-icon-duotone-accent-value: #c4711c;
+    --color-icon-duotone-on-wallpaper-value: #cb9a76;
     --color-border: #9A7560;
     --color-divider: #9A7560;
     --color-input-border: #9A7560;
@@ -580,6 +590,8 @@
     --color-accent-contrast: #9BB7FF;
     --color-accent-tint: #1E2940;
     --color-accent-text: #B5CBFF;
+    --color-icon-duotone-accent-value: #6076a9;
+    --color-icon-duotone-on-wallpaper-value: #5e7aba;
     --color-border: #6C7B9B;
     --color-divider: #6C7B9B;
     --color-input-border: #6C7B9B;
@@ -608,6 +620,8 @@
     --color-accent-contrast: #FF9EC7;
     --color-accent-tint: #48263A;
     --color-accent-text: #FFB3D4;
+    --color-icon-duotone-accent-value: #bc6290;
+    --color-icon-duotone-on-wallpaper-value: #be7997;
     --color-border: #996E82;
     --color-divider: #996E82;
     --color-input-border: #996E82;
@@ -637,6 +651,8 @@
   --color-accent-contrast: #5FD7EA;
   --color-accent-tint: #153F4C;
   --color-accent-text: #7EE3F2;
+  --color-icon-duotone-accent-value: #389aa8;
+  --color-icon-duotone-on-wallpaper-value: #519da9;
   --color-border: #6E9AAA;
   --color-divider: #6E9AAA;
   --color-input-border: #6E9AAA;
@@ -665,6 +681,8 @@
   --color-accent-contrast: #86D89B;
   --color-accent-tint: #233D2B;
   --color-accent-text: #9FE4B1;
+  --color-icon-duotone-accent-value: #439d62;
+  --color-icon-duotone-on-wallpaper-value: #549c67;
   --color-border: #6F9278;
   --color-divider: #6F9278;
   --color-input-border: #6F9278;
@@ -693,6 +711,8 @@
   --color-accent-contrast: #D6A4FF;
   --color-accent-tint: #39264B;
   --color-accent-text: #E4BEFF;
+  --color-icon-duotone-accent-value: #9a6db0;
+  --color-icon-duotone-on-wallpaper-value: #a17eb9;
   --color-border: #9179A3;
   --color-divider: #9179A3;
   --color-input-border: #9179A3;
@@ -721,6 +741,8 @@
   --color-accent-contrast: #FFB07A;
   --color-accent-tint: #4A2D1D;
   --color-accent-text: #FFC79E;
+  --color-icon-duotone-accent-value: #c4711c;
+  --color-icon-duotone-on-wallpaper-value: #cb9a76;
   --color-border: #9A7560;
   --color-divider: #9A7560;
   --color-input-border: #9A7560;
@@ -749,6 +771,8 @@
   --color-accent-contrast: #9BB7FF;
   --color-accent-tint: #1E2940;
   --color-accent-text: #B5CBFF;
+  --color-icon-duotone-accent-value: #6076a9;
+  --color-icon-duotone-on-wallpaper-value: #5e7aba;
   --color-border: #6C7B9B;
   --color-divider: #6C7B9B;
   --color-input-border: #6C7B9B;
@@ -777,6 +801,8 @@
   --color-accent-contrast: #FF9EC7;
   --color-accent-tint: #48263A;
   --color-accent-text: #FFB3D4;
+  --color-icon-duotone-accent-value: #bc6290;
+  --color-icon-duotone-on-wallpaper-value: #be7997;
   --color-border: #996E82;
   --color-divider: #996E82;
   --color-input-border: #996E82;
@@ -785,4 +811,37 @@
   --chat-msg-in-fg: #FFF4F9;
   --chat-msg-out-bg: #FF9EC7;
   --chat-msg-out-fg: #240E1A;
+}
+
+/* Icon duotone tokens derive from the active palette (root app theme or room theme). */
+:root,
+[data-chat-theme] {
+  --color-icon-inactive: var(--color-text-primary);
+  --color-icon-accent: var(--color-accent-text);
+  --color-icon-danger: var(--color-danger-text);
+  --color-icon-duotone: color-mix(in srgb, var(--color-accent-text) 88%, var(--color-surface-0));
+  --color-icon-duotone-danger: var(--color-icon-duotone-danger-value);
+  --color-icon-duotone-accent: var(--color-icon-duotone-accent-value);
+  --color-icon-duotone-on-fill: color-mix(in srgb, var(--color-text-inverse) 64%, var(--color-accent-text));
+  --color-icon-duotone-on-dark-fill: color-mix(in srgb, var(--color-call-text) 60%, var(--color-accent-700));
+  --color-icon-duotone-on-light-fill: color-mix(in srgb, var(--color-call-bg) 50%, var(--color-call-focus-ring));
+  --color-icon-duotone-on-danger-fill: color-mix(in srgb, var(--color-danger) 25%, var(--color-call-bg));
+  --color-icon-duotone-on-success-fill: color-mix(in srgb, var(--color-call-bg) 60%, var(--color-success));
+  --color-icon-duotone-on-warning-fill: color-mix(in srgb, var(--color-call-bg) 60%, var(--color-warning));
+  --color-icon-duotone-on-info-fill: color-mix(in srgb, var(--color-call-bg) 60%, var(--color-info));
+  --color-icon-duotone-on-wallpaper: var(--color-icon-duotone-on-wallpaper-value, color-mix(in srgb, var(--color-accent-text) 40%, var(--color-text-primary)));
+}
+
+
+/* On bright dark-theme danger fills, keep the secondary mid enough to separate
+   from dark inverse text while preserving 3:1 against the fill itself. */
+[data-theme="dark"],
+[data-theme="dark"] [data-chat-theme] {
+  --color-icon-duotone-on-danger-fill: color-mix(in srgb, var(--color-danger) 40%, var(--color-call-bg));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]),
+  :root:not([data-theme="light"]) [data-chat-theme] {
+    --color-icon-duotone-on-danger-fill: color-mix(in srgb, var(--color-danger) 40%, var(--color-call-bg));
+  }
 }

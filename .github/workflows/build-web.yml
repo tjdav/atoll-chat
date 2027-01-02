@@ -2,6 +2,11 @@ name: Web build
 
 on:
   workflow_call:
+    inputs:
+      review-icons:
+        description: Generate the 16 icon fixture review screenshots
+        type: boolean
+        default: false
 
 jobs:
   web:
@@ -54,6 +59,19 @@ jobs:
       - name: Run design gallery icon contrast audit
         run: pnpm exec playwright test tests/icon-contrast.spec.js
         working-directory: packages/design
+      - name: Run design icon fixture audit
+        run: pnpm exec playwright test tests/icon-fixture.spec.js
+        working-directory: packages/design
+      - name: Generate icon fixture review screenshots
+        if: ${{ inputs.review-icons }}
+        run: ICON_FIXTURE_REVIEW=1 pnpm exec playwright test tests/icon-fixture-review.spec.js --project=desktop
+        working-directory: packages/design
+      - name: Upload icon fixture review screenshots
+        if: ${{ inputs.review-icons }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: icon-fixture-review
+          path: packages/design/test-results/icon-fixture-review
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:

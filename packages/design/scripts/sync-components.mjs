@@ -23,3 +23,8 @@ for (const name of await readdir(uiComponents)) {
 for (const name of appComponents) {
   await copyFile(resolve(chatComponents, name), resolve(outDir, name))
 }
+const fixtureComponents = resolve(designRoot, 'fixture-components')
+for (const name of await readdir(fixtureComponents).catch(() => [])) {
+  if (!name.endsWith('.html')) continue
+  await copyFile(resolve(fixtureComponents, name), resolve(outDir, name))
+}

@@ -1,0 +1,515 @@
+<template id="icon-fixture">
+  <div class="fixture-root" ref="rootEl" data-fixture-root>
+    <nav class="fixture-toolbar" ref="toolbarEl" aria-label="Fixture theme selection"></nav>
+    <header class="fixture-header">
+      <h1>Icon contrast and theme fixture</h1>
+      <p class="fixture-summary" ref="summaryEl"></p>
+    </header>
+
+    <section class="fixture-panel" data-fixture-board="theme-preview">
+      <h2>Chat theme preview</h2>
+      <div class="fixture-chat">
+        <div class="fixture-chat__wallpaper">
+          <header class="fixture-chat__header">
+            <button type="button" class="c-btn--icon" aria-label="Back"><ui-icon name="alt-arrow-left" size="lg" aria-hidden="true"></ui-icon></button>
+            <strong class="fixture-chat__title">Grandalf</strong>
+            <span class="fixture-chat__actions">
+              <button type="button" class="c-btn--icon" aria-label="Voice call"><ui-icon name="phone" size="lg" aria-hidden="true"></ui-icon></button>
+              <button type="button" class="c-btn--icon" aria-label="Sessions"><ui-icon name="headphones-round" size="lg" aria-hidden="true"></ui-icon></button>
+              <button type="button" class="c-btn--icon" aria-label="Room settings"><ui-icon name="settings" size="lg" aria-hidden="true"></ui-icon></button>
+            </span>
+          </header>
+          <div class="fixture-chat__messages">
+            <div class="fixture-bubble fixture-bubble--in">
+              <p class="fixture-bubble__text">Incoming message</p>
+              <div class="fixture-bubble__footer">
+                <span class="fixture-bubble__time">08:46</span>
+                <span class="fixture-bubble__actions">
+                  <button type="button" class="fixture-pill-action fixture-pill-action--in" aria-label="React"><ui-icon name="smile-circle" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
+                  <button type="button" class="fixture-pill-action fixture-pill-action--in" aria-label="More"><ui-icon name="menu-dots" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
+                </span>
+              </div>
+            </div>
+            <div class="fixture-bubble fixture-bubble--out">
+              <p class="fixture-bubble__text">Outgoing message</p>
+              <div class="fixture-bubble__footer">
+                <span class="fixture-bubble__time">08:49</span>
+                <span class="fixture-bubble__actions">
+                  <button type="button" class="fixture-pill-action fixture-pill-action--out" aria-label="React"><ui-icon name="smile-circle" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
+                  <button type="button" class="fixture-pill-action fixture-pill-action--out" aria-label="More"><ui-icon name="menu-dots" size="sm" variant="bold" aria-hidden="true"></ui-icon></button>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <chat-composer class="fixture-chat__composer"></chat-composer>
+      </div>
+    </section>
+
+    <section class="fixture-panel" data-fixture-board="component-copy-field">
+      <h2>Copy field component</h2>
+      <ui-copy-field label="Invite code" name="invite-demo" value="WELCOME-2026" copy-value="WELCOME-2026" copy-label="Copy invite code" copied-label="Copied" copy-failed-label="Could not copy" monospace></ui-copy-field>
+    </section>
+
+    <section class="fixture-panel" data-fixture-board="component-call">
+      <h2>In-call component</h2>
+      <div class="fixture-call-stage"><calls-in-call></calls-in-call></div>
+    </section>
+
+    <section class="fixture-panel" data-fixture-board="component-session">
+      <h2>Session components</h2>
+      <session-strip is-joined></session-strip>
+      <div class="fixture-session-full"><session-full></session-full></div>
+    </section>
+
+    <section class="fixture-panel" data-fixture-board="component-media">
+      <h2>Media player, badges and chips</h2>
+      <ui-media-player tone="dark"></ui-media-player>
+      <div class="fixture-pill-row">
+        <ui-badge label="3" variant="accent"></ui-badge>
+        <ui-badge label="New" variant="success"></ui-badge>
+        <ui-chip label="Design" removable></ui-chip>
+        <ui-chip label="Accent" variant="accent"></ui-chip>
+      </div>
+    </section>
+
+    <div class="fixture-sections" ref="sectionsEl"></div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .fixture-root { min-height: 100vh; padding: 20px; background: var(--color-surface-0); color: var(--color-text-primary); font-family: var(--font-sans); box-sizing: border-box; }
+  .fixture-toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; margin-bottom: 12px; background: color-mix(in srgb, var(--color-surface-0) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--color-divider); }
+  .fixture-toolbar__group { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .fixture-toolbar__label { font-size: 12px; color: var(--color-text-muted); margin-inline-end: 4px; }
+  .fixture-toolbar a { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid var(--color-border); color: var(--color-text-primary); font-size: 12px; text-decoration: none; background: var(--color-surface-1); }
+  .fixture-toolbar a[aria-current="true"] { background: var(--color-accent-contrast); border-color: transparent; color: var(--color-text-inverse); font-weight: var(--font-weight-semibold); }
+  .fixture-header { margin-bottom: 16px; }
+  .fixture-header h1 { margin: 0 0 4px; font-size: 22px; }
+  .fixture-summary { margin: 0; color: var(--color-text-muted); font-size: 13px; }
+  .fixture-panel { margin: 0 0 20px; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-1); }
+  .fixture-panel[data-fixture-board="component-media"] { background: var(--color-call-bg); color: var(--color-call-text); border-color: var(--color-call-control-border); }
+  .fixture-panel > h2 { margin: 0 0 10px; font-size: 16px; }
+  .fixture-group { margin: 0 0 24px; }
+  .fixture-group > h2 { margin: 0 0 8px; font-size: 18px; }
+  .fixture-group__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+  .fixture-group__heading h3 { margin: 0; font-size: 14px; }
+  .fixture-group__heading span { color: var(--color-text-muted); font-size: 12px; }
+  .fixture-board { width: 100%; border-radius: var(--radius-control); overflow: hidden; border: 1px solid var(--color-border); box-sizing: border-box; }
+  .fixture-board__surface { padding: 10px; box-sizing: border-box; }
+  .fixture-board__surface--blur { -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); }
+  .fixture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+  .fixture-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; padding: 4px 2px; border-radius: var(--radius-sm); text-align: center; box-sizing: border-box; }
+  .fixture-cell__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.1; opacity: 0.88; }
+  .fixture-preview-shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .fixture-preview-shelf .fixture-panel { margin: 0; }
+  .fixture-chat { border-radius: var(--radius-control); overflow: hidden; border: 1px solid var(--color-border); }
+  .fixture-chat__wallpaper { background-color: var(--color-surface-1); background-image: var(--chat-wallpaper-image); background-position: var(--chat-wallpaper-position, center top); background-repeat: var(--chat-wallpaper-repeat, repeat); background-size: var(--chat-wallpaper-size, auto); padding: 0 0 12px; }
+  .fixture-chat__header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 10px; border-bottom: 1px solid color-mix(in srgb, var(--color-divider) 60%, transparent); background: var(--chat-theme-header-bg, var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 62%, transparent))); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); }
+  .fixture-chat__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .fixture-chat__actions { display: inline-flex; align-items: center; gap: 2px; }
+  .fixture-chat__messages { display: flex; flex-direction: column; gap: 10px; padding: 14px 12px 4px; }
+  .fixture-bubble { max-width: 82%; padding: 8px 10px; border-radius: var(--radius-bubble); box-shadow: var(--shadow-panel); }
+  .fixture-bubble--in { align-self: flex-start; background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); border-bottom-left-radius: var(--radius-bubble-inner); }
+  .fixture-bubble--out { align-self: flex-end; background: var(--chat-msg-out-bg, var(--color-accent-contrast)); color: var(--chat-msg-out-fg, var(--color-text-inverse)); border-bottom-right-radius: var(--radius-bubble-inner); }
+  .fixture-bubble__text { margin: 0; font-size: 14px; }
+  .fixture-bubble__footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; }
+  .fixture-bubble__time { opacity: 0.85; }
+  .fixture-bubble__actions { display: inline-flex; gap: 4px; }
+  .fixture-pill-action { width: 32px; height: 24px; border: 0; border-radius: var(--radius-pill); display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
+  .fixture-pill-action--in { background: var(--color-surface-2); color: var(--color-text-primary); }
+  .fixture-pill-action--out { background: var(--color-accent-700); color: var(--color-call-text); }
+  .fixture-chat__composer { display: block; }
+  .fixture-call-stage { height: 420px; background: var(--color-call-bg); }
+  .fixture-session-full { height: 560px; margin-top: 10px; }
+  .fixture-pill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+</style>
+
+<script type="module">
+  export function client({ refs, icons }) {
+
+  const THEMES = ['default', 'ocean', 'forest', 'dusk', 'sunrise', 'midnight', 'blossom', 'plain']
+  const TONES = ['danger', 'accent', 'success', 'warning', 'info']
+
+  const BOARD_CONTEXTS = [
+    { id: 'surface-0', title: 'Surface 0', style: { background: 'var(--color-surface-0)' } },
+    { id: 'surface-1', title: 'Surface 1', style: { background: 'var(--color-surface-1)' } },
+    { id: 'surface-2', title: 'Surface 2', style: { background: 'var(--color-surface-2)' } },
+    { id: 'surface-3', title: 'Surface 3', style: { background: 'var(--color-surface-3)' } },
+    { id: 'accent-tint', title: 'Accent tint', style: { background: 'var(--color-accent-tint)' } },
+    {
+      id: 'accent-contrast',
+      title: 'Accent contrast fill',
+      style: {
+        background: 'var(--color-accent-contrast)',
+        color: 'var(--color-text-inverse)',
+        '--color-icon-inactive': 'var(--color-text-inverse)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-fill)'
+      }
+    },
+    {
+      id: 'chat-header',
+      title: 'Chat header background',
+      style: {
+        background: 'var(--chat-theme-header-bg, var(--color-surface-1))',
+        color: 'var(--color-text-primary)'
+      }
+    },
+    {
+      id: 'chat-composer',
+      title: 'Chat composer background',
+      style: {
+        background: 'var(--chat-theme-composer-bg, var(--color-surface-1))',
+        color: 'var(--color-text-primary)'
+      }
+    },
+    {
+      id: 'message-in',
+      title: 'Incoming message bubble',
+      style: {
+        background: 'var(--chat-msg-in-bg, var(--color-surface-0))',
+        color: 'var(--chat-msg-in-fg, var(--color-text-primary))',
+        '--color-icon-inactive': 'var(--chat-msg-in-fg, var(--color-text-primary))'
+      }
+    },
+    {
+      id: 'message-out',
+      title: 'Outgoing message bubble',
+      style: {
+        background: 'var(--chat-msg-out-bg, var(--color-accent-contrast))',
+        color: 'var(--chat-msg-out-fg, var(--color-text-inverse))',
+        '--color-icon-inactive': 'var(--chat-msg-out-fg, var(--color-text-inverse))',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-fill)'
+      }
+    },
+    {
+      id: 'wallpaper',
+      title: 'Chat wallpaper',
+      kind: 'wallpaper',
+      style: {
+        backgroundColor: 'var(--color-surface-1)',
+        backgroundImage: 'var(--chat-wallpaper-image)',
+        backgroundPosition: 'var(--chat-wallpaper-position, center top)',
+        backgroundRepeat: 'var(--chat-wallpaper-repeat, repeat)',
+        backgroundSize: 'var(--chat-wallpaper-size, auto)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-wallpaper)'
+      }
+    },
+    {
+      id: 'header-over-wallpaper',
+      title: 'Chat header over wallpaper',
+      kind: 'wallpaper',
+      style: {
+        backgroundColor: 'var(--color-surface-1)',
+        backgroundImage: 'var(--chat-wallpaper-image)',
+        backgroundPosition: 'center top',
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: 'cover'
+      },
+      surfaceStyle: {
+        background: 'var(--chat-theme-header-bg, var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 62%, transparent)))'
+      },
+      surfaceClass: 'fixture-board__surface--blur'
+    },
+    {
+      id: 'danger-fill',
+      title: 'Danger fill',
+      style: {
+        background: 'var(--color-danger)',
+        color: 'var(--color-text-inverse)',
+        '--color-icon-inactive': 'var(--color-text-inverse)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-danger-fill)'
+      }
+    },
+    {
+      id: 'success-fill',
+      title: 'Success fill',
+      style: {
+        background: 'var(--color-success)',
+        color: 'var(--color-call-bg)',
+        '--color-icon-inactive': 'var(--color-call-bg)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-success-fill)'
+      }
+    },
+    {
+      id: 'warning-fill',
+      title: 'Warning fill',
+      style: {
+        background: 'var(--color-warning)',
+        color: 'var(--color-call-bg)',
+        '--color-icon-inactive': 'var(--color-call-bg)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-warning-fill)'
+      }
+    },
+    {
+      id: 'info-fill',
+      title: 'Info fill',
+      style: {
+        background: 'var(--color-info)',
+        color: 'var(--color-call-bg)',
+        '--color-icon-inactive': 'var(--color-call-bg)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-info-fill)'
+      }
+    },
+    {
+      id: 'call-bg',
+      title: 'Call background',
+      style: {
+        background: 'var(--color-call-bg)',
+        color: 'var(--color-call-text)',
+        '--color-icon-inactive': 'var(--color-call-text)',
+        '--color-icon-duotone': 'var(--color-call-duotone)',
+        '--color-icon-duotone-danger': 'var(--color-call-duotone-danger)',
+        '--color-icon-duotone-accent': 'var(--color-call-duotone-accent)'
+      }
+    },
+    {
+      id: 'call-tile',
+      title: 'Call tile',
+      style: {
+        background: 'var(--color-call-tile)',
+        color: 'var(--color-call-text)',
+        '--color-icon-inactive': 'var(--color-call-text)',
+        '--color-icon-duotone': 'var(--color-call-duotone)',
+        '--color-icon-duotone-danger': 'var(--color-call-duotone-danger)',
+        '--color-icon-duotone-accent': 'var(--color-call-duotone-accent)'
+      }
+    },
+    {
+      id: 'call-raised',
+      title: 'Call raised',
+      style: {
+        background: 'var(--color-call-raised)',
+        color: 'var(--color-call-text)',
+        '--color-icon-inactive': 'var(--color-call-text)',
+        '--color-icon-duotone': 'var(--color-call-duotone)',
+        '--color-icon-duotone-danger': 'var(--color-call-duotone-danger)',
+        '--color-icon-duotone-accent': 'var(--color-call-duotone-accent)'
+      }
+    },
+    {
+      id: 'call-control',
+      title: 'Call control',
+      style: {
+        backgroundColor: 'var(--color-call-bg)',
+        color: 'var(--color-call-text)',
+        '--color-icon-inactive': 'var(--color-call-text)',
+        '--color-icon-duotone': 'var(--color-call-duotone)',
+        '--color-icon-duotone-danger': 'var(--color-call-duotone-danger)',
+        '--color-icon-duotone-accent': 'var(--color-call-duotone-accent)'
+      },
+      surfaceStyle: { background: 'var(--color-call-control)' }
+    },
+    {
+      id: 'call-danger',
+      title: 'Call danger fill',
+      style: {
+        background: 'var(--color-call-danger)',
+        color: 'var(--color-call-text)',
+        '--color-icon-inactive': 'var(--color-call-text)',
+        '--color-icon-duotone': 'var(--color-call-duotone-on-danger)'
+      }
+    },
+    {
+      id: 'call-focus',
+      title: 'Call focus fill',
+      style: {
+        background: 'var(--color-call-focus-ring)',
+        color: 'var(--color-call-control-off-text)',
+        '--color-icon-inactive': 'var(--color-call-control-off-text)',
+        '--color-icon-duotone': 'var(--color-icon-duotone-on-light-fill)'
+      }
+    }
+  ]
+
+  const TONE_SURFACES = [
+    { id: 'surface-0', title: 'Surface 0', style: { background: 'var(--color-surface-0)' } },
+    { id: 'surface-1', title: 'Surface 1', style: { background: 'var(--color-surface-1)' } },
+    { id: 'surface-2', title: 'Surface 2', style: { background: 'var(--color-surface-2)' } },
+    { id: 'accent-tint', title: 'Accent tint', style: { background: 'var(--color-accent-tint)' } }
+  ]
+
+  const applyStyle = (element, styles) => {
+    for (const [key, value] of Object.entries(styles || {})) {
+      if (key.startsWith('--')) element.style.setProperty(key, value)
+      else element.style[key] = value
+    }
+  }
+
+  const createElement = (tag, className = '', attrs = {}) => {
+    const node = document.createElement(tag)
+    if (className) node.className = className
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key.startsWith('data-') || key === 'role' || key === 'title' || key === 'aria-label' || key === 'hidden' || key === 'disabled' || key === 'type') {
+        node.setAttribute(key, value)
+      } else {
+        node[key] = value
+      }
+    }
+    return node
+  }
+
+  const makeIcon = ({ name, variant = 'bold-duotone', tone = '', size = 'md' }) => {
+    const icon = (globalThis.__coralite__?.dom?.createElement?.('ui-icon')) || document.createElement('ui-icon')
+    icon.setAttribute('name', name)
+    icon.setAttribute('variant', variant)
+    icon.setAttribute('size', size)
+    icon.setAttribute('aria-hidden', 'true')
+    if (tone) icon.setAttribute('tone', tone)
+    icon.dataset.fixtureIcon = ''
+    icon.dataset.iconName = name
+    icon.dataset.iconVariant = variant
+    icon.dataset.iconTone = tone || 'default'
+    return icon
+  }
+
+  const makeCell = ({ name, variant, tone = '', boardId }) => {
+    const cell = document.createElement('div')
+    cell.className = 'fixture-cell'
+    const icon = makeIcon({ name, variant, tone })
+    icon.dataset.iconBoard = boardId
+    cell.append(icon)
+    const label = document.createElement('span')
+    label.className = 'fixture-cell__label'
+    label.textContent = variant === 'bold' ? `${name} · b` : name
+    label.title = `${name} — ${variant}${tone ? ` — ${tone}` : ''}`
+    label.setAttribute('aria-hidden', 'true')
+    cell.append(label)
+    return cell
+  }
+
+  const createGroup = (sectionTitle, board) => {
+    const group = document.createElement('section')
+    group.className = 'fixture-group'
+    if (sectionTitle) {
+      const h2 = document.createElement('h2')
+      h2.textContent = sectionTitle
+      group.append(h2)
+    }
+    const heading = document.createElement('div')
+    heading.className = 'fixture-group__heading'
+    const h3 = document.createElement('h3')
+    h3.textContent = board.title
+    const meta = document.createElement('span')
+    meta.textContent = board.meta || ''
+    heading.append(h3, meta)
+    group.append(heading, board.element)
+    return group
+  }
+
+  const createBoardShell = (context, boardId) => {
+    const board = document.createElement('div')
+    board.className = 'fixture-board'
+    board.dataset.fixtureBoard = boardId || context.id
+    applyStyle(board, context.style)
+    const surface = document.createElement('div')
+    surface.className = `fixture-board__surface ${context.surfaceClass || ''}`.trim()
+    applyStyle(surface, context.surfaceStyle)
+    board.append(surface)
+    return { board, surface }
+  }
+
+
+    const root = refs('rootEl')
+    const toolbar = refs('toolbarEl')
+    const summary = refs('summaryEl')
+    const sections = refs('sectionsEl')
+    const params = new URLSearchParams(globalThis.location.search)
+    const requestedTheme = params.get('theme') || 'default'
+    const theme = THEMES.includes(requestedTheme) ? requestedTheme : 'default'
+    const mode = params.get('mode') === 'dark' ? 'dark' : 'light'
+
+    document.documentElement.dataset.theme = mode
+    document.documentElement.style.colorScheme = mode
+    root.dataset.fixtureTheme = theme
+    root.dataset.fixtureMode = mode
+    root.dataset.chatTheme = theme
+
+    const names = [...icons.list()].sort()
+    summary.textContent = `Theme: ${theme} · Mode: ${mode} · ${names.length} canonical icons × bold-duotone and bold · ${BOARD_CONTEXTS.length} backgrounds · ${TONES.length} semantic tones`
+
+    const makeLink = (label, query, current) => {
+      const link = document.createElement('a')
+      link.textContent = label
+      link.href = `?${new URLSearchParams(query).toString()}`
+      if (current) link.setAttribute('aria-current', 'true')
+      return link
+    }
+    const themeGroup = document.createElement('span')
+    themeGroup.className = 'fixture-toolbar__group'
+    themeGroup.append(Object.assign(document.createElement('span'), { className: 'fixture-toolbar__label', textContent: 'Theme:' }))
+    for (const name of THEMES) themeGroup.append(makeLink(name, { theme: name, mode }, name === theme))
+    const modeGroup = document.createElement('span')
+    modeGroup.className = 'fixture-toolbar__group'
+    modeGroup.append(Object.assign(document.createElement('span'), { className: 'fixture-toolbar__label', textContent: 'Mode:' }))
+    for (const name of ['light', 'dark']) modeGroup.append(makeLink(name, { theme, mode: name }, name === mode))
+    toolbar.replaceChildren(themeGroup, modeGroup)
+
+    // Core background boards: all canonical icons in both variants on every context.
+    const surfaceGroup = document.createElement('section')
+    const surfaceTitle = document.createElement('h2')
+    surfaceTitle.textContent = 'Surface, chat, fill, call and media context matrix'
+    surfaceGroup.append(surfaceTitle)
+    for (const context of BOARD_CONTEXTS) {
+      const { board, surface } = createBoardShell(context, context.id)
+      const grid = document.createElement('div')
+      grid.className = 'fixture-grid'
+      for (const variant of ['bold-duotone', 'bold']) {
+        for (const name of names) grid.append(makeCell({ name, variant, boardId: board.dataset.fixtureBoard }))
+      }
+      surface.append(grid)
+      surfaceGroup.append(createGroup(null, {
+        title: context.title,
+        meta: `${context.id} — ${names.length * 2} icons`,
+        element: board
+      }))
+    }
+    sections.append(surfaceGroup)
+
+    // Semantic tone matrix on light surfaces.
+    const toneGroup = document.createElement('section')
+    const toneTitle = document.createElement('h2')
+    toneTitle.textContent = 'Semantic tone matrix'
+    toneGroup.append(toneTitle)
+    for (const surfaceContext of TONE_SURFACES) {
+      for (const tone of TONES) {
+        const context = {
+          id: `tone-${surfaceContext.id}-${tone}`,
+          style: { ...surfaceContext.style }
+        }
+        const { board, surface } = createBoardShell(context, context.id)
+        const grid = document.createElement('div')
+        grid.className = 'fixture-grid'
+        for (const name of names) grid.append(makeCell({ name, variant: 'bold-duotone', tone, boardId: board.dataset.fixtureBoard }))
+        surface.append(grid)
+        toneGroup.append(createGroup(null, {
+          title: `${surfaceContext.title} · ${tone} tone`,
+          meta: `${context.id} — ${names.length} icons`,
+          element: board
+        }))
+      }
+    }
+    sections.append(toneGroup)
+
+    // Tag static component and preview icons with the same fixture metadata.
+    const tagStaticIcons = () => {
+      root.querySelectorAll('ui-icon').forEach((icon) => {
+        if (!icon.dataset.fixtureIcon) {
+          icon.dataset.fixtureIcon = ''
+          icon.dataset.iconName = icon.getAttribute('name') || ''
+          icon.dataset.iconVariant = icon.getAttribute('variant') || 'bold-duotone'
+          icon.dataset.iconTone = icon.getAttribute('tone') || 'default'
+        }
+        if (!icon.dataset.iconBoard) {
+          const board = icon.closest('[data-fixture-board]')
+          if (board?.dataset.fixtureBoard) icon.dataset.iconBoard = board.dataset.fixtureBoard
+        }
+      })
+    }
+    tagStaticIcons()
+    const observer = new globalThis.MutationObserver(tagStaticIcons)
+    observer.observe(root, { childList: true, subtree: true })
+    globalThis.addEventListener('pagehide', () => observer.disconnect(), { once: true })
+  }
+</script>

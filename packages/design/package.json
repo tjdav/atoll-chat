@@ -14,6 +14,7 @@
     "check": "node scripts/sync-components.mjs && coralite check",
     "lint": "node scripts/sync-components.mjs && coralite check",
     "screenshots": "node scripts/sync-components.mjs && CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && playwright test",
+    "review:icons": "node scripts/sync-components.mjs && CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && ICON_FIXTURE_REVIEW=1 playwright test tests/icon-fixture-review.spec.js --project=desktop",
     "inventory": "node scripts/sync-components.mjs && node scripts/inventory.js",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },

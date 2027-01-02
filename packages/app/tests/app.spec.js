@@ -1521,7 +1521,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(reactButton).not.toHaveAttribute('aria-pressed')
   await expect(reactButton).toHaveAttribute('aria-label', 'React')
   await expect(reactButton.locator('ui-icon')).toHaveAttribute('name', 'smile-circle')
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await reactFromQuickMenu(page, firstMsg)
   const reactionBadge = firstMsg.locator('[data-reaction-badge]')
   await expect(reactionBadge).toBeVisible()
@@ -1529,7 +1529,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   // Own reactions are highlighted and name the reactors.
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold')
 
   // The badge floats attached to the bubble's bottom edge without colliding
   // with the next row, and opens the who-reacted surface.
@@ -3183,7 +3183,7 @@ test('the smile button always opens quick reactions with recents and the full pi
   await expect(message).toBeVisible()
   const reactButton = message.locator('[data-action="react-msg"]')
   await expect(reactButton.locator('ui-icon')).toHaveAttribute('name', 'smile-circle')
-  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(reactButton.locator('ui-icon')).toHaveAttribute('variant', 'bold')
   await expect(reactButton).not.toHaveAttribute('aria-pressed')
 
   const quickMenu = page.locator('.chat-quick-reactions')
