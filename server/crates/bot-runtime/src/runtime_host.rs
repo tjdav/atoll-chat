@@ -4,6 +4,7 @@ use crate::crypto::{
 };
 use crate::interpreter::{ExecError, Host};
 use crate::keys::BotKeys;
+use crate::mls::{decode_base64_any, decode_plaintext, MlsBotRuntime};
 use crate::server_api::{ApiError, ServerApi};
 use async_trait::async_trait;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -104,6 +105,8 @@ pub struct RuntimeHost {
     /// When set, all state primitive operations are forced to this scope path
     /// (used to execute migration steps per partition).
     pub forced_scope: Option<String>,
+    /// Per-bot MLS runtime used by `history-read` to decrypt MLS/ATV2 rows.
+    pub mls_runtime: Option<std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>>,
 }
 
 fn decode_room_ciphertext(input: &str) -> Option<Vec<u8>> {
@@ -125,31 +128,13 @@ fn decrypt_message_payload(keys: &BotKeys, ciphertext: Option<&Value>) -> Option
     .ok()
 }
 
-fn normalized_history_message(keys: &BotKeys, message: &Value) -> Value {
+fn history_message_base(message: &Value) -> Value {
     let ciphertext = message.get("ciphertext").cloned().unwrap_or(Value::Null);
-    let decrypted_payload = decrypt_message_payload(keys, Some(&ciphertext));
-    let decrypted = decrypted_payload.is_some();
-    let text = decrypted_payload.as_ref().and_then(|payload| match payload {
-        Value::String(text) => Some(text.clone()),
-        Value::Object(object) => object
-            .get("text")
-            .or_else(|| object.get("content"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        _ => None,
-    });
-    let mut attachments = message
+    let attachments = message
         .get("attachment_ids")
         .or_else(|| message.get("attachments"))
         .cloned()
         .unwrap_or(Value::Null);
-    if attachments.is_null() {
-        if let Some(Value::Object(object)) = decrypted_payload.as_ref() {
-            if let Some(value) = object.get("attachments") {
-                attachments = value.clone();
-            }
-        }
-    }
     json!({
         "messageId": message.get("id"),
         "roomId": message.get("room_id"),
@@ -164,10 +149,149 @@ fn normalized_history_message(keys: &BotKeys, message: &Value) -> Value {
         "replyTo": message.get("reply_to"),
         "attachments": attachments,
         "deletedAt": message.get("deleted_at").cloned().unwrap_or(Value::Null),
-        "decrypted": decrypted,
-        "text": text,
-        "content": text
+        "decrypted": false,
+        "text": Value::Null,
+        "content": Value::Null
     })
+}
+
+fn normalized_history_message(keys: &BotKeys, message: &Value) -> Value {
+    let ciphertext = message.get("ciphertext").cloned().unwrap_or(Value::Null);
+    let decrypted_payload = decrypt_message_payload(keys, Some(&ciphertext));
+    let decrypted = decrypted_payload.is_some();
+    let text = decrypted_payload.as_ref().and_then(|payload| match payload {
+        Value::String(text) => Some(text.clone()),
+        Value::Object(object) => object
+            .get("text")
+            .or_else(|| object.get("content"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        _ => None,
+    });
+    let mut normalized = history_message_base(message);
+    if decrypted {
+        normalized["decrypted"] = json!(true);
+        normalized["text"] = json!(text);
+        normalized["content"] = json!(text);
+        if normalized["attachments"].is_null() {
+            if let Some(Value::Object(object)) = decrypted_payload.as_ref() {
+                if let Some(value) = object.get("attachments") {
+                    normalized["attachments"] = value.clone();
+                }
+            }
+        }
+    }
+    normalized
+}
+
+async fn normalize_history_row_async(
+    keys: &BotKeys,
+    message: &Value,
+    mls: Option<&mut MlsBotRuntime>,
+) -> (Value, bool) {
+    let sender_type = message
+        .get("sender_type")
+        .and_then(Value::as_str)
+        .unwrap_or("user");
+    if sender_type == "bot" {
+        return (normalized_history_message(keys, message), false);
+    }
+    let mut normalized = history_message_base(message);
+    let content_type = message
+        .get("content_type")
+        .and_then(Value::as_str)
+        .unwrap_or("application");
+    if matches!(content_type, "commit" | "proposal") {
+        return (normalized, false);
+    }
+    let Some(mls) = mls else {
+        return (normalized, false);
+    };
+    let room_id = message
+        .get("room_id")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let ciphertext = message
+        .get("ciphertext")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if room_id.is_empty() || ciphertext.is_empty() {
+        return (normalized, true);
+    }
+    let bytes = match decode_base64_any(ciphertext) {
+        Ok(bytes) => bytes,
+        Err(_) => return (normalized, true),
+    };
+    match mls.decrypt_payload(room_id, &bytes).await {
+        Ok(plaintext) => {
+            let decoded = decode_plaintext(plaintext.as_bytes());
+            if let Some(rmk_b64) = decoded.room_key_rmk {
+                if let Ok(rmk) = decode_base64_any(&rmk_b64) {
+                    let _ = mls.cache_room_history_key_from_rmk(room_id, &rmk);
+                }
+                normalized["decrypted"] = json!(true);
+                normalized["contentType"] = json!("room-key");
+                normalized["text"] = Value::Null;
+                normalized["content"] = Value::Null;
+                return (normalized, false);
+            }
+            normalized["decrypted"] = json!(true);
+            normalized["text"] = json!(decoded.text);
+            normalized["content"] = json!(decoded.text);
+            if let Some(attachments) = decoded.attachments {
+                normalized["attachments"] = attachments;
+            }
+            (normalized, false)
+        }
+        Err(_) => (normalized, true),
+    }
+}
+
+/// Normalizes history rows, decrypting bot-sealed rows and MLS/ATV2 human
+/// rows. Re-scans failed rows once so a later room-key row can unlock earlier
+/// grant-time rows via the derived room-history key.
+pub async fn normalize_history_rows(
+    keys: &BotKeys,
+    _room_id: &str,
+    rows: &[Value],
+    mls: Option<&std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>>,
+) -> (Vec<Value>, bool) {
+    if let Some(mls) = mls {
+        let mut ctx = mls.lock().await;
+        let mut results: Vec<Option<Value>> = vec![None; rows.len()];
+        let mut failed: Vec<usize> = Vec::new();
+        for (index, row) in rows.iter().enumerate() {
+            let (normalized, pending) =
+                normalize_history_row_async(keys, row, Some(&mut *ctx)).await;
+            if pending {
+                failed.push(index);
+            }
+            results[index] = Some(normalized);
+        }
+        let mut still_failed: Vec<usize> = Vec::new();
+        if !failed.is_empty() {
+            for index in failed {
+                let (normalized, pending) =
+                    normalize_history_row_async(keys, &rows[index], Some(&mut *ctx)).await;
+                if pending {
+                    still_failed.push(index);
+                }
+                results[index] = Some(normalized);
+            }
+        }
+        let out = results.into_iter().map(|v| v.unwrap_or(Value::Null)).collect();
+        return (out, !still_failed.is_empty());
+    }
+    let mut out = Vec::with_capacity(rows.len());
+    let mut needs_repair = false;
+    for row in rows {
+        let (normalized, pending) = normalize_history_row_async(keys, row, None).await;
+        if pending {
+            needs_repair = true;
+        }
+        out.push(normalized);
+    }
+    (out, needs_repair)
 }
 
 impl RuntimeHost {
@@ -774,10 +898,30 @@ impl Host for RuntimeHost {
             .bot_history(&self.bot_token, room_id, limit, &filters)
             .await
             .map_err(map_api_err)?;
-        let mut out = Vec::new();
-        if let Some(messages) = value.as_array() {
-            for message in messages {
-                out.push(normalized_history_message(&self.keys, message));
+        let rows = value.as_array().cloned().unwrap_or_default();
+        let (out, needs_repair) = normalize_history_rows(
+            &self.keys,
+            room_id,
+            &rows,
+            self.mls_runtime.as_ref(),
+        )
+        .await;
+        if needs_repair {
+            if let Some(mls) = &self.mls_runtime {
+                let eligible = {
+                    let ctx = mls.lock().await;
+                    ctx.server_enabled && ctx.domain.is_some()
+                };
+                if eligible {
+                    let _ = self
+                        .api
+                        .request_bot_self_repair(
+                            &self.bot_token,
+                            room_id,
+                            "history_decrypt_failed",
+                        )
+                        .await;
+                }
             }
         }
         Ok(Value::Array(out))

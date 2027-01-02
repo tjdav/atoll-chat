@@ -12,6 +12,9 @@ license = "AGPL-3.0-only"
 [dev-dependencies]
 bot-runtime = { path = "crates/bot-runtime" }
 bobtail-engine = { path = "crates/bobtail-engine" }
+core-crypto = { git = "https://github.com/wireapp/core-crypto.git", tag = "v10.5.2", default-features = false }
+tls_codec = "0.4.2"
+uuid = "1"
 tempfile = "3"
 wiremock = "0.6"
 http-body-util = "0.1"
@@ -71,3 +74,6 @@ argon2 = "=0.5.3"
 subtle = "=2.6.1"
 sha1 = "0.10"
 webauthn-rs = "0.6"
+
+[patch.crates-io]
+rusqlite = { path = "vendor/rusqlite" }

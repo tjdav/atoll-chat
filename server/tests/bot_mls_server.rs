@@ -279,9 +279,9 @@ async fn bot_mls_add_join_content_remove_and_access_blocking() {
     assert_eq!(body["mls_state"], "joined");
     let messages = body["messages"].as_array().unwrap();
     let ids: Vec<&str> = messages.iter().map(|m| m["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, vec!["msg_commit", "msg_app"]);
+    assert_eq!(ids, vec!["msg_app", "msg_commit"]);
     let cursor = body["next_cursor"].as_str().unwrap().to_string();
-    assert_eq!(cursor, "msg_app");
+    assert_eq!(cursor, "msg_commit");
 
     let (status, after) = request_json(
         &app,

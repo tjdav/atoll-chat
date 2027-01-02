@@ -9,5 +9,6 @@ pub mod engine;
 pub mod interpreter;
 pub mod keys;
 pub mod keystore;
+pub mod mls;
 pub mod runtime_host;
 pub mod server_api;

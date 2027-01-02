@@ -336,6 +336,20 @@ The speech-to-text engine on Android, iOS and web/desktop builds [TinyASR](https
 
 TinyASR language packs (`.tzf`), `tinylid.bin` and `tinypar.tpar` are downloaded on demand and are also licensed under the Apache License 2.0 (<https://huggingface.co/TelegramMessenger/TinyASR>). TinyASR models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0, <https://huggingface.co/datasets/espnet/yodas3>); see the dataset card for per-source attribution. Voice activity detection uses Silero VAD (MIT, <https://github.com/snakers4/silero-vad>).
 
+## Wire CoreCrypto 10.5.2 (Rust crate) — GPL-3.0-only
+
+- **Work:** Wire CoreCrypto (`core-crypto` and `core-crypto-keystore` Rust crates)
+- **Source:** <https://github.com/wireapp/core-crypto> (tag `v10.5.2`, commit `648d1e566c9a0fb6de0ae9c35f94f239d2484012`)
+- **License:** GNU General Public License v3.0 only (`GPL-3.0-only`); license text in [`server/vendor/core-crypto-LICENSE`](server/vendor/core-crypto-LICENSE)
+- **Use in Atoll Chat:** Linked by the hosted bot runtime (`server/crates/bot-runtime`) for CoreCrypto MLS state and message decryption. Atoll Chat is licensed under AGPL-3.0-only; distribution of the combined work is compatible under GPLv3/AGPLv3 section 13.
+
+## rusqlite (vendored compatibility patch) — MIT License
+
+- **Work:** rusqlite 0.32.1 compatibility copy exposed as 0.38.0 for Wire CoreCrypto's keystore
+- **Source:** <https://github.com/rusqlite/rusqlite>
+- **Location:** [`server/vendor/rusqlite`](server/vendor/rusqlite) (MIT license text in [`server/vendor/rusqlite/LICENSE`](server/vendor/rusqlite/LICENSE))
+- **Modifications:** version/feature compatibility and `Statement::query_one` / `Error::QueryReturnedMoreThanOneRow` additions documented in `server/vendor/README.md`.
+
 ## Runtime-downloaded speech models
 
 Speech-to-text (TinyASR) and text-to-speech (Kokoro) models, including Kokoro voice files, are **not bundled** with this repository or app. They are downloaded on demand from the model manifest served by the server operator (`STT_MODELS_PATH`, `TTS_MODELS_PATH`). Upstream projects and their licenses include:

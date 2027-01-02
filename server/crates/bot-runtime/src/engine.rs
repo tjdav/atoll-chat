@@ -9,16 +9,21 @@ use crate::interpreter::{
 };
 use crate::keystore::{encode_seed, EncryptedKeystore, KeystoreError, StoredBot};
 use crate::keys::BotKeys;
+use crate::mls::{
+    bot_client_id, decode_base64_any, decode_plaintext, mls_database_path, remove_database,
+    MlsBotRuntime, MlsDecodedMessage, MlsError, MlsStreamDecrypt, MlsSyncOutcome,
+    ATOLL_MLS_CIPHERSUITE_ID, KEY_PACKAGE_TARGET,
+};
 use crate::runtime_host::RuntimeHost;
 use crate::server_api::{ApiError, ControlMessage, RuntimeJob, ServerApi};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use bot_proto::crypto::SealedEnvelope;
 use bot_proto::signing::SignedEventEnvelope;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 pub const RUNTIME_VERSION: &str = "0.2.0";
@@ -38,6 +43,60 @@ pub enum RuntimeError {
     Execution(String),
     #[error("websocket error: {0}")]
     WebSocket(String),
+    #[error("mls error: {0}")]
+    Mls(#[from] MlsError),
+}
+
+#[derive(Debug, Clone)]
+struct GrantMlsState {
+    room_id: String,
+    active: bool,
+    read_content: bool,
+    mls_state: String,
+}
+
+fn grant_mls_enabled(me: &Value) -> Option<bool> {
+    me.get("mls_content_enabled")
+        .or_else(|| me.get("mlsContentEnabled"))
+        .and_then(Value::as_bool)
+}
+
+fn grant_mls_domain(me: &Value) -> Option<String> {
+    me.get("mls_domain")
+        .or_else(|| me.get("mlsDomain"))
+        .and_then(Value::as_str)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn parse_grant_mls_states(me: &Value) -> Vec<GrantMlsState> {
+    let mut out = Vec::new();
+    let Some(grants) = me.get("grants").and_then(Value::as_array) else {
+        return out;
+    };
+    for grant in grants {
+        let Some(room_id) = grant.get("roomId").and_then(Value::as_str) else {
+            continue;
+        };
+        let active = grant.get("status").and_then(Value::as_str) == Some("active");
+        let read_content = grant
+            .get("scopes")
+            .and_then(Value::as_array)
+            .map(|scopes| scopes.iter().any(|s| s.as_str() == Some("read_content")))
+            .unwrap_or(false);
+        let mls_state = grant
+            .get("mlsState")
+            .and_then(Value::as_str)
+            .unwrap_or("none")
+            .to_string();
+        out.push(GrantMlsState {
+            room_id: room_id.to_string(),
+            active,
+            read_content,
+            mls_state,
+        });
+    }
+    out
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +129,7 @@ pub struct RuntimeEngine {
     pub capsules: HashMap<String, CapsuleBundle>,
     pub dead_letters: Vec<String>,
     failures: HashMap<String, u32>,
+    mls_runtimes: HashMap<String, std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>>,
 }
 
 impl RuntimeEngine {
@@ -81,6 +141,7 @@ impl RuntimeEngine {
             capsules: HashMap::new(),
             dead_letters: Vec::new(),
             failures: HashMap::new(),
+            mls_runtimes: HashMap::new(),
         }
     }
 
@@ -156,6 +217,17 @@ impl RuntimeEngine {
                 let keys = BotKeys::generate();
                 let pubkeys = keys.public_keys();
                 let proof = keys.sign(nonce.as_bytes());
+                let mls_content_enabled = job
+                    .payload
+                    .get("mlsContentEnabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mls_domain = job
+                    .payload
+                    .get("mlsDomain")
+                    .and_then(Value::as_str)
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty());
                 let resp = self
                     .api
                     .submit_bot_keys(
@@ -169,6 +241,7 @@ impl RuntimeEngine {
                         }),
                     )
                     .await?;
+                self.remove_bot_mls_storage(&bot_id)?;
                 self.keystore.put_bot(StoredBot {
                     bot_id: bot_id.clone(),
                     capsule_id,
@@ -182,6 +255,9 @@ impl RuntimeEngine {
                     continuation_json: None,
                     state_seed: Some(encode_seed(&keys.command_seed)),
                     key_bundle_version: 1,
+                    mls_domain,
+                    mls_content_enabled,
+                    ..Default::default()
                 })?;
                 let _ = self.api.ack_job(&runtime_token, &job.id).await;
                 Ok(())
@@ -222,9 +298,25 @@ impl RuntimeEngine {
                     self.seed_initial_state(&bot, &bundle).await?;
                 }
                 self.capsules.insert(version.clone(), bundle);
+                let mls_content_enabled = job
+                    .payload
+                    .get("mlsContentEnabled")
+                    .and_then(Value::as_bool);
+                let mls_domain = job
+                    .payload
+                    .get("mlsDomain")
+                    .and_then(Value::as_str)
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty());
                 if let Some(stored) = self.keystore.data_mut().bots.get_mut(&bot_id) {
                     stored.active_version_id = version_id;
                     stored.active_version = Some(version);
+                    if let Some(enabled) = mls_content_enabled {
+                        stored.mls_content_enabled = enabled;
+                    }
+                    if mls_domain.is_some() {
+                        stored.mls_domain = mls_domain;
+                    }
                     self.keystore.save()?;
                 }
                 let _ = self.api.ack_job(&runtime_token, &job.id).await;
@@ -232,6 +324,7 @@ impl RuntimeEngine {
             }
             "runtime.revoke_bot" => {
                 if let Some(bot_id) = job.bot_id.clone() {
+                    self.remove_bot_mls_storage(&bot_id)?;
                     self.keystore.remove_bot(&bot_id)?;
                     self.capsules.remove(&bot_id);
                 }
@@ -289,7 +382,598 @@ impl RuntimeEngine {
         bot.bot_token = resp.bot_token;
         bot.key_bundle_version = resp.version;
         self.keystore.put_bot(bot)?;
+        // MLS key rotation keeps the stable CoreCrypto client id but rotates
+        // credential/KeyPackage material, so all local groups/cached history
+        // keys are reset. Server-side repair pending-adds are already queued.
+        self.remove_bot_mls_storage(bot_id)?;
+        if self.config.mls_content_enabled {
+            if let Err(err) = self.sync_bot_mls(bot_id).await {
+                eprintln!("bot runtime mls key rotation sync failed for {bot_id}: {err}");
+            }
+        }
         Ok(resp.version)
+    }
+
+    fn remove_bot_mls_storage(&mut self, bot_id: &str) -> Result<(), RuntimeError> {
+        self.mls_runtimes.remove(bot_id);
+        let path = mls_database_path(&self.config.keystore_path, bot_id);
+        remove_database(&path);
+        if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+            stored.mls_database_key = None;
+            stored.mls_joined_rooms.clear();
+            stored.content_cursors.clear();
+            stored.room_history_keys.clear();
+            stored.mls_processed_welcomes.clear();
+        }
+        self.keystore.save()?;
+        Ok(())
+    }
+
+    async fn ensure_mls_runtime(
+        &mut self,
+        bot_id: &str,
+        bot: &StoredBot,
+    ) -> Result<std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>, RuntimeError> {
+        if let Some(existing) = self.mls_runtimes.get(bot_id).cloned() {
+            {
+                let mut ctx = existing.lock().await;
+                ctx.server_enabled = bot.mls_content_enabled;
+                if let Some(domain) = bot.mls_domain.as_deref() {
+                    if ctx
+                        .domain
+                        .as_deref()
+                        .is_some_and(|current| current != domain)
+                    {
+                        ctx.reset_storage();
+                    }
+                    ctx.domain = Some(domain.to_string());
+                }
+            }
+            return Ok(existing);
+        }
+        let runtime = MlsBotRuntime::from_stored(
+            bot_id,
+            &self.config.keystore_path,
+            bot,
+        )?;
+        let arc = std::sync::Arc::new(tokio::sync::Mutex::new(runtime));
+        self.mls_runtimes.insert(bot_id.to_string(), arc.clone());
+        Ok(arc)
+    }
+
+    async fn flush_mls_runtime(&mut self, bot_id: &str) -> Result<(), RuntimeError> {
+        let Some(ctx_arc) = self.mls_runtimes.get(bot_id).cloned() else {
+            return Ok(());
+        };
+        let ctx = ctx_arc.lock().await;
+        if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+            ctx.apply_to(stored);
+        }
+        drop(ctx);
+        self.keystore.save()?;
+        Ok(())
+    }
+
+    async fn maintain_bot_key_package(
+        &self,
+        bot_id: &str,
+        token: &str,
+        ctx_arc: &std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>,
+        outcome: &mut MlsSyncOutcome,
+    ) -> Result<(), RuntimeError> {
+        for _ in 0..2 {
+            let count = self.api.bot_keypackages_count(token).await?;
+            let total = count.get("total").and_then(Value::as_u64).unwrap_or(0);
+            if total >= KEY_PACKAGE_TARGET {
+                break;
+            }
+            let key_package = {
+                let mut ctx = ctx_arc.lock().await;
+                let client = ctx.client().await?;
+                client.generate_key_package().await?
+            };
+            if key_package.is_empty() {
+                return Err(MlsError::InvalidKeyPackage.into());
+            }
+            let payload = json!({
+                "packages": [{
+                    "client_id": bot_client_id(bot_id),
+                    "cipher_suite": ATOLL_MLS_CIPHERSUITE_ID,
+                    "key_package_data": STANDARD.encode(&key_package),
+                    "is_last_resort": false
+                }]
+            });
+            let response = self.api.upload_bot_keypackages(token, payload).await?;
+            outcome.key_package_uploaded = true;
+            let remaining = response
+                .get("unconsumed_count")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            if remaining >= KEY_PACKAGE_TARGET {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    async fn drain_room_content(
+        &self,
+        token: &str,
+        room_id: &str,
+        ctx_arc: &std::sync::Arc<tokio::sync::Mutex<MlsBotRuntime>>,
+        outcome: &mut MlsSyncOutcome,
+    ) -> Result<(), RuntimeError> {
+        let mut pages = 0usize;
+        loop {
+            pages += 1;
+            if pages > 100 {
+                break;
+            }
+            let after = {
+                let ctx = ctx_arc.lock().await;
+                ctx.content_cursors.get(room_id).cloned()
+            };
+            let page = match self
+                .api
+                .bot_content(token, room_id, after.as_deref(), 100)
+                .await
+            {
+                Ok(value) => value,
+                Err(ApiError::Server { status: 403, .. })
+                | Err(ApiError::Server { status: 409, .. }) => return Ok(()),
+                Err(err) => return Err(err.into()),
+            };
+            let messages = page
+                .get("messages")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if messages.is_empty() {
+                break;
+            }
+            let mut stop = false;
+            let mut failure: Option<MlsError> = None;
+            {
+                let mut ctx = ctx_arc.lock().await;
+                for message in &messages {
+                    let id = message
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    if id.is_empty() {
+                        continue;
+                    }
+                    let content_type = message
+                        .get("content_type")
+                        .and_then(Value::as_str)
+                        .unwrap_or("application");
+                    let ciphertext = message
+                        .get("ciphertext")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let bytes = match decode_base64_any(ciphertext) {
+                        Ok(bytes) => bytes,
+                        Err(err) => {
+                            failure = Some(err);
+                            break;
+                        }
+                    };
+                    match ctx
+                        .decrypt_stream_message(room_id, content_type, &bytes)
+                        .await
+                    {
+                        Ok(MlsStreamDecrypt::Commit { is_active }) => {
+                            if !is_active {
+                                outcome.removed_rooms.push(room_id.to_string());
+                                stop = true;
+                                break;
+                            }
+                        }
+                        Ok(MlsStreamDecrypt::Proposal) => {}
+                        Ok(MlsStreamDecrypt::Text(text)) => {
+                            let decoded = decode_plaintext(text.as_bytes());
+                            if let Some(rmk_b64) = decoded.room_key_rmk {
+                                if let Ok(rmk) = decode_base64_any(&rmk_b64) {
+                                    let _ = ctx.cache_room_history_key_from_rmk(room_id, &rmk);
+                                }
+                            } else {
+                                let attachments = decoded
+                                    .attachments
+                                    .or_else(|| {
+                                        message
+                                            .get("attachment_ids")
+                                            .filter(|value| !value.is_null())
+                                            .cloned()
+                                    });
+                                outcome.decrypted.push(MlsDecodedMessage {
+                                    message_id: id.clone(),
+                                    room_id: room_id.to_string(),
+                                    sender_type: message
+                                        .get("sender_type")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("user")
+                                        .to_string(),
+                                    sender_id: message
+                                        .get("sender_id")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    sender_client_id: message
+                                        .get("sender_client_id")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                    bot_id: message
+                                        .get("bot_id")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                    content_type: content_type.to_string(),
+                                    text: decoded.text,
+                                    attachments,
+                                    epoch: message
+                                        .get("epoch")
+                                        .and_then(Value::as_i64)
+                                        .unwrap_or(0),
+                                    seq: message
+                                        .get("seq")
+                                        .and_then(Value::as_i64)
+                                        .unwrap_or(0),
+                                    timestamp: message
+                                        .get("created_at")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                    reply_to: message
+                                        .get("reply_to")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string),
+                                });
+                            }
+                        }
+                        Err(err) => {
+                            failure = Some(err);
+                            break;
+                        }
+                    }
+                    ctx.content_cursors.insert(room_id.to_string(), id);
+                }
+            }
+            if let Some(err) = failure {
+                let detail: String = format!("content_decrypt_failed: {err}")
+                    .chars()
+                    .take(256)
+                    .collect();
+                let _ = self
+                    .api
+                    .request_bot_self_repair(token, room_id, &detail)
+                    .await;
+                if !outcome.repaired_rooms.iter().any(|room| room == room_id) {
+                    outcome.repaired_rooms.push(room_id.to_string());
+                }
+                return Ok(());
+            }
+            if stop {
+                return Ok(());
+            }
+            let has_more = page
+                .get("has_more")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if !has_more {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    async fn sync_bot_mls_inner(&mut self, bot_id: &str) -> Result<MlsSyncOutcome, RuntimeError> {
+        let mut bot = self
+            .keystore
+            .data()
+            .bots
+            .get(bot_id)
+            .cloned()
+            .ok_or(RuntimeError::MissingConfig("bot"))?;
+        let token = bot.bot_token.clone();
+        if token.is_empty() {
+            return Ok(MlsSyncOutcome::default());
+        }
+        let me = self.api.bot_me(&token).await?;
+        let server_enabled = grant_mls_enabled(&me).unwrap_or(false);
+        let server_domain = grant_mls_domain(&me);
+        bot.mls_content_enabled = server_enabled;
+        if let Some(domain) = server_domain.as_deref() {
+            bot.mls_domain = Some(domain.to_string());
+        }
+        if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+            stored.mls_content_enabled = bot.mls_content_enabled;
+            stored.mls_domain = bot.mls_domain.clone();
+        }
+        self.keystore.save()?;
+        if !server_enabled {
+            return Ok(MlsSyncOutcome::default());
+        }
+        let domain = bot
+            .mls_domain
+            .clone()
+            .ok_or(MlsError::MissingDomain)?;
+        let ctx_arc = self.ensure_mls_runtime(bot_id, &bot).await?;
+        {
+            let mut ctx = ctx_arc.lock().await;
+            if ctx
+                .domain
+                .as_deref()
+                .is_some_and(|current| current != domain)
+            {
+                ctx.reset_storage();
+            }
+            ctx.server_enabled = true;
+            ctx.domain = Some(domain);
+        }
+        let grants = parse_grant_mls_states(&me);
+        let mut outcome = MlsSyncOutcome {
+            enabled: true,
+            ..Default::default()
+        };
+
+        // Reconcile revocations / read_content removal and stale membership
+        // generations. A revoked room's cached history key is wiped immediately.
+        {
+            let mut ctx = ctx_arc.lock().await;
+            let mut local_rooms: HashSet<String> = HashSet::new();
+            local_rooms.extend(ctx.joined_rooms.iter().cloned());
+            local_rooms.extend(ctx.content_cursors.keys().cloned());
+            local_rooms.extend(ctx.room_history_keys.keys().cloned());
+            let mut local_rooms: Vec<String> = local_rooms.into_iter().collect();
+            local_rooms.sort();
+            for room_id in local_rooms {
+                let grant = grants.iter().find(|g| g.room_id == room_id);
+                let allowed = grant
+                    .map(|g| g.active && g.read_content)
+                    .unwrap_or(false);
+                if !allowed {
+                    if let Ok(client) = ctx.client().await {
+                        let _ = client.wipe_room(&room_id).await;
+                    }
+                    ctx.clear_room_state(&room_id);
+                    outcome.revoked_rooms.push(room_id);
+                } else if ctx.joined_rooms.contains(&room_id) {
+                    if let Some(grant) = grant {
+                        if matches!(
+                            grant.mls_state.as_str(),
+                            "none" | "key-package-ready" | "pending-add" | "removed"
+                        ) {
+                            if let Ok(client) = ctx.client().await {
+                                let _ = client.wipe_room(&room_id).await;
+                            }
+                            ctx.clear_room_state(&room_id);
+                        }
+                    }
+                }
+            }
+        }
+
+        self.maintain_bot_key_package(bot_id, &token, &ctx_arc, &mut outcome)
+            .await?;
+
+        // Process pending bot Welcomes.
+        let welcome_list = self.api.list_bot_welcomes(&token).await?;
+        let welcome_items = welcome_list
+            .get("welcomes")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        for item in welcome_items {
+            let id = item
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if id.is_empty() {
+                continue;
+            }
+            let recipient = item
+                .get("recipient_client_id")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if recipient != bot_client_id(bot_id) {
+                continue;
+            }
+            let detail = match self.api.get_bot_welcome(&token, &id).await {
+                Ok(detail) => detail,
+                Err(_) => continue,
+            };
+            let room_id = detail
+                .get("room_id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if room_id.is_empty() {
+                continue;
+            }
+            let allowed = grants
+                .iter()
+                .find(|g| g.room_id == room_id)
+                .map(|g| g.active && g.read_content)
+                .unwrap_or(false);
+            if !allowed {
+                continue;
+            }
+            let welcome_b64 = detail
+                .get("welcome_data")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let welcome_bytes = decode_base64_any(welcome_b64)?;
+            {
+                let mut ctx = ctx_arc.lock().await;
+                let client = ctx.client().await?;
+                let exists = client.conversation_exists(&room_id).await?;
+                let already_processed = ctx.processed_welcomes.contains(&id);
+                if !(already_processed && exists) {
+                    ctx.process_welcome(&room_id, &welcome_bytes).await?;
+                    ctx.mark_welcome_processed(&id);
+                    if !outcome.joined_rooms.iter().any(|room| room == &room_id) {
+                        outcome.joined_rooms.push(room_id.clone());
+                    }
+                }
+            }
+            match self.api.consume_bot_welcome(&token, &id).await {
+                Ok(_) => {}
+                Err(ApiError::Server { status: 404, .. })
+                | Err(ApiError::Server { status: 409, .. }) => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
+
+        self.maintain_bot_key_package(bot_id, &token, &ctx_arc, &mut outcome)
+            .await?;
+
+        // Drain content streams for active read_content rooms that are joined
+        // locally (including rooms joined in this cycle).
+        let active_rooms: Vec<String> = grants
+            .iter()
+            .filter(|g| g.active && g.read_content)
+            .map(|g| g.room_id.clone())
+            .collect();
+        for room_id in active_rooms {
+            let joined = {
+                let ctx = ctx_arc.lock().await;
+                ctx.joined_rooms.contains(&room_id)
+            };
+            if joined {
+                self.drain_room_content(&token, &room_id, &ctx_arc, &mut outcome)
+                    .await?;
+            }
+        }
+
+        // Self-repair rooms the server believes are joined while local group
+        // state is missing, and surface repeated failures through server health.
+        for grant in grants
+            .iter()
+            .filter(|g| g.active && g.read_content && g.mls_state == "joined")
+        {
+            if outcome.joined_rooms.iter().any(|room| room == &grant.room_id) {
+                continue;
+            }
+            let needs_repair = {
+                let mut ctx = ctx_arc.lock().await;
+                let local_joined = ctx.joined_rooms.contains(&grant.room_id);
+                if !local_joined {
+                    true
+                } else {
+                    match ctx.client().await {
+                        Ok(client) => !client
+                            .conversation_exists(&grant.room_id)
+                            .await
+                            .unwrap_or(false),
+                        Err(_) => true,
+                    }
+                }
+            };
+            if needs_repair {
+                let _ = self
+                    .api
+                    .request_bot_self_repair(
+                        &token,
+                        &grant.room_id,
+                        "local_group_missing",
+                    )
+                    .await;
+                if !outcome.repaired_rooms.iter().any(|room| room == &grant.room_id) {
+                    outcome.repaired_rooms.push(grant.room_id.clone());
+                }
+                let mut ctx = ctx_arc.lock().await;
+                ctx.clear_room_state(&grant.room_id);
+            }
+        }
+
+        self.maintain_bot_key_package(bot_id, &token, &ctx_arc, &mut outcome)
+            .await?;
+        Ok(outcome)
+    }
+
+    /// Runs the runtime's bot MLS reconciliation: key package maintenance,
+    /// Welcome join/consume, content catch-up and self-repair.
+    pub async fn sync_bot_mls(&mut self, bot_id: &str) -> Result<MlsSyncOutcome, RuntimeError> {
+        if !self.config.mls_content_enabled {
+            return Ok(MlsSyncOutcome::default());
+        }
+        let result = self.sync_bot_mls_inner(bot_id).await;
+        let flush = self.flush_mls_runtime(bot_id).await;
+        match (result, flush) {
+            (Err(err), _) => Err(err),
+            (Ok(outcome), Err(err)) => {
+                let _ = outcome;
+                Err(err)
+            }
+            (Ok(outcome), Ok(())) => Ok(outcome),
+        }
+    }
+
+    /// Engine-side history read used by integration tests and background
+    /// reconciliation. Same normalized shape as the runtime `history-read`
+    /// primitive, including MLS/ATV2 decryption and repair scheduling.
+    pub async fn history_read_for_bot(
+        &mut self,
+        bot_id: &str,
+        room_id: &str,
+        limit: i64,
+        filters: Value,
+    ) -> Result<Value, RuntimeError> {
+        let mut bot = self
+            .keystore
+            .data()
+            .bots
+            .get(bot_id)
+            .cloned()
+            .ok_or(RuntimeError::MissingConfig("bot"))?;
+        if self.config.mls_content_enabled {
+            if let Ok(me) = self.api.bot_me(&bot.bot_token).await {
+                if let Some(enabled) = grant_mls_enabled(&me) {
+                    bot.mls_content_enabled = enabled;
+                }
+                if let Some(domain) = grant_mls_domain(&me) {
+                    bot.mls_domain = Some(domain);
+                }
+                if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+                    stored.mls_content_enabled = bot.mls_content_enabled;
+                    stored.mls_domain = bot.mls_domain.clone();
+                }
+                self.keystore.save()?;
+            }
+        }
+        let ctx_arc = if self.config.mls_content_enabled
+            && bot.mls_content_enabled
+            && bot.mls_domain.is_some()
+        {
+            Some(self.ensure_mls_runtime(bot_id, &bot).await?)
+        } else {
+            None
+        };
+        let keys = bot.keys()?;
+        let value = self
+            .api
+            .bot_history(&bot.bot_token, room_id, limit, &filters)
+            .await?;
+        let rows = value.as_array().cloned().unwrap_or_default();
+        let (out, needs_repair) = crate::runtime_host::normalize_history_rows(
+            &keys,
+            room_id,
+            &rows,
+            ctx_arc.as_ref(),
+        )
+        .await;
+        if needs_repair {
+            let _ = self
+                .api
+                .request_bot_self_repair(
+                    &bot.bot_token,
+                    room_id,
+                    "history_decrypt_failed",
+                )
+                .await;
+        }
+        self.flush_mls_runtime(bot_id).await?;
+        Ok(Value::Array(out))
     }
 
     pub async fn sync_once(&mut self) -> Result<(), RuntimeError> {
@@ -318,6 +1002,9 @@ impl RuntimeEngine {
             .get_events(&bot.bot_token, bot.event_cursor, 100)
             .await?;
         if events.events.is_empty() {
+            if self.config.mls_content_enabled {
+                let _ = self.sync_bot_mls(bot_id).await;
+            }
             return Ok(0);
         }
         let server_key = self
@@ -418,6 +1105,10 @@ impl RuntimeEngine {
             }
             self.keystore.save()?;
             let _ = self.api.ack_events(&bot.bot_token, processed_seq).await;
+        }
+        if self.config.mls_content_enabled {
+            let _ = self.flush_mls_runtime(bot_id).await;
+            let _ = self.sync_bot_mls(bot_id).await;
         }
         Ok(count)
     }
@@ -634,6 +1325,7 @@ impl RuntimeEngine {
             surface_sequences: std::sync::Mutex::new(HashMap::new()),
             user_key_cache: std::sync::Mutex::new(HashMap::new()),
             forced_scope: Some(scope.to_string()),
+            mls_runtime: None,
         };
         let mut ctx = default_context(
             json!({}),
@@ -830,6 +1522,38 @@ impl RuntimeEngine {
             .filter(|r| !r.is_empty())
             .unwrap_or_else(|| envelope.context.room_id.clone());
         let bot_me = self.api.bot_me(&bot.bot_token).await.ok();
+        if let Some(me) = bot_me.as_ref() {
+            let enabled = grant_mls_enabled(me);
+            let domain = grant_mls_domain(me);
+            let mut changed = false;
+            if let Some(enabled) = enabled {
+                if bot.mls_content_enabled != enabled {
+                    bot.mls_content_enabled = enabled;
+                    changed = true;
+                }
+            }
+            if let Some(domain) = domain {
+                if bot.mls_domain.as_deref() != Some(domain.as_str()) {
+                    bot.mls_domain = Some(domain);
+                    changed = true;
+                }
+            }
+            if changed {
+                if let Some(stored) = self.keystore.data_mut().bots.get_mut(&bot.bot_id) {
+                    stored.mls_content_enabled = bot.mls_content_enabled;
+                    stored.mls_domain = bot.mls_domain.clone();
+                }
+                self.keystore.save()?;
+            }
+        }
+        let mls_runtime = if self.config.mls_content_enabled
+            && bot.mls_content_enabled
+            && bot.mls_domain.is_some()
+        {
+            Some(self.ensure_mls_runtime(&bot.bot_id, bot).await?)
+        } else {
+            None
+        };
         let owner_user_id = bot_me
             .as_ref()
             .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
@@ -884,6 +1608,7 @@ impl RuntimeEngine {
             surface_sequences: std::sync::Mutex::new(HashMap::new()),
             user_key_cache: std::sync::Mutex::new(HashMap::new()),
             forced_scope: None,
+            mls_runtime,
         };
 
         let mut ctx = default_context(
@@ -1450,6 +2175,7 @@ fn runtime_failure_details(err: &RuntimeError) -> (&'static str, String) {
         RuntimeError::Cache(_) => "cache_error",
         RuntimeError::Execution(_) => "execution_error",
         RuntimeError::WebSocket(_) => "websocket_error",
+        RuntimeError::Mls(_) => "mls_error",
     };
     (code, err.to_string().chars().take(512).collect())
 }
