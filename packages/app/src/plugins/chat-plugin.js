@@ -5717,7 +5717,7 @@ export default definePlugin({
             for (const cb of messageListeners) cb(msg, { localSend })
           }
 
-          // Encrypt via ts-mls if group state exists and post to server when
+          // Encrypt via CoreCrypto MLS if group state exists and post to server when
           // this is a server-backed room and the user is authenticated.
           const sendSqlite = await getSqlite(instanceContext)
           const roomRow = sendSqlite

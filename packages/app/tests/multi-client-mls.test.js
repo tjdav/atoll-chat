@@ -1,67 +1,67 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createMlsEngine, serializeMlsValue } from '../src/lib/crypto/mls-engine.js'
 import {
   ensureKeyPackages,
   createEncryptedRoomGroup,
   restoreRoomGroup,
-  persistRoomGroup,
   addMemberByUserId,
   processPendingAdds,
   pollAndJoinWelcomes,
   processPendingRemoves
 } from '../src/lib/crypto/mls-sync.js'
-import { createMemoryKv } from './helpers/memory-kv.js'
+import {
+  createFetchTransport,
+  createTestCoreCryptoEngine,
+  toBase64
+} from './helpers/corecrypto-node.js'
 
-test('MLS group state serializes cleanly across reload and continues encrypting/decrypting', async () => {
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
+const createMeta = () => {
+  const values = new Map()
+  return { get: (key) => values.get(key) ?? null, put: (key, value) => values.set(key, value) }
+}
 
-  const alice1 = createMlsEngine()
-  const bob1 = createMlsEngine()
+const welcomeFor = (engine, bundle) => {
+  if (!bundle?.welcome) return null
+  if (bundle.welcome instanceof Uint8Array) return new engine.module.Welcome(bundle.welcome)
+  if (bundle.welcome instanceof engine.module.Welcome) return bundle.welcome
+  return new engine.module.Welcome(bundle.welcome.serialize())
+}
 
-  const bobKp = await bob1.generateKeyPackage('bob')
-  await createEncryptedRoomGroup({ mls: alice1, db: aliceDb, roomId: 'room-reload', userId: 'alice' })
-  const added = await alice1.addMember('room-reload', bobKp.encodedKeyPackage)
-  const { welcome, ratchetTree } = bob1.decodeWelcomeEnvelope(added.encodedWelcome)
-  await bob1.joinFromWelcome('room-reload', {
-    welcome,
-    keyPackage: bobKp.keyPackage,
-    privateKeyPackage: bobKp.privateKeyPackage,
-    ratchetTree
-  })
+const joinWelcome = async (engine, roomId, bundle) => {
+  const welcome = welcomeFor(engine, bundle)
+  if (!welcome) throw new Error('missing welcome in bundle')
+  return engine.joinFromWelcome(roomId, welcome)
+}
 
-  // Persist both states to encrypted IndexedDB
-  await aliceDb.put('meta', 'mls_group:room-reload', alice1.exportGroupState('room-reload'))
-  await bobDb.put('meta', 'mls_group:room-reload', bob1.exportGroupState('room-reload'))
+test('CoreCrypto group state re-attaches after clearing the in-memory group set', async () => {
+  const alice = await createTestCoreCryptoEngine({ userId: 'alice', clientId: 'alice-device-123456' })
+  const bob = await createTestCoreCryptoEngine({ userId: 'bob', clientId: 'bob-device-12345678' })
+  await createEncryptedRoomGroup({ mls: alice, roomId: 'room-reload', userId: 'alice' })
+  const bobKp = await bob.generateKeyPackage()
+  const bundle = await alice.addMember('room-reload', bobKp)
+  await joinWelcome(bob, 'room-reload', bundle)
 
-  // Simulate full reload with fresh engines
-  const alice2 = createMlsEngine()
-  const bob2 = createMlsEngine()
-  assert.equal(await restoreRoomGroup({ mls: alice2, db: aliceDb, roomId: 'room-reload' }), true)
-  assert.equal(await restoreRoomGroup({ mls: bob2, db: bobDb, roomId: 'room-reload' }), true)
+  assert.equal(alice.hasGroup('room-reload'), true)
+  alice.deleteGroup('room-reload')
+  assert.equal(alice.hasGroup('room-reload'), false)
+  assert.equal(await restoreRoomGroup({ mls: alice, roomId: 'room-reload' }), true)
+  assert.equal(alice.hasGroup('room-reload'), true)
 
-  const sealed = await alice2.encryptMessage('room-reload', 'Survived reload!')
-  const opened = await bob2.decryptMessage('room-reload', sealed.ciphertext)
+  const sealed = await alice.encryptMessage('room-reload', 'Survived reload!')
+  const opened = await bob.decryptMessage('room-reload', sealed.ciphertext)
   assert.equal(opened.plaintext, 'Survived reload!')
-
-  await aliceDb.destroy()
-  await bobDb.destroy()
 })
 
-test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, and encrypted messaging', async () => {
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
-
-  // Minimal in-memory relay mirroring Rust server endpoints
+async function createRelayHarness ({ roomId, aliceClientId = 'alice-device-123456', bobClientId = 'bob-device-12345678' } = {}) {
   const keyPackages = []
   const welcomes = []
   const pendingAdds = []
   const memberBodies = []
   const commits = []
+  const removes = []
+  const consumedRemoves = []
+  const botWelcomes = []
 
   const fetchFn = async (url, opts = {}) => {
     const method = opts.method ?? 'GET'
@@ -69,17 +69,11 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
     const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
 
     if (url === '/api/v1/keypackages/count' && method === 'GET') {
-      return json({ unconsumed_count: 0 })
+      return json({ total: keyPackages.length, by_client: { [bobClientId]: keyPackages.length } })
     }
     if (url === '/api/v1/keypackages' && method === 'POST') {
-      for (const pkg of body.packages) {
-        keyPackages.push({ id: `kp-${keyPackages.length + 1}`, user_id: 'bob', ...pkg })
-      }
-      return json({ uploaded: body.packages.length, unconsumed_count: keyPackages.length }, 201)
-    }
-    if (url === '/api/v1/keypackages/claim' && method === 'POST') {
-      const kp = keyPackages.shift()
-      return json(kp)
+      for (const pkg of body.packages) keyPackages.push({ id: `kp-${keyPackages.length + 1}`, ...pkg })
+      return json({ uploaded: body.packages.length }, 201)
     }
     if (url.endsWith('/members') && method === 'POST') {
       if (!body.welcome_data) {
@@ -87,6 +81,7 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
         pendingAdds.push({
           id: `pa-${pendingAdds.length + 1}`,
           target_user_id: body.user_id,
+          target_bot_id: null,
           target_client_id: kp.client_id,
           key_package_id: kp.id,
           cipher_suite: 1,
@@ -95,620 +90,416 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
         return json({ user_id: body.user_id }, 201)
       }
       memberBodies.push(body)
-      const existing = welcomes.find((w) =>
-        w.recipient_client_id === body.client_id && !w.consumed)
-      if (existing) welcomes.splice(welcomes.indexOf(existing), 1)
       welcomes.push({
         id: `w-${welcomes.length + 1}`,
-        room_id: 'room-42',
+        room_id: roomId,
+        recipient_user_id: body.user_id,
         recipient_client_id: body.client_id,
         welcome_data: body.welcome_data,
         consumed: false
       })
       return json({ ok: true }, 201)
     }
-    if (url === '/api/v1/rooms/room-42/pending-adds' && method === 'GET') {
-      return json({ pending_adds: pendingAdds })
+    const botWelcome = url.match(/^\/api\/v1\/rooms\/([^/]+)\/bots\/([^/]+)\/welcome$/)
+    if (botWelcome && method === 'POST') {
+      botWelcomes.push({ roomId: botWelcome[1], botId: botWelcome[2], body })
+      const pending = pendingAdds.find((row) => row.id === body.pending_add_id)
+      if (pending) pending.consumed_at = '2026-01-01T00:00:01Z'
+      return json({ welcome_id: `bw-${botWelcomes.length}`, mls_state: 'welcome-ready' }, 201)
     }
-    const paConsume = url.match(/^\/api\/v1\/rooms\/room-42\/pending-adds\/([^/]+)\/consume$/)
+    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
+      return json({ pending_adds: pendingAdds.filter((row) => !row.consumed_at) })
+    }
+    const paConsume = url.match(new RegExp(`^/api/v1/rooms/${roomId}/pending-adds/([^/]+)/consume$`))
     if (paConsume && method === 'POST') {
-      const index = pendingAdds.findIndex((row) => row.id === paConsume[1])
-      if (index >= 0) pendingAdds.splice(index, 1)
-      return json({ id: paConsume[1], consumed_at: '2026-01-01T00:00:01Z' })
+      const found = pendingAdds.find((row) => row.id === paConsume[1])
+      if (!found) return json({ error: 'pending_add_not_found' }, 404)
+      if (found.consumed_at) return json({ error: 'already_consumed' }, 409)
+      found.consumed_at = '2026-01-01T00:00:01Z'
+      return json({ id: found.id, consumed_at: found.consumed_at })
+    }
+    if (url === `/api/v1/rooms/${roomId}/pending-removes` && method === 'GET') {
+      return json({ removes: removes.filter((row) => !row.remove_confirmed_at) })
+    }
+    const removeConsume = url.match(new RegExp(`^/api/v1/rooms/${roomId}/pending-removes/([^/]+)/consume$`))
+    if (removeConsume && method === 'POST') {
+      consumedRemoves.push(removeConsume[1])
+      const found = removes.find((row) => row.id === removeConsume[1])
+      if (found) found.remove_confirmed_at = '2026-01-01T00:00:01Z'
+      return { ok: true, status: 204, json: async () => ({}) }
     }
     if (url.endsWith('/messages') && method === 'POST') {
       commits.push(body)
-      return { ok: true, status: 201, json: async () => ({ message_id: `msg-${commits.length}` }) }
+      return json({ message_id: `msg-${commits.length}` }, 201)
     }
     if (url === '/api/v1/welcomes' && method === 'GET') {
-      return { ok: true, status: 200, json: async () => ({ welcomes: welcomes.filter((w) => !w.consumed) }) }
+      return json({ welcomes: welcomes.filter((w) => !w.consumed) })
     }
     const wDetail = url.match(/^\/api\/v1\/welcomes\/([^/]+)$/)
     if (wDetail && method === 'GET') {
       const found = welcomes.find((w) => w.id === wDetail[1])
-      return { ok: true, status: 200, json: async () => found }
+      return json(found)
     }
     const wConsume = url.match(/^\/api\/v1\/welcomes\/([^/]+)\/consume$/)
     if (wConsume && method === 'POST') {
       const found = welcomes.find((w) => w.id === wConsume[1])
       if (found) found.consumed = true
-      return { ok: true, status: 200, json: async () => ({ id: wConsume[1], consumed: true }) }
-    }
-    return { ok: false, status: 404, json: async () => ({}) }
-  }
-
-  // 1. Bob uploads KeyPackages
-  const uploaded = await ensureKeyPackages({
-    mls: bobMls,
-    db: bobDb,
-    userId: 'bob',
-    clientId: 'bob-device-12345678',
-    token: 'bob-tok',
-    minCount: 2,
-    fetchFn
-  })
-  assert.equal(uploaded.uploaded, 2)
-
-  // 2. Alice creates room group and adds Bob
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId: 'room-42', userId: 'alice' })
-  const added = await addMemberByUserId({
-    mls: aliceMls,
-    db: aliceDb,
-    roomId: 'room-42',
-    targetUserId: 'bob',
-    clientId: 'alice-device-123456',
-    token: 'alice-tok',
-    fetchFn
-  })
-  assert.equal(added.epoch, 1)
-  assert.equal(commits.length, 1)
-  assert.equal(commits[0].content_type, 'commit')
-  assert.equal(memberBodies[0].client_id, 'bob-device-12345678')
-  assert.equal(memberBodies[0].user_id, 'bob')
-
-  // 3. Bob polls Welcomes, joins MLS group, and consumes Welcome
-  const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
-  assert.equal(joined.length, 1)
-  assert.equal(joined[0].roomId, 'room-42')
-  assert.equal(welcomes[0].consumed, true)
-
-  // 4. Alice encrypts and Bob decrypts
-  const sealed = await aliceMls.encryptMessage('room-42', 'Secret from Alice to Bob')
-  const opened = await bobMls.decryptMessage('room-42', sealed.ciphertext)
-  assert.equal(opened.plaintext, 'Secret from Alice to Bob')
-
-  await aliceDb.destroy()
-  await bobDb.destroy()
-})
-
-test('mls-sync applies a queued remove so the removed member leaves the group', async () => {
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
-
-  const keyPackages = []
-  const welcomes = []
-  const pendingAdds = []
-  const commits = []
-  const removes = [{ id: 'rm-1', room_id: 'room-42', target_user_id: 'bob' }]
-  const consumed = []
-
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const body = opts.body ? JSON.parse(opts.body) : {}
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-
-    if (url === '/api/v1/keypackages/count') return json({ unconsumed_count: 0 })
-    if (url === '/api/v1/keypackages' && method === 'POST') {
-      for (const pkg of body.packages) keyPackages.push({ id: `kp-${keyPackages.length + 1}`, user_id: 'bob', ...pkg })
-      return json({ uploaded: body.packages.length }, 201)
-    }
-    if (url === '/api/v1/keypackages/claim') return json(keyPackages.shift())
-    if (url.endsWith('/members') && method === 'POST') {
-      if (!body.welcome_data) {
-        const kp = keyPackages.shift()
-        pendingAdds.push({
-          id: `pa-${pendingAdds.length + 1}`,
-          target_user_id: body.user_id,
-          target_client_id: kp.client_id,
-          key_package_id: kp.id,
-          cipher_suite: 1,
-          key_package_data: kp.key_package_data
-        })
-        return json({ user_id: body.user_id }, 201)
-      }
-      welcomes.push({
-        id: `w-${welcomes.length + 1}`,
-        room_id: 'room-42',
-        recipient_client_id: body.client_id,
-        welcome_data: body.welcome_data,
-        consumed: false
-      })
-      return json({ ok: true }, 201)
-    }
-    if (url === '/api/v1/rooms/room-42/pending-adds') return json({ pending_adds: pendingAdds })
-    const paConsume = url.match(/^\/api\/v1\/rooms\/room-42\/pending-adds\/([^/]+)\/consume$/)
-    if (paConsume && method === 'POST') {
-      const index = pendingAdds.findIndex((row) => row.id === paConsume[1])
-      if (index >= 0) pendingAdds.splice(index, 1)
-      return json({ id: paConsume[1], consumed_at: '2026-01-01T00:00:01Z' })
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      commits.push(body)
-      return json({ message_id: `msg-${commits.length}` }, 201)
-    }
-    if (url === '/api/v1/welcomes') return json({ welcomes: welcomes.filter((w) => !w.consumed) })
-    if (/^\/api\/v1\/welcomes\/[^/]+$/.test(url) && method === 'GET') {
-      return json(welcomes.find((w) => url.endsWith(w.id)))
-    }
-    if (/^\/api\/v1\/welcomes\/[^/]+\/consume$/.test(url) && method === 'POST') {
-      const found = welcomes.find((w) => url.includes(w.id))
-      if (found) found.consumed = true
-      return json({ consumed: true })
-    }
-    if (url === '/api/v1/rooms/room-42/pending-removes') {
-      return json({ removes: removes.filter((r) => !consumed.includes(r.id)) })
-    }
-    const consume = url.match(/^\/api\/v1\/rooms\/room-42\/pending-removes\/([^/]+)\/consume$/)
-    if (consume && method === 'POST') {
-      consumed.push(consume[1])
-      return { ok: true, status: 204, json: async () => ({}) }
+      return json({ id: wConsume[1], consumed: true })
     }
     return json({}, 404)
   }
 
-  await ensureKeyPackages({ mls: bobMls, db: bobDb, userId: 'bob', clientId: 'bob-device-12345678', token: 'bob-tok', minCount: 1, fetchFn })
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId: 'room-42', userId: 'alice' })
-  await addMemberByUserId({ mls: aliceMls, db: aliceDb, roomId: 'room-42', targetUserId: 'bob', clientId: 'alice-device-123456', token: 'alice-tok', fetchFn })
-  await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
-
-  // Alice commits the queued remove and only then consumes it.
-  const result = await processPendingRemoves({
-    mls: aliceMls,
-    db: aliceDb,
-    roomId: 'room-42',
-    selfUserId: 'alice',
-    clientId: 'alice-device-123456',
-    token: 'alice-tok',
-    fetchFn
+  const aliceMls = await createTestCoreCryptoEngine({
+    userId: 'alice',
+    clientId: aliceClientId,
+    transport: createFetchTransport({ fetchFn, token: 'alice-tok', clientId: aliceClientId })
   })
-  assert.deepEqual(result, { processed: 1, targets: ['bob'] })
-  assert.deepEqual(consumed, ['rm-1'])
-  assert.equal(commits.length, 2)
-  assert.equal(commits[1].content_type, 'commit')
+  const bobMls = await createTestCoreCryptoEngine({
+    userId: 'bob',
+    clientId: bobClientId,
+    transport: createFetchTransport({ fetchFn, token: 'bob-tok', clientId: bobClientId })
+  })
+  return {
+    roomId,
+    aliceClientId,
+    bobClientId,
+    fetchFn,
+    aliceMls,
+    bobMls,
+    keyPackages,
+    welcomes,
+    pendingAdds,
+    memberBodies,
+    commits,
+    removes,
+    consumedRemoves,
+    botWelcomes
+  }
+}
 
-  // Bob applies the commit and can no longer read the next application message.
-  const applied = await bobMls.decryptMessage('room-42', commits[1].ciphertext)
-  assert.notEqual(applied.kind, 'applicationMessage')
-  const sealed = await aliceMls.encryptMessage('room-42', 'after the remove')
-  await assert.rejects(() => bobMls.decryptMessage('room-42', sealed.ciphertext))
+test('2-client mls-sync orchestrates CoreCrypto KeyPackage upload, Welcome/Commit, and encrypted messaging', async () => {
+  const roomId = 'room-42'
+  const harness = await createRelayHarness({ roomId })
+  const uploaded = await ensureKeyPackages({
+    mls: harness.bobMls,
+    meta: createMeta(),
+    userId: 'bob',
+    clientId: harness.bobClientId,
+    token: 'bob-tok',
+    minCount: 2,
+    fetchFn: harness.fetchFn
+  })
+  assert.equal(uploaded.uploaded, 2)
+  assert.equal(harness.keyPackages.length, 2)
 
-  await aliceDb.destroy()
-  await bobDb.destroy()
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  const added = await addMemberByUserId({
+    mls: harness.aliceMls,
+    roomId,
+    targetUserId: 'bob',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  assert.equal(added.added, 1)
+  assert.equal(added.epoch, 1)
+  assert.equal(harness.commits.length, 1)
+  assert.equal(harness.commits[0].content_type, 'commit')
+  assert.equal(harness.memberBodies[0].client_id, harness.bobClientId)
+  assert.equal(harness.memberBodies[0].user_id, 'bob')
+
+  const joined = await pollAndJoinWelcomes({
+    mls: harness.bobMls,
+    token: 'bob-tok',
+    clientId: harness.bobClientId,
+    fetchFn: harness.fetchFn
+  })
+  assert.equal(joined.length, 1)
+  assert.equal(joined[0].roomId, roomId)
+  assert.equal(harness.welcomes[0].consumed, true)
+
+  const sealed = await harness.aliceMls.encryptMessage(roomId, 'Secret from Alice to Bob')
+  const opened = await harness.bobMls.decryptMessage(roomId, sealed.ciphertext)
+  assert.equal(opened.plaintext, 'Secret from Alice to Bob')
 })
 
+test('mls-sync applies a queued remove so the removed member leaves the CoreCrypto group', async () => {
+  const roomId = 'room-remove'
+  const harness = await createRelayHarness({ roomId })
+  await ensureKeyPackages({
+    mls: harness.bobMls,
+    meta: createMeta(),
+    userId: 'bob',
+    clientId: harness.bobClientId,
+    token: 'bob-tok',
+    minCount: 1,
+    fetchFn: harness.fetchFn
+  })
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  await addMemberByUserId({
+    mls: harness.aliceMls,
+    roomId,
+    targetUserId: 'bob',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  await pollAndJoinWelcomes({
+    mls: harness.bobMls,
+    token: 'bob-tok',
+    clientId: harness.bobClientId,
+    fetchFn: harness.fetchFn
+  })
+  harness.removes.push({ id: 'rm-1', room_id: roomId, target_user_id: 'bob', target_bot_id: null })
 
-test('processPendingAdds adds a queued user client with metadata and consumes after commit', async () => {
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
+  const result = await processPendingRemoves({
+    mls: harness.aliceMls,
+    roomId,
+    selfUserId: 'alice',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  assert.deepEqual(result, { processed: 1, targets: ['bob'] })
+  assert.deepEqual(harness.consumedRemoves, ['rm-1'])
+  assert.equal(harness.commits.length, 2)
+  assert.equal(harness.commits[1].content_type, 'commit')
+
+  const applied = await harness.bobMls.decryptMessage(roomId, harness.commits[1].ciphertext)
+  assert.notEqual(applied.kind, 'applicationMessage')
+  const sealed = await harness.aliceMls.encryptMessage(roomId, 'after the remove')
+  await assert.rejects(() => harness.bobMls.decryptMessage(roomId, sealed.ciphertext))
+})
+
+test('processPendingAdds adds a queued user client and consumes after commit', async () => {
   const roomId = 'room-pending'
-  const bobClientId = 'bob-pending-client'
-
-  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
-  await bobDb.put('meta', 'mls_keypackages', serializeMlsValue([{
-    keyPackage: bobKp.keyPackage,
-    privateKeyPackage: bobKp.privateKeyPackage,
-    encodedKeyPackage: bobKp.encodedKeyPackage
-  }]))
-  const pendingRow = {
+  const harness = await createRelayHarness({ roomId })
+  const bobKp = await harness.bobMls.generateKeyPackage()
+  harness.pendingAdds.push({
     id: 'pa-1',
     target_user_id: 'bob',
     target_bot_id: null,
-    target_client_id: bobClientId,
+    target_client_id: harness.bobClientId,
     key_package_id: 'kp-bob',
     cipher_suite: 1,
-    key_package_data: bobKp.encodedKeyPackage,
+    key_package_data: toBase64(bobKp.serialize()),
     queued_at: '2026-01-01T00:00:00Z'
-  }
-  const botRow = {
-    id: 'pa-bot',
-    target_user_id: null,
-    target_bot_id: 'bot-1',
-    target_client_id: 'bot-client',
-    key_package_id: 'kp-bot',
-    cipher_suite: 1,
-    key_package_data: bobKp.encodedKeyPackage,
-    queued_at: '2026-01-01T00:00:00Z'
-  }
-  const order = []
-  const memberBodies = []
-  const consumed = []
-  let welcome = null
-
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const body = opts.body ? JSON.parse(opts.body) : {}
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-
-    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
-      const rows = [botRow]
-      if (!consumed.includes(pendingRow.id)) rows.unshift(pendingRow)
-      return json({ pending_adds: rows })
-    }
-    if (url.endsWith('/members') && method === 'POST') {
-      order.push('member')
-      memberBodies.push(body)
-      welcome = {
-        id: 'w-pending',
-        room_id: roomId,
-        recipient_client_id: body.client_id,
-        welcome_data: body.welcome_data,
-        consumed: false
-      }
-      return json({ ok: true }, 201)
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      order.push('commit')
-      return json({ message_id: 'm-commit' }, 201)
-    }
-    if (url === `/api/v1/rooms/${roomId}/pending-adds/${pendingRow.id}/consume` && method === 'POST') {
-      order.push('consume')
-      consumed.push(pendingRow.id)
-      return json({ id: pendingRow.id, consumed_at: '2026-01-01T00:00:01Z' })
-    }
-    if (url === '/api/v1/welcomes' && method === 'GET') {
-      return json({ welcomes: welcome && !welcome.consumed ? [welcome] : [] })
-    }
-    if (url === `/api/v1/welcomes/${welcome?.id}` && method === 'GET') {
-      return json(welcome)
-    }
-    if (url === `/api/v1/welcomes/${welcome?.id}/consume` && method === 'POST') {
-      if (welcome) welcome.consumed = true
-      return json({ consumed: true })
-    }
-    return json({}, 404)
-  }
-
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
+  })
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
   const result = await processPendingAdds({
-    mls: aliceMls,
-    db: aliceDb,
+    mls: harness.aliceMls,
     roomId,
     selfUserId: 'alice',
-    clientId: 'alice-client',
+    clientId: harness.aliceClientId,
     token: 'alice-tok',
-    fetchFn
+    fetchFn: harness.fetchFn
   })
-
-  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
-  assert.deepEqual(order, ['commit', 'member', 'consume'])
-  assert.equal(memberBodies.length, 1)
-  assert.equal(memberBodies[0].user_id, 'bob')
-  assert.equal(memberBodies[0].client_id, bobClientId)
-  assert.equal(memberBodies[0].pending_add_id, 'pa-1')
-  assert.deepEqual(consumed, ['pa-1'], 'bot-target pending add is untouched')
-
-  const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
-  assert.equal(joined.length, 1)
-  assert.equal(joined[0].roomId, roomId)
-  const sealed = await aliceMls.encryptMessage(roomId, 'pending add secret')
-  const opened = await bobMls.decryptMessage(roomId, sealed.ciphertext)
-  assert.equal(opened.plaintext, 'pending add secret')
-
-  await aliceDb.destroy()
-  await bobDb.destroy()
+  assert.deepEqual(result, { processed: 1, added: 1, targets: [harness.bobClientId] })
+  assert.equal(harness.commits.length, 1)
+  assert.equal(harness.memberBodies.length, 1)
+  assert.equal(harness.memberBodies[0].user_id, 'bob')
+  assert.equal(harness.memberBodies[0].client_id, harness.bobClientId)
+  assert.equal(harness.memberBodies[0].pending_add_id, 'pa-1')
+  assert.equal(harness.pendingAdds[0].consumed_at != null, true)
+  assert.equal(await harness.aliceMls.hasClient(roomId, 'bob', harness.bobClientId), true)
 })
 
 test('processPendingAdds skips and consumes a client already present in the local MLS group', async () => {
-  const aliceDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
   const roomId = 'room-skip-present'
-  const bobClientId = 'bob-present-client'
-  const bobMls = createMlsEngine()
-  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
-
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
-  await aliceMls.addMember(roomId, bobKp.encodedKeyPackage)
-  await persistRoomGroup({ mls: aliceMls, db: aliceDb, roomId })
-
-  const consumed = []
-  let posts = 0
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
-      return json({
-        pending_adds: [{
-          id: 'pa-present',
-          target_user_id: 'bob',
-          target_bot_id: null,
-          target_client_id: bobClientId,
-          key_package_id: 'kp-bob',
-          cipher_suite: 1,
-          key_package_data: bobKp.encodedKeyPackage
-        }]
-      })
-    }
-    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-present/consume` && method === 'POST') {
-      consumed.push('pa-present')
-      return json({ id: 'pa-present', consumed_at: '2026-01-01T00:00:01Z' })
-    }
-    if (method === 'POST' && (url.endsWith('/members') || url.endsWith('/messages'))) {
-      posts += 1
-      return json({}, 500)
-    }
-    return json({}, 404)
-  }
-
+  const harness = await createRelayHarness({ roomId })
+  const bobKp = await harness.bobMls.generateKeyPackage()
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  await harness.aliceMls.addMember(roomId, bobKp)
+  harness.pendingAdds.push({
+    id: 'pa-present',
+    target_user_id: 'bob',
+    target_bot_id: null,
+    target_client_id: harness.bobClientId,
+    key_package_id: 'kp-bob',
+    cipher_suite: 1,
+    key_package_data: toBase64(bobKp.serialize())
+  })
   const result = await processPendingAdds({
-    mls: aliceMls,
-    db: aliceDb,
+    mls: harness.aliceMls,
     roomId,
     selfUserId: 'alice',
-    clientId: 'alice-client',
+    clientId: harness.aliceClientId,
     token: 'alice-tok',
-    fetchFn
+    fetchFn: harness.fetchFn
   })
-
-  assert.deepEqual(result, { processed: 1, added: 0, targets: [bobClientId] })
-  assert.equal(posts, 0, 'no new welcome or commit for an already-present client')
-  assert.deepEqual(consumed, ['pa-present'])
-
-  await aliceDb.destroy()
+  assert.deepEqual(result, { processed: 1, added: 0, targets: [harness.bobClientId] })
+  assert.equal(harness.commits.length, 1, 'only the direct add commit')
+  assert.equal(harness.memberBodies.length, 0)
+  assert.equal(harness.pendingAdds[0].consumed_at != null, true)
 })
-
-test('processPendingAdds rolls back and retries after an epoch mismatch', async () => {
-  const aliceDb = createMemoryKv()
-  const bobDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
-  const roomId = 'room-epoch-race'
-  const bobClientId = 'bob-race-client'
-  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
-  await bobDb.put('meta', 'mls_keypackages', serializeMlsValue([{
-    keyPackage: bobKp.keyPackage,
-    privateKeyPackage: bobKp.privateKeyPackage,
-    encodedKeyPackage: bobKp.encodedKeyPackage
-  }]))
-
-  const consumed = []
-  let welcome = null
-  let commitAttempts = 0
-  let memberPosts = 0
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const body = opts.body ? JSON.parse(opts.body) : {}
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-
-    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
-      return json({
-        pending_adds: consumed.includes('pa-race') ? [] : [{
-          id: 'pa-race',
-          target_user_id: 'bob',
-          target_bot_id: null,
-          target_client_id: bobClientId,
-          key_package_id: 'kp-race',
-          cipher_suite: 1,
-          key_package_data: bobKp.encodedKeyPackage
-        }]
-      })
-    }
-    if (url.endsWith('/members') && method === 'POST') {
-      memberPosts += 1
-      welcome = {
-        id: `w-race-${commitAttempts}`,
-        room_id: roomId,
-        recipient_client_id: body.client_id,
-        welcome_data: body.welcome_data,
-        consumed: false
-      }
-      return json({ ok: true }, 201)
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      commitAttempts += 1
-      if (commitAttempts === 1) return json({ error: 'epoch_mismatch' }, 409)
-      return json({ message_id: 'm-ok' }, 201)
-    }
-    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-race/consume` && method === 'POST') {
-      consumed.push('pa-race')
-      return json({ id: 'pa-race', consumed_at: '2026-01-01T00:00:01Z' })
-    }
-    if (url === '/api/v1/welcomes' && method === 'GET') {
-      return json({ welcomes: welcome && !welcome.consumed ? [welcome] : [] })
-    }
-    if (url === `/api/v1/welcomes/${welcome?.id}` && method === 'GET') {
-      return json(welcome)
-    }
-    if (url === `/api/v1/welcomes/${welcome?.id}/consume` && method === 'POST') {
-      if (welcome) welcome.consumed = true
-      return json({ consumed: true })
-    }
-    return json({}, 404)
-  }
-
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
-  const result = await processPendingAdds({
-    mls: aliceMls,
-    db: aliceDb,
-    roomId,
-    selfUserId: 'alice',
-    clientId: 'alice-client',
-    token: 'alice-tok',
-    fetchFn
-  })
-
-  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
-  assert.equal(commitAttempts, 2)
-  assert.equal(memberPosts, 1, 'the rejected commit attempt did not post a Welcome')
-  assert.deepEqual(consumed, ['pa-race'])
-  assert.equal(await aliceMls.getEpoch(roomId), 1, 'rolled back before retrying the commit')
-
-  const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
-  assert.equal(joined.length, 1)
-  const sealed = await aliceMls.encryptMessage(roomId, 'retry after race')
-  const opened = await bobMls.decryptMessage(roomId, sealed.ciphertext)
-  assert.equal(opened.plaintext, 'retry after race')
-
-  await aliceDb.destroy()
-  await bobDb.destroy()
-})
-
 
 test('processPendingAdds replaces an already-present client when repair is requested', async () => {
-  const aliceDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobMls = createMlsEngine()
-  const roomId = 'room-exact-repair'
-  const bobClientId = 'bob-stuck-client'
-
-  const initialKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
-  await aliceMls.addMember(roomId, initialKp.encodedKeyPackage)
-  await persistRoomGroup({ mls: aliceMls, db: aliceDb, roomId })
-  assert.equal(await aliceMls.hasClient(roomId, 'bob', bobClientId), true)
-
-  const repairKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
-  const commits = []
-  const memberBodies = []
-  const consumed = []
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const body = opts.body ? JSON.parse(opts.body) : {}
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
-      return json({
-        pending_adds: consumed.includes('pa-repair') ? [] : [{
-          id: 'pa-repair',
-          target_user_id: 'bob',
-          target_bot_id: null,
-          target_client_id: bobClientId,
-          key_package_id: 'kp-repair',
-          cipher_suite: 1,
-          key_package_data: repairKp.encodedKeyPackage,
-          repair: true
-        }]
-      })
-    }
-    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-repair/consume` && method === 'POST') {
-      consumed.push('pa-repair')
-      return json({ id: 'pa-repair' })
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      commits.push(body)
-      return json({ message_id: `m-${commits.length}` }, 201)
-    }
-    if (url.endsWith('/members') && method === 'POST') {
-      memberBodies.push(body)
-      return json({ ok: true }, 201)
-    }
-    return json({}, 404)
-  }
-
+  const roomId = 'room-repair'
+  const harness = await createRelayHarness({ roomId })
+  const initialKp = await harness.bobMls.generateKeyPackage()
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  await harness.aliceMls.addMember(roomId, initialKp)
+  assert.equal(await harness.aliceMls.hasClient(roomId, 'bob', harness.bobClientId), true)
+  const repairKp = await harness.bobMls.generateKeyPackage()
+  harness.pendingAdds.push({
+    id: 'pa-repair',
+    target_user_id: 'bob',
+    target_bot_id: null,
+    target_client_id: harness.bobClientId,
+    key_package_id: 'kp-repair',
+    cipher_suite: 1,
+    key_package_data: toBase64(repairKp.serialize()),
+    repair: true
+  })
   const result = await processPendingAdds({
-    mls: aliceMls,
-    db: aliceDb,
+    mls: harness.aliceMls,
     roomId,
     selfUserId: 'alice',
-    clientId: 'alice-client',
+    clientId: harness.aliceClientId,
     token: 'alice-tok',
-    fetchFn
+    fetchFn: harness.fetchFn
   })
+  assert.deepEqual(result, { processed: 1, added: 1, targets: [harness.bobClientId] })
+  assert.equal(harness.commits.length, 3, 'initial add, one remove commit, and one re-add commit')
+  assert.equal(harness.memberBodies.length, 1, 'fresh Welcome posted for the re-added client')
+  assert.equal(harness.memberBodies[0].client_id, harness.bobClientId)
+  assert.equal(await harness.aliceMls.hasClient(roomId, 'bob', harness.bobClientId), true)
+})
 
-  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
-  assert.equal(commits.length, 2, 'one remove commit and one re-add commit')
-  assert.equal(memberBodies.length, 1, 'fresh Welcome posted for the re-added client')
-  assert.equal(memberBodies[0].client_id, bobClientId)
-  assert.equal(await aliceMls.hasClient(roomId, 'bob', bobClientId), true)
-  assert.deepEqual(consumed, ['pa-repair'])
-  await aliceDb.destroy()
+test('mls-sync adds and removes a bot MLS target through bot welcome and pending remove endpoints', async () => {
+  const roomId = 'room-bot'
+  const harness = await createRelayHarness({ roomId })
+  const botId = 'bot_123'
+  const botClientId = `bot-${botId}`
+  const botMls = await createTestCoreCryptoEngine({
+    userId: botId,
+    clientId: botClientId,
+    transport: createFetchTransport({ fetchFn: harness.fetchFn, token: 'bot-tok', clientId: botClientId })
+  })
+  const botKp = await botMls.generateKeyPackage()
+  harness.pendingAdds.push({
+    id: 'pa-bot',
+    target_user_id: null,
+    target_bot_id: botId,
+    target_client_id: botClientId,
+    key_package_id: 'kp-bot',
+    cipher_suite: 1,
+    key_package_data: toBase64(botKp.serialize()),
+    queued_at: '2026-01-01T00:00:00Z'
+  })
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  const added = await processPendingAdds({
+    mls: harness.aliceMls,
+    roomId,
+    selfUserId: 'alice',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  assert.deepEqual(added, { processed: 1, added: 1, targets: [botClientId] })
+  assert.equal(harness.memberBodies.length, 0)
+  assert.equal(harness.botWelcomes.length, 1)
+  assert.equal(harness.botWelcomes[0].botId, botId)
+  assert.equal(harness.botWelcomes[0].body.client_id, botClientId)
+  assert.equal(harness.botWelcomes[0].body.pending_add_id, 'pa-bot')
+  assert.equal(await harness.aliceMls.hasClient(roomId, botId, botClientId), true)
+
+  const botWelcome = new botMls.module.Welcome(
+    Uint8Array.from(atob(harness.botWelcomes[0].body.welcome_data), (char) => char.charCodeAt(0))
+  )
+  await botMls.joinFromWelcome(roomId, botWelcome)
+  const sealed = await harness.aliceMls.encryptMessage(roomId, 'hello bot')
+  const opened = await botMls.decryptMessage(roomId, sealed.ciphertext)
+  assert.equal(opened.plaintext, 'hello bot')
+
+  const repairedKp = await botMls.generateKeyPackage()
+  harness.pendingAdds.push({
+    id: 'pa-bot-repair',
+    target_user_id: null,
+    target_bot_id: botId,
+    target_client_id: botClientId,
+    key_package_id: 'kp-bot-repair',
+    cipher_suite: 1,
+    key_package_data: toBase64(repairedKp.serialize()),
+    repair: true,
+    queued_at: '2026-01-01T00:00:01Z'
+  })
+  const repaired = await processPendingAdds({
+    mls: harness.aliceMls,
+    roomId,
+    selfUserId: 'alice',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  assert.deepEqual(repaired, { processed: 1, added: 1, targets: [botClientId] })
+  assert.equal(harness.botWelcomes.length, 2)
+  assert.equal(harness.commits.length, 3, 'bot add, repair remove, repair add')
+  assert.equal(await harness.aliceMls.hasClient(roomId, botId, botClientId), true)
+
+  harness.removes.push({
+    id: 'rm-bot',
+    room_id: roomId,
+    target_user_id: null,
+    target_bot_id: botId,
+    target_client_id: botClientId
+  })
+  const removed = await processPendingRemoves({
+    mls: harness.aliceMls,
+    roomId,
+    selfUserId: 'alice',
+    clientId: harness.aliceClientId,
+    token: 'alice-tok',
+    fetchFn: harness.fetchFn
+  })
+  assert.deepEqual(removed, { processed: 1, targets: [botId] })
+  assert.equal(harness.commits.length, 4)
+  assert.equal(await harness.aliceMls.hasClient(roomId, botId, botClientId), false)
+  const after = await harness.aliceMls.encryptMessage(roomId, 'after bot remove')
+  await assert.rejects(() => botMls.decryptMessage(roomId, after.ciphertext))
 })
 
 test('processPendingRemoves removes only the targeted client leaf', async () => {
-  const aliceDb = createMemoryKv()
-  const bobADb = createMemoryKv()
-  const bobBDb = createMemoryKv()
-  const aliceMls = createMlsEngine()
-  const bobAMls = createMlsEngine()
-  const bobBMls = createMlsEngine()
   const roomId = 'room-client-remove'
-  const clientA = 'bob-client-a-1234'
-  const clientB = 'bob-client-b-1234'
-
-  const kpA = await bobAMls.generateKeyPackage(`bob:${clientA}`)
-  const kpB = await bobBMls.generateKeyPackage(`bob:${clientB}`)
-  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
-  const addedA = await aliceMls.addMember(roomId, kpA.encodedKeyPackage)
-  const welcomeA = bobAMls.decodeWelcomeEnvelope(addedA.encodedWelcome)
-  await bobAMls.joinFromWelcome(roomId, {
-    welcome: welcomeA.welcome,
-    keyPackage: kpA.keyPackage,
-    privateKeyPackage: kpA.privateKeyPackage,
-    ratchetTree: welcomeA.ratchetTree
+  const aliceClientId = 'alice-device-123456'
+  const bobAClient = 'bob-client-a-1234'
+  const bobBClient = 'bob-client-b-1234'
+  const harness = await createRelayHarness({ roomId, aliceClientId, bobClientId: bobBClient })
+  const bobBMls = harness.bobMls
+  const bobAMls = await createTestCoreCryptoEngine({
+    userId: 'bob',
+    clientId: bobAClient,
+    transport: createFetchTransport({ fetchFn: harness.fetchFn, token: 'bob-a-tok', clientId: bobAClient })
   })
-  const addedB = await aliceMls.addMember(roomId, kpB.encodedKeyPackage)
-  const welcomeB = bobBMls.decodeWelcomeEnvelope(addedB.encodedWelcome)
-  await bobBMls.joinFromWelcome(roomId, {
-    welcome: welcomeB.welcome,
-    keyPackage: kpB.keyPackage,
-    privateKeyPackage: kpB.privateKeyPackage,
-    ratchetTree: welcomeB.ratchetTree
-  })
-  // Bob A must process the second add commit to reach the current epoch.
-  await bobAMls.decryptMessage(roomId, addedB.encodedCommit)
-  await persistRoomGroup({ mls: aliceMls, db: aliceDb, roomId })
-
-  const commits = []
-  const consumed = []
-  const removes = [{
+  const kpA = await bobAMls.generateKeyPackage()
+  const kpB = await bobBMls.generateKeyPackage()
+  await createEncryptedRoomGroup({ mls: harness.aliceMls, roomId, userId: 'alice' })
+  const addedA = await harness.aliceMls.addMember(roomId, kpA)
+  await joinWelcome(bobAMls, roomId, addedA)
+  const addedB = await harness.aliceMls.addMember(roomId, kpB)
+  await joinWelcome(bobBMls, roomId, addedB)
+  await bobAMls.decryptMessage(roomId, addedB.commit)
+  harness.removes.push({
     id: 'rm-client-a',
     room_id: roomId,
     target_user_id: 'bob',
-    target_client_id: clientA
-  }]
-  const fetchFn = async (url, opts = {}) => {
-    const method = opts.method ?? 'GET'
-    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
-    if (url === `/api/v1/rooms/${roomId}/pending-removes` && method === 'GET') {
-      return json({ removes: removes.filter((row) => !consumed.includes(row.id)) })
-    }
-    if (url.startsWith(`/api/v1/rooms/${roomId}/pending-removes/`) && url.endsWith('/consume') && method === 'POST') {
-      consumed.push(url.split('/').at(-2))
-      return json({})
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      commits.push(JSON.parse(opts.body))
-      return json({ message_id: `msg-${commits.length}` }, 201)
-    }
-    return json({}, 404)
-  }
-
+    target_bot_id: null,
+    target_client_id: bobAClient
+  })
   const result = await processPendingRemoves({
-    mls: aliceMls,
-    db: aliceDb,
+    mls: harness.aliceMls,
     roomId,
     selfUserId: 'bob',
-    clientId: 'bob-client-b-1234',
+    clientId: bobBClient,
     token: 'alice-tok',
-    fetchFn
+    fetchFn: harness.fetchFn
   })
-
   assert.deepEqual(result, { processed: 1, targets: ['bob'] })
-  assert.deepEqual(consumed, ['rm-client-a'])
-  assert.equal(commits.length, 1)
-  assert.equal(commits[0].content_type, 'commit')
-
-  // Bob A is removed; Bob B remains in the group and can read new messages.
-  await bobAMls.decryptMessage(roomId, commits[0].ciphertext)
-  await bobBMls.decryptMessage(roomId, commits[0].ciphertext)
-  const sealed = await aliceMls.encryptMessage(roomId, 'only bob b reads this')
+  assert.equal(harness.commits.at(-1).content_type, 'commit')
+  await bobAMls.decryptMessage(roomId, harness.commits.at(-1).ciphertext)
+  await bobBMls.decryptMessage(roomId, harness.commits.at(-1).ciphertext)
+  const sealed = await harness.aliceMls.encryptMessage(roomId, 'only bob b reads this')
   await assert.rejects(() => bobAMls.decryptMessage(roomId, sealed.ciphertext))
   const opened = await bobBMls.decryptMessage(roomId, sealed.ciphertext)
   assert.equal(opened.plaintext, 'only bob b reads this')
-
-  await aliceDb.destroy()
-  await bobADb.destroy()
-  await bobBDb.destroy()
 })

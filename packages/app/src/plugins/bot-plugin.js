@@ -18,6 +18,7 @@ export default definePlugin({
       const assetCrypto = await import('../lib/bot/assets.js')
       const settingsForm = await import('../lib/bot/settings-form.js')
       const { formatBotCommandResult } = await import('../lib/bot/command-result.js')
+      const { grantRequiresMls, syncGrantMls } = await import('../lib/bot/grant-mls-sync.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -476,6 +477,78 @@ export default definePlugin({
           for (const set of sets) await notifyListeners(set, result)
           return result
         }
+        const grantMlsEntries = new Map()
+        const grantMlsKey = (roomId, botId) => `${roomId}:${botId}`
+        const stopGrantMlsEntry = (entry) => {
+          if (entry?.timer) clearTimeout(entry.timer)
+          if (entry) entry.timer = null
+        }
+        const startGrantMlsSync = (roomId, botId, { force = false } = {}) => {
+          if (!roomId || !botId) return Promise.resolve({ status: 'pending' })
+          const key = grantMlsKey(roomId, botId)
+          let entry = grantMlsEntries.get(key)
+          if (!entry) {
+            entry = { status: 'pending', attempts: 0, timer: null, running: false }
+            grantMlsEntries.set(key, entry)
+          }
+          if (entry.status === 'synced' && !force) return Promise.resolve({ status: 'synced' })
+          if (force) {
+            entry.status = 'pending'
+            entry.attempts = 0
+          }
+          if (entry.running) return entry.current ?? Promise.resolve({ status: entry.status })
+          stopGrantMlsEntry(entry)
+          const run = async () => {
+            if (entry.running) return { status: entry.status }
+            entry.running = true
+            let outcome = { status: 'pending' }
+            try {
+              outcome = await syncGrantMls({
+                mlsSync: instanceContext.crypto.mlsSync,
+                shareRoomKey: (rid) => instanceContext.chat.shareRoomKey(rid),
+                getGrant: (rid, bid) => api.getGrant(rid, bid),
+                roomId,
+                botId
+              })
+            } catch {}
+            entry.running = false
+            if (outcome?.status === 'synced') {
+              entry.status = 'synced'
+              entry.attempts = 0
+              stopGrantMlsEntry(entry)
+              return { status: 'synced' }
+            }
+            entry.status = 'pending'
+            entry.attempts += 1
+            if (entry.attempts < 60 && !entry.timer) {
+              entry.timer = globalThis.setTimeout(() => {
+                entry.timer = null
+                if (grantMlsEntries.get(key) === entry) void run()
+              }, 2000)
+              entry.timer?.unref?.()
+            }
+            return { status: 'pending' }
+          }
+          const promise = run()
+          entry.current = promise
+          return promise
+        }
+        const grantMlsStatus = (roomId, botId) => (
+          grantMlsEntries.get(grantMlsKey(roomId, botId))?.status ?? 'idle'
+        )
+        const markGrantMlsChanged = (result) => {
+          const roomId = result?.room_id ?? result?.roomId
+          const botId = result?.bot_id ?? result?.botId
+          if (!roomId || !botId) return
+          if (grantRequiresMls(result?.scopes ?? [])) {
+            void startGrantMlsSync(roomId, botId, { force: true })
+          } else {
+            const key = grantMlsKey(roomId, botId)
+            const entry = grantMlsEntries.get(key)
+            stopGrantMlsEntry(entry)
+            grantMlsEntries.delete(key)
+          }
+        }
         const dispatchBotUpdate = async (update) => {
           if (!update || typeof update !== 'object') return
           const type = String(update.event_type ?? update.eventType ?? '')
@@ -545,10 +618,32 @@ export default definePlugin({
           getManifest: guarded('getManifest', requireCapsules),
           listRoomBots: guarded('listRoomBots'),
           getGrant: guarded('getGrant'),
-          grantBot: mutate('grantBot', requireBots, [roomBotsChangeListeners]),
-          patchGrant: mutate('patchGrant', requireBots, [roomBotsChangeListeners]),
-          revokeGrant: mutate('revokeGrant', requireBots, [roomBotsChangeListeners]),
-          reapproveGrant: mutate('reapproveGrant', requireBots, [roomBotsChangeListeners]),
+          grantBot: async (...args) => {
+            const result = await mutate('grantBot', requireBots, [roomBotsChangeListeners])(...args)
+            markGrantMlsChanged(result)
+            return result
+          },
+          patchGrant: async (...args) => {
+            const result = await mutate('patchGrant', requireBots, [roomBotsChangeListeners])(...args)
+            markGrantMlsChanged(result)
+            return result
+          },
+          revokeGrant: async (...args) => {
+            const result = await mutate('revokeGrant', requireBots, [roomBotsChangeListeners])(...args)
+            const [roomId, botId] = args
+            const key = grantMlsKey(roomId, botId)
+            const entry = grantMlsEntries.get(key)
+            stopGrantMlsEntry(entry)
+            grantMlsEntries.delete(key)
+            return result
+          },
+          reapproveGrant: async (...args) => {
+            const result = await mutate('reapproveGrant', requireBots, [roomBotsChangeListeners])(...args)
+            markGrantMlsChanged(result)
+            return result
+          },
+          syncRoomBotMls: (roomId, botId) => startGrantMlsSync(roomId, botId),
+          grantMlsSyncStatus: (roomId, botId) => grantMlsStatus(roomId, botId),
           sendCommand: guarded('sendCommand'),
           getCommand: guarded('getCommand'),
           listCommands: guarded('listCommands'),

@@ -43,12 +43,13 @@
     hideClose: ({ state }) => state.presentation === 'subpage'
   }
 
-  export async function client({ root, state, refs, router, bot, chat, i18n, signal }) {
+  export async function client({ root, state, refs, router, bot, chat, crypto, i18n, signal }) {
     const {
       buildCapabilityChecklist,
       buildGrantView,
       canManageRoomBots
     } = await import('../../../lib/bot/management.js')
+    const { grantRequiresMls } = await import('../../../lib/bot/grant-mls-sync.js')
     const {
       normalizeDisabledSurfaceKeys,
       normalizeSurfaceDeclarations,
@@ -62,6 +63,13 @@
     let available = []
     let selectedCapsuleId = null
     let prefillDone = false
+    let mlsPollTimer = null
+
+    const clearMlsPoll = () => {
+      if (mlsPollTimer) clearTimeout(mlsPollTimer)
+      mlsPollTimer = null
+    }
+    signal.addEventListener('abort', clearMlsPoll, { once: true })
 
     const statusEl = refs('statusEl')
     const setStatus = (text, error = false) => {
@@ -140,6 +148,39 @@
       }
     }
 
+    const waitForMlsSync = async (grant) => {
+      const roomIdValue = grant?.room_id ?? grant?.roomId ?? roomId
+      const botId = grant?.bot_id ?? grant?.botId
+      if (!roomIdValue || !botId) return false
+      clearMlsPoll()
+      setStatus(i18n.t('bots.roomGrantsMlsPending'))
+      let result = null
+      try {
+        result = await bot.syncRoomBotMls(roomIdValue, botId)
+      } catch {}
+      const status = result?.status ?? bot.grantMlsSyncStatus(roomIdValue, botId)
+      if (status === 'synced') {
+        await load().catch(() => {})
+        setStatus(i18n.t('bots.roomGrantsMlsSynced'))
+        return true
+      }
+      const poll = async () => {
+        mlsPollTimer = null
+        if (signal.aborted) return
+        const current = bot.grantMlsSyncStatus(roomIdValue, botId)
+        if (current === 'synced') {
+          await load().catch(() => {})
+          setStatus(i18n.t('bots.roomGrantsMlsSynced'))
+          return
+        }
+        mlsPollTimer = setTimeout(poll, 1000)
+        mlsPollTimer?.unref?.()
+      }
+      mlsPollTimer = setTimeout(poll, 1000)
+      mlsPollTimer?.unref?.()
+      return false
+    }
+
     const renderAvailable = () => {
       title(i18n.t('bots.roomGrantsAdd'))
       if (available.length === 0) {
@@ -201,9 +242,13 @@
           return
         }
         setStatus(i18n.t('bots.roomGrantsSaving'))
-        await bot.grantBot(roomId, { capsule_id: selectedCapsuleId, scopes })
+        const grant = await bot.grantBot(roomId, { capsule_id: selectedCapsuleId, scopes })
         await load()
-        setStatus(i18n.t('bots.roomGrantsSaved'))
+        if (grantRequiresMls(grant?.scopes ?? scopes)) {
+          await waitForMlsSync(grant)
+        } else {
+          setStatus(i18n.t('bots.roomGrantsSaved'))
+        }
       }), { signal })
       content.append(selectLabel, capsWrap, addBtn)
     }
@@ -248,10 +293,17 @@
           cardBody.className = 'bots-grants__card-body'
           const metaLine = document.createElement('p')
           metaLine.className = 'bots-grants__summary'
+          const contentGrant = view.scopes.includes('read_content')
+          const mlsStatus = contentGrant && view.status !== 'revoked'
+            ? (view.mlsState === 'joined'
+                ? i18n.t('bots.roomGrantsMlsSynced')
+                : i18n.t('bots.roomGrantsMlsPending'))
+            : ''
           metaLine.textContent = [
             view.status,
             view.version ? `v${view.version}` : '',
             view.mode,
+            mlsStatus,
             view.revokeGraceUntil ? `${i18n.t('bots.roomGrantsGraceUntil')}: ${view.revokeGraceUntil}` : ''
           ].filter(Boolean).join(' · ')
           card.appendChild(cardTitle)
@@ -346,9 +398,13 @@
           saveBtn.textContent = i18n.t('bots.roomGrantsSaveScopes')
           saveBtn.addEventListener('click', () => run(async () => {
             setStatus(i18n.t('bots.roomGrantsSaving'))
-            await bot.patchGrant(roomId, view.botId, selectedScopes(card))
+            const updated = await bot.patchGrant(roomId, view.botId, selectedScopes(card))
             await load()
-            setStatus(i18n.t('bots.roomGrantsSaved'))
+            if (grantRequiresMls(updated?.scopes ?? selectedScopes(card))) {
+              await waitForMlsSync(updated ?? { room_id: roomId, bot_id: view.botId })
+            } else {
+              setStatus(i18n.t('bots.roomGrantsSaved'))
+            }
           }), { signal })
           actions.appendChild(saveBtn)
           if (view.status === 'upgrade_pending') {
@@ -359,9 +415,13 @@
             reapproveBtn.textContent = i18n.t('bots.roomGrantsReapprove')
             reapproveBtn.addEventListener('click', () => run(async () => {
               setStatus(i18n.t('bots.roomGrantsSaving'))
-              await bot.reapproveGrant(roomId, view.botId, selectedScopes(card))
+              const reapproved = await bot.reapproveGrant(roomId, view.botId, selectedScopes(card))
               await load()
-              setStatus(i18n.t('bots.roomGrantsSaved'))
+              if (grantRequiresMls(reapproved?.scopes ?? selectedScopes(card))) {
+                await waitForMlsSync(reapproved ?? { room_id: roomId, bot_id: view.botId })
+              } else {
+                setStatus(i18n.t('bots.roomGrantsSaved'))
+              }
             }), { signal })
             actions.appendChild(reapproveBtn)
           }
@@ -374,7 +434,11 @@
             setStatus(i18n.t('bots.roomGrantsRemoving'))
             const restoredCapsuleId = raw.capsule_id ?? raw.capsuleId ?? view.capsuleId ?? view.capsule_id
             const restoredScopes = Array.isArray(view.scopes) ? [...view.scopes] : []
+            clearMlsPoll()
             await bot.revokeGrant(roomId, view.botId)
+            if (view.scopes.includes('read_content')) {
+              void crypto.mlsSync.processPendingRemoves({ roomId }).catch(() => {})
+            }
             await load()
             setStatus(i18n.t('bots.roomGrantsRemoved'))
             if (!restoredCapsuleId || restoredScopes.length === 0) return
@@ -387,9 +451,13 @@
             undoBtn.textContent = i18n.t('bots.roomGrantsUndo')
             undoBtn.addEventListener('click', () => run(async () => {
               setStatus(i18n.t('bots.roomGrantsSaving'))
-              await bot.grantBot(roomId, { capsule_id: restoredCapsuleId, scopes: restoredScopes })
+              const restored = await bot.grantBot(roomId, { capsule_id: restoredCapsuleId, scopes: restoredScopes })
               await load()
-              setStatus(i18n.t('bots.roomGrantsRestored'))
+              if (grantRequiresMls(restored?.scopes ?? restoredScopes)) {
+                await waitForMlsSync(restored ?? { room_id: roomId, bot_id: view.botId })
+              } else {
+                setStatus(i18n.t('bots.roomGrantsRestored'))
+              }
             }), { signal })
             undoRow.appendChild(undoBtn)
             content.appendChild(undoRow)

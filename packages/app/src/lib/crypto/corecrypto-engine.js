@@ -1,8 +1,7 @@
 /**
  * MLS engine backed by Wire CoreCrypto (client spec §3.5).
  *
- * Mirrors the shape of the ts-mls engine (`mls-engine.js`) so callers can be
- * switched over. CoreCrypto owns its keystore, and commits are transport-driven:
+ * CoreCrypto owns its keystore, and commits are transport-driven:
  * a commit is merged only after `sendCommitBundle` succeeds, so the transport
  * is where the welcome and commit are delivered to the server.
  */
@@ -140,6 +139,7 @@ export async function createCoreCryptoEngine(options) {
     pendingMeta = {
       roomId,
       targetUserId: meta.targetUserId ?? null,
+      targetBotId: meta.targetBotId ?? null,
       targetClientId: meta.targetClientId ?? null,
       pendingAddId: meta.pendingAddId ?? null
     }

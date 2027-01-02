@@ -3,46 +3,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  createMlsEngine,
   decryptPreferenceValue,
   deriveAesGcmKey,
   encryptPreferenceValue
-} from '../src/lib/crypto/mls-engine.js'
+} from '../src/lib/crypto/preferences-crypto.js'
 import { createSockudoClient } from '../src/lib/realtime/sockudo-client.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import syncPlugin from '../src/plugins/sync-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
 
-
-test('ts-mls RFC 9420 engine creates group, adds member via Welcome, and encrypts/decrypts application messages', async () => {
-  const alice = createMlsEngine()
-  const bob = createMlsEngine()
-
-  const kpAlice = await alice.generateKeyPackage('alice@atoll')
-  const kpBob = await bob.generateKeyPackage('bob@atoll')
-
-  const created = await alice.createGroup('room-mls-1', kpAlice)
-  assert.equal(created.epoch, 0)
-
-  const added = await alice.addMember('room-mls-1', kpBob.encodedKeyPackage)
-  assert.equal(added.epoch, 1)
-  assert.ok(added.welcome)
-
-  const joined = await bob.joinFromWelcome('room-mls-1', {
-    welcome: added.welcome,
-    keyPackage: kpBob.keyPackage,
-    privateKeyPackage: kpBob.privateKeyPackage,
-    ratchetTree: added.ratchetTree
-  })
-  assert.equal(joined.epoch, 1)
-
-  const sealed = await alice.encryptMessage('room-mls-1', 'Secret MLS message!')
-  assert.equal(typeof sealed.ciphertext, 'string')
-
-  const opened = await bob.decryptMessage('room-mls-1', sealed.ciphertext)
-  assert.equal(opened.kind, 'applicationMessage')
-  assert.equal(opened.plaintext, 'Secret MLS message!')
-})
 
 test('AES-256-GCM preferences encryption round-trips structured values', async () => {
   const key = await deriveAesGcmKey(crypto.getRandomValues(new Uint8Array(32)))
