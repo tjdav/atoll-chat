@@ -172,7 +172,8 @@ export default async function globalSetup() {
         ATOLL_RUNTIME_MASTER_KEY: Buffer.alloc(32, 9).toString('base64url'),
         ATOLL_RUNTIME_KEYSTORE_PATH: runtimeKeystore,
         ATOLL_RUNTIME_POLL_MS: '100',
-        ATOLL_RUNTIME_HEARTBEAT_MS: '5000'
+        ATOLL_RUNTIME_HEARTBEAT_MS: '5000',
+        BOT_RUNTIME_MLS_ENABLED: process.env.BOT_RUNTIME_MLS_ENABLED ?? 'true'
       },
       join(tmpDir, 'runtime.log')
     )

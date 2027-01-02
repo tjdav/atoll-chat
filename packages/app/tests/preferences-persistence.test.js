@@ -158,6 +158,21 @@ test('reload applies rows written by another device and notifies subscribers', a
   assert.equal(prefs.get('app:theme'), 'light')
 })
 
+test('reload waits for pending local writes instead of dropping them', async () => {
+  const { open } = await createContext()
+  const prefs = await open()
+  await prefs.ready()
+  const seen = []
+  prefs.subscribe('app:theme', (value) => seen.push(value))
+
+  prefs.set('app:theme', 'dark')
+  assert.equal(await prefs.reload(), true)
+  assert.equal(prefs.get('app:theme'), 'dark')
+  assert.equal(seen.at(-1), 'dark')
+  await prefs.settled()
+  assert.equal(prefs.get('app:theme'), 'dark')
+})
+
 test('a preference.updated event refetches the key and notifies subscribers', async () => {
   setSessionToken('test-token')
   const events = {}

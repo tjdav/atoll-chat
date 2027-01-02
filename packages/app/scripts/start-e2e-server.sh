@@ -57,6 +57,8 @@ if [ "${ATOLL_E2E_BOTS:-0}" = "1" ]; then
   export BOT_RUNTIME_ENROLLMENT_TOKEN="${BOT_RUNTIME_ENROLLMENT_TOKEN:-e2e-runtime-token}"
   export BOT_OPERATOR_QUEUE_ENABLED="${BOT_OPERATOR_QUEUE_ENABLED:-true}"
   export BOT_SERVER_SIGNING_KEY_PATH="${BOT_SERVER_SIGNING_KEY_PATH:-$ATOLL_E2E_DIR/bot-server-signing.key}"
+  export BOT_MLS_CONTENT_ENABLED="${BOT_MLS_CONTENT_ENABLED:-true}"
+  export BOT_MLS_DOMAIN="${BOT_MLS_DOMAIN:-127.0.0.1}"
 fi
 
 # Realtime relay (opt-in): with ATOLL_E2E_REALTIME=1 and a local Sockudo

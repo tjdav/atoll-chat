@@ -159,7 +159,8 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Capsule slot surface docking + action bridge | app | `bot-platform.spec.js:708` | covered | Docks into chat header slot, sends command, hides from modal catalog; desktop/tablet/mobile axe audits. |
 | Capsule rail/list/detail surface docking | app | `bot-platform.spec.js:830` | covered | Opens docked into native rail/list/detail shell regions via catalog, emits commands, closes via button/Escape; mobile/tablet/desktop axe audits. |
 | Capsule overlay surface focus, Escape and floating drag behavior | app | `bot-platform.spec.js:1005` | covered | Modal/sheet/popover/floating dialog semantics, focus trap, Escape/focus restore, floating drag persistence across mobile/tablet/desktop; axe audits. |
-| Capsule build/deploy/provision/grant/surface action/result | live | `bot-platform-live.spec.js:13` | covered | Real Rust server + SQLite, bobtail-engine and bot runtime (`ATOLL_E2E_BOTS=1`); verifies activated version, room grant, generated UI action and decrypted durable result. |
+| Capsule build/deploy/provision/grant/surface action/result | live | `bot-platform-live.spec.js:21` | covered | Real Rust server + SQLite, bobtail-engine and bot runtime (`ATOLL_E2E_BOTS=1`); verifies activated version, room grant, generated UI action and decrypted durable result. |
+| `keyword-alert` CoreCrypto MLS grant → decrypt → reply → revoke | live | `bot-platform-live.spec.js:115` | covered | Browser UI build/approve with keyword/reply slots, `read_content` + `post_message` grant and MLS join, decrypted plain-text `replyTo` reply, non-exposure in ciphertext/sync, case-sensitive non-match and grant revoke. |
 
 ### security
 

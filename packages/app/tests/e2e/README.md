@@ -17,13 +17,14 @@ Playwright's `global-setup.js` automatically:
 - `extensions-live.spec.js`: Live browser UI flows across `core.admin`, `core.chat`, `core.links`, `core.settings`, `core.profile`, `V2-209` capabilities probe, `core.hangouts`, `core.calls`, and `core.join` with strict `/api/v1/*` error guards and SQLite persistence checks.
 - `account-security-live.spec.js`: Recovery-code regeneration and deleting a throwaway account from the settings.
 - `realtime-typing.spec.js`: Typing indicators over a local Sockudo relay (opt-in, see below).
-- `bot-platform-live.spec.js`: Opt-in (`ATOLL_E2E_BOTS=1`) full bot flow: build/preview/deploy a Magic 8-Ball Capsule through the UI, wait for runtime provisioning, compile/create/activate version 1.0.0, grant it to a room, open the generated surface and verify the decrypted durable action result.
+- `bot-platform-live.spec.js`: Opt-in (`ATOLL_E2E_BOTS=1`) live bot flows: build/preview/deploy a Magic 8-Ball Capsule through the UI, wait for runtime provisioning, compile/create/activate version 1.0.0, grant it to a room, open the generated surface and verify the decrypted durable action result; and build/approve a `keyword-alert` Capsule, grant `read_content` + `post_message`, wait for CoreCrypto MLS join, verify a decrypted plain-text `replyTo` reply to a matching human message, verify ciphertext/sync do not expose plaintext, check case-sensitive non-matches, and revoke the room grant.
 
 ## Bot Platform (optional)
 Set `ATOLL_E2E_BOTS=1` to have the harness also build and start `bobtail-engine` and
-`atoll-bot-runtime`, configure `BOTS_ENABLED` / `CAPSULES_ENABLED` and the engine/runtime tokens,
-and run the live bot spec. Without the flag the bot spec is skipped and the server starts with
-bots disabled.
+`atoll-bot-runtime`, configure `BOTS_ENABLED` / `CAPSULES_ENABLED`, enable bot MLS content
+(`BOT_MLS_CONTENT_ENABLED=true`, `BOT_MLS_DOMAIN=127.0.0.1`, runtime `BOT_RUNTIME_MLS_ENABLED=true`)
+and the engine/runtime tokens, then run the live bot spec. Without the flag the bot spec is
+skipped and the server starts with bots and bot MLS content disabled.
 
 ```sh
 ATOLL_E2E_BOTS=1 pnpm --filter @atoll/app exec playwright test --config playwright.e2e.config.js tests/e2e/bot-platform-live.spec.js
@@ -54,6 +55,7 @@ The flag is opt-in; default dev startup stays offline-usable.
 - `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`). An explicit external server is reused as-is; `ATOLL_E2E_BOTS=1` only starts local bot services.
 - `ATOLL_E2E_BOTS` — Set to `1` to build/start the bot engine and runtime and enable the live bot platform spec.
 - `BOT_ENGINE_URL`, `BOT_ENGINE_SERVICE_TOKEN`, `BOT_RUNTIME_ENROLLMENT_TOKEN` — Override the default local bot service endpoint/tokens.
+- `BOT_MLS_CONTENT_ENABLED`, `BOT_MLS_DOMAIN`, `BOT_RUNTIME_MLS_ENABLED` — Override the live bot MLS content defaults (`true`, `127.0.0.1`, `true`); the browser CoreCrypto domain follows `location.hostname`.
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.
 
 ## Troubleshooting

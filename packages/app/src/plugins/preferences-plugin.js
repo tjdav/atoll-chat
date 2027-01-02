@@ -215,6 +215,7 @@ export default definePlugin({
          */
         reload: async () => {
           await loading
+          await writes
           if (!repo) return false
           const next = new Map()
           for (const row of await repo.all()) {

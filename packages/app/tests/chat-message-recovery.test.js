@@ -314,6 +314,92 @@ test('history sync fills a missing wire for a pending row and opens it', async (
   }
 })
 
+test('history sync preserves reply_to on inserted and updated rows', async () => {
+  const state = { hasGroup: true, plaintext: encodeMessage('Reply body'), decrypts: 0 }
+  const harness = await createRecoveryHarness({ mlsState: state })
+  const originalFetch = globalThis.fetch
+  try {
+    const roomId = 'room-recovery-reply-to'
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-reply',
+      room_id: roomId,
+      sender_id: 'u-bob',
+      sender_type: 'user',
+      epoch: 0,
+      seq: 1,
+      content_type: 'application',
+      ciphertext: new Uint8Array([1]),
+      plaintext: 'Reply body',
+      reply_to: null,
+      created_at: 2000,
+      send_state: 'sent'
+    })
+    const wire = Uint8Array.from([3, 1, 4, 1, 5])
+    const wireB64 = Buffer.from(wire).toString('base64url')
+    setSessionToken('token')
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/messages?limit=100')) {
+        return {
+          ok: true,
+          json: async () => ({
+            messages: [
+              {
+                id: 'm-target',
+                room_id: roomId,
+                sender_id: 'u-alice',
+                epoch: 0,
+                seq: 0,
+                content_type: 'application',
+                ciphertext: wireB64,
+                reply_to: null,
+                created_at: new Date(1000).toISOString()
+              },
+              {
+                id: 'm-reply',
+                room_id: roomId,
+                sender_id: 'u-bob',
+                epoch: 0,
+                seq: 1,
+                content_type: 'application',
+                ciphertext: wireB64,
+                reply_to: 'm-target',
+                created_at: new Date(2000).toISOString()
+              },
+              {
+                id: 'm-followup',
+                room_id: roomId,
+                sender_id: 'u-bob',
+                epoch: 0,
+                seq: 2,
+                content_type: 'application',
+                ciphertext: wireB64,
+                reply_to: 'm-reply',
+                created_at: new Date(3000).toISOString()
+              }
+            ],
+            has_more: false
+          })
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+
+    const list = await harness.chat.listMessages(roomId)
+    assert.equal(list.length, 3)
+    const updated = await harness.db.repos.messages.get('m-reply')
+    assert.equal(updated.reply_to, 'm-target')
+    const inserted = await harness.db.repos.messages.get('m-followup')
+    assert.equal(inserted.reply_to, 'm-reply')
+    assert.equal(list.find((message) => message.id === 'm-reply').replyTo.id, 'm-target')
+    assert.equal(list.find((message) => message.id === 'm-followup').replyTo.id, 'm-reply')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
 test('a pending row with an empty wire recovers through the ciphertext endpoint', async () => {
   const state = { hasGroup: true, plaintext: encodeMessage('Repaired message'), decrypts: 0 }
   const harness = await createRecoveryHarness({ mlsState: state })

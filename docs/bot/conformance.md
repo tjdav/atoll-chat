@@ -16,7 +16,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Settings scopes and encryption boundaries | `server/src/bot/settings.rs`, `server/src/routes/bot_user.rs` | `bot_m1_features`, `bot_m5_e2e`, client settings tests |
 | Commands, durable events, runtime results | `server/src/bot/commands.rs`, `events.rs`, `failures.rs`, `bot-runtime` | `bot_m1_core`, `bot_m2_runtime`, `bot_m5_e2e`, `bot_m5_runtime_failures`, `bot_m5_command_concurrency` |
 | Room messages, attachments, reactions, edits/deletes | `server/src/bot/messages.rs`, `attachments.rs`, `bot-runtime/src/runtime_host.rs` | `bot_m1_social`, `bot_m5_post_attachment`, `bot_m5_history_filters` |
-| `watch-pattern` content triggers and `keyword-alert` recipe | `server/crates/bot-runtime/src/{watch,engine}.rs`, `bobtail-engine/recipes/keyword-alert.json` | `bot_mls_runtime` (live MLS decrypt→match→reply→revoke), `bobtail-engine` unit/integration, `bot-runtime` watch tests |
+| `watch-pattern` content triggers and `keyword-alert` recipe | `server/crates/bot-runtime/src/{watch,engine}.rs`, `bobtail-engine/recipes/keyword-alert.json` | `bot_mls_runtime` (live MLS decrypt→match→reply→revoke), `bot-platform-live.spec.js` (browser CoreCrypto MLS grant→join→reply→revoke), `bobtail-engine` unit/integration, `bot-runtime` watch tests |
 | Surfaces, overlays, sequences, expiry | `server/src/bot/surfaces.rs`, client `surface-state.js` | server surface tests, `bot-surface-state`, `bot-surface-layout`, `bot-capsule-surfaces` |
 | Publisher keys and encrypted room messaging | `server/src/bot/messages.rs`, `packages/app/src/lib/bot/publisher-keys.js` | `bot_m1_social`, `bot-publisher-keys`, `bot-publisher-key-lifecycle`, `bot-message-rendering` |
 | Assets, bindings, key-wrap rotation, `atoll://` | `server/src/bot/assets.rs`, client `lib/bot/assets.js`, `capsule-host.js` | `bot_m1_social`, `bot-capsule-assets`, `bot-asset-management`, `capsule-action-asset-bridge` |
@@ -42,7 +42,7 @@ about gaps that remain open; rejected/reserved features stay in
 | Slash commands, results, local messages, inbox | `lib/bot/{slash-commands,flows,command-result}.js`, `bots-detail-view.html` | `bot-slash`, `bot-command-result`, `bot-command-inbox-flows`, `bot-inbox-notifications` |
 | Publisher key publication | `plugins/{bot,chat}-plugin.js` | `bot-publisher-keys`, `bot-publisher-key-lifecycle` |
 | Sync hints and surfaces refresh | `sync-plugin.js`, `bot-plugin.js`, `bots-capsule-surfaces-modal.html` | `bot-sync-events`, `bot-surface-state` |
-| Live builder, runtime and engine browser flow | `scripts/start-e2e-server.sh`, `tests/e2e/global-setup.js`, `bots-builder-modal.html` | `tests/e2e/bot-platform-live.spec.js` (opt-in `ATOLL_E2E_BOTS=1`) |
+| Live builder, runtime, engine and MLS content browser flows | `scripts/start-e2e-server.sh`, `tests/e2e/global-setup.js`, `bots-builder-modal.html`, `bots-room-grants-modal.html` | `tests/e2e/bot-platform-live.spec.js` (opt-in `ATOLL_E2E_BOTS=1`; Magic 8-Ball surface flow + `keyword-alert` MLS grant/reply/revoke) |
 
 ## Open gaps (not yet complete)
 
