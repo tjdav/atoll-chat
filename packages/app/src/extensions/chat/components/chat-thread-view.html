@@ -40,7 +40,7 @@
   [hidden] { display: none !important; }
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
-  .chat-thread__empty { flex: 1; min-height: 160px; }
+  .chat-thread__empty { flex: 1; min-height: 160px; --color-icon-duotone: var(--color-icon-duotone-on-wallpaper); }
   .chat-thread__skeleton { display: block; flex: 1; min-height: 200px; }
   .chat-thread__loading { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
   .chat-thread__skeleton-bubbles { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -403,7 +403,7 @@
       } else {
         const stateIcon = document.createElement('ui-icon')
         stateIcon.setAttribute('size', 'xs')
-        stateIcon.setAttribute('variant', 'bold-duotone')
+        stateIcon.setAttribute('variant', 'bold')
         stateIcon.setAttribute('aria-hidden', 'true')
         paintStateIcon(stateIcon)
         stateEl.prepend(stateIcon)
@@ -606,6 +606,7 @@
         const icon = document.createElement('ui-icon')
         icon.setAttribute('name', 'clapperboard-play')
         icon.setAttribute('size', 'xs')
+        icon.setAttribute('variant', 'bold')
         icon.setAttribute('aria-hidden', 'true')
         badge.appendChild(icon)
         if (Number(meta.duration) > 0) {
@@ -1646,7 +1647,7 @@
         const iconEl = document.createElement('ui-icon')
         iconEl.setAttribute('name', icon)
         iconEl.setAttribute('size', 'sm')
-        iconEl.setAttribute('variant', 'bold-duotone')
+        iconEl.setAttribute('variant', 'bold')
         iconEl.setAttribute('aria-hidden', 'true')
         button.appendChild(iconEl)
         let suppressNextClick = false

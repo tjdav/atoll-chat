@@ -165,7 +165,7 @@ a { color: var(--color-accent-text); }
 .c-btn--secondary { background: transparent; border-color: var(--color-border); color: var(--color-text-primary); }
 .c-btn--secondary:hover { background: var(--color-surface-1); }
 .c-btn--secondary:active { background: var(--color-surface-2); }
-.c-btn--danger { background: var(--color-danger); color: var(--color-text-inverse); --color-icon-duotone: var(--color-icon-duotone-on-fill); }
+.c-btn--danger { background: var(--color-danger); color: var(--color-text-inverse); --color-icon-duotone: var(--color-icon-duotone-on-danger-fill); }
 .c-btn--sm { min-height: 32px; padding: 0 var(--space-3); font-size: var(--font-size-xs); }
 @media (pointer: coarse) { .c-btn--sm { min-height: 44px; min-width: 44px; } }
 .c-btn--icon {

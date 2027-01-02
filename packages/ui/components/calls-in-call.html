@@ -104,13 +104,13 @@
   .incall__control:focus-visible { outline: none; }
   .incall__control:focus-visible .incall__ctrl { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .incall__ctrl[data-active="true"] { background: var(--color-call-focus-ring); border-color: transparent; color: var(--color-call-control-off-text); --color-icon-duotone: var(--color-icon-duotone-on-light-fill); }
-  .incall__ctrl[data-muted="true"] { background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); --color-icon-duotone: var(--color-icon-duotone-on-dark-fill); }
+  .incall__ctrl[data-muted="true"] { background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); --color-icon-duotone: var(--color-call-duotone-on-danger); }
   .incall__ctrl-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-xs); line-height: 1.2; font-weight: var(--font-weight-medium); color: var(--color-call-muted); }
   .incall__control:has(.incall__ctrl[data-active="true"]) .incall__ctrl-label { color: var(--color-call-focus-ring); }
   .incall__control:has(.incall__ctrl[data-muted="true"]) .incall__ctrl-label { color: var(--color-call-danger-text); }
   .incall__ctrl-label--end { color: var(--color-call-text); }
   .incall__end-row { display: flex; justify-content: center; width: 100%; }
-  .incall__end { width: 64px; height: 64px; background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); --color-icon-duotone: var(--color-icon-duotone-on-dark-fill); }
+  .incall__end { width: 64px; height: 64px; background: var(--color-call-danger); border-color: transparent; color: var(--color-call-text); --color-icon-duotone: var(--color-call-duotone-on-danger); }
   .incall__control:hover .incall__end { background: var(--color-call-danger); filter: brightness(0.94); }
   .incall__control:active .incall__end { background: var(--color-call-danger); filter: brightness(0.88); transform: scale(0.96); }
   .incall[data-phone="false"] .incall__controls { flex-direction: row; align-items: flex-start; justify-content: center; gap: var(--space-6); padding-top: var(--space-4); }
