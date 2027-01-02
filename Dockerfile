@@ -34,6 +34,7 @@ RUN apt-get update \
 WORKDIR /src/server
 COPY server/Cargo.toml server/Cargo.lock ./
 COPY server/crates ./crates
+COPY server/vendor ./vendor
 # Pre-build dependencies against a dummy target so source changes reuse
 # the cached dependency layer.
 RUN mkdir -p src && printf 'fn main() {}\n' > src/main.rs \
