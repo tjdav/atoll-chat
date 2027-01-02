@@ -1919,7 +1919,9 @@ export default definePlugin({
                   const serverSeq = Number(entry.seq ?? existing.seq ?? 0)
                   const cursorChanged = Number(existing.epoch ?? 0) !== serverEpoch ||
                     Number(existing.seq ?? 0) !== serverSeq
-                  if (missingWire || cursorChanged) {
+                  const serverReplyTo = entry.reply_to ?? null
+                  const replyToChanged = (existing.reply_to ?? null) !== serverReplyTo
+                  if (missingWire || cursorChanged || replyToChanged) {
                     const serverType = normalizeContentType(entry.content_type ?? existing.content_type)
                     const contentType = isProtocolContentType(existing.content_type)
                       ? existing.content_type
@@ -1936,7 +1938,7 @@ export default definePlugin({
                       (serverBotLeaf ?? null) !== (existing.bot_key_leaf_index ?? null) ||
                       (serverBotSignature ?? null) !== (existing.bot_signature ?? null)
                     await sqlite.driver.run(
-                      'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, sender_type = ?, bot_key_leaf_index = ?, bot_signature = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
+                      'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, sender_type = ?, bot_key_leaf_index = ?, bot_signature = ?, reply_to = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
                       [
                         missingWire ? bytes : existing.ciphertext,
                         serverEpoch,
@@ -1946,6 +1948,7 @@ export default definePlugin({
                         serverSenderType,
                         serverBotLeaf,
                         serverBotSignature,
+                        serverReplyTo,
                         decryptState,
                         createdAt,
                         existing.message_id
@@ -1983,6 +1986,7 @@ export default definePlugin({
                   seq: Number(entry.seq ?? 0),
                   content_type: normalizeContentType(entry.content_type),
                   ciphertext: bytes,
+                  reply_to: entry.reply_to ?? null,
                   edit_of: entry.edit_of ?? null,
                   edit_sequence: Number(entry.edit_sequence ?? 0),
                   edited_at: entry.edited_at ? Date.parse(entry.edited_at) || null : null,
