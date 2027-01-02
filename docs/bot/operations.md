@@ -80,6 +80,18 @@ explicit `(room_id, bot_id)` membership state in `bot_mls_memberships`:
   posted application messages emit best-effort, `read_content`-gated `room.content_available`
   metadata events with no ciphertext or plaintext; event quota exhaustion never fails message
   submission. Runtime workloads persist their own per-room cursor and catch up from the stream.
+- The runtime keeps one unconsumed normal KeyPackage per bot and replenishes it after claim,
+  consume or Welcome join. Each bot has a per-bot SQLCipher CoreCrypto database under the runtime
+  data directory derived from the keystore parent (`mls/<bot_id>.sqlite3`); its random database key
+  is sealed in the encrypted runtime keystore and the database is deleted on bot deletion or key
+  rotation. Key rotation keeps the stable `bot-{bot_id}` CoreCrypto ClientId, rotates the
+  credential/KeyPackage and resets local group state while the server queues repair pending-adds.
+- Runtime content catch-up drains `GET /api/v1/bots/me/rooms/{room_id}/content` per joined room
+  using the persisted opaque message-ID cursor, processing commits in logical epoch order before
+  subsequent epoch messages. `room-key` messages yield only the derived `room_history_key`
+  (`HKDF-SHA256(..., "room-history-v1")`), never the raw RMK. `room_history_key`, cursors and local
+  groups are cleared immediately when `read_content` is removed or the grant is revoked. Missing
+  local groups or decrypt failures call the bot self-repair endpoint so failures surface on health.
 - The server never stores decrypted message plaintext. Runtime MLS state and derived room-history
   keys live only in the runtime's encrypted per-bot storage.
 
@@ -145,7 +157,7 @@ Useful server test binaries include:
   `bot_m5_upgrade_e2e` (migrations, failure pinning, reapproval), `bot_m5_ops_maintenance`,
   `bot_m5_lifecycle_cascades`, `bot_m5_runtime_failures`, `bot_m5_manage_sessions`,
   `bot_m5_post_attachment`, `bot_m5_history_filters`, `bot_m5_public_bot_metadata`,
-  `bot_m5_backup_restore`.
+  `bot_m5_backup_restore`, `bot_mls_runtime`.
 - Security/limits: `bot_m5_security_limits` (membership/role checks, payload/rate/state/timer quotas,
   credential boundary confusion, command/result ownership and idempotency) and
   `bot_m5_command_concurrency` (concurrent request-id retries and result-finalization races).

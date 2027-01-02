@@ -28,6 +28,28 @@ pub struct StoredBot {
     pub state_seed: Option<String>,
     #[serde(default)]
     pub key_bundle_version: u64,
+    /// Server-supplied CoreCrypto MLS domain for this bot's stable ClientId.
+    #[serde(default)]
+    pub mls_domain: Option<String>,
+    /// Whether the server reports MLS content membership enabled for the bot.
+    #[serde(default)]
+    pub mls_content_enabled: bool,
+    /// Random per-bot SQLCipher database key sealed inside this encrypted keystore.
+    #[serde(default)]
+    pub mls_database_key: Option<String>,
+    /// Rooms whose MLS group state was joined locally.
+    #[serde(default)]
+    pub mls_joined_rooms: Vec<String>,
+    /// Persisted opaque content-stream cursor per room.
+    #[serde(default)]
+    pub content_cursors: HashMap<String, String>,
+    /// Derived `room_history_key` values per room (never the full RMK).
+    #[serde(default)]
+    pub room_history_keys: HashMap<String, String>,
+    /// Recently processed MLS Welcome ids (bounded) used to distinguish
+    /// duplicate Welcome delivery from a new repair-generation Welcome.
+    #[serde(default)]
+    pub mls_processed_welcomes: Vec<String>,
 }
 
 impl StoredBot {

@@ -135,6 +135,8 @@ files = [
     "bot_m1_engine",
     "bot_m1_engine_telemetry",
     "bot_m2_runtime",
+    "bot_mls_runtime",
+    "bot_mls_server",
     "bot_m5_e2e",
     "bot_m5_operator_e2e",
     "bot_m5_ops_maintenance",

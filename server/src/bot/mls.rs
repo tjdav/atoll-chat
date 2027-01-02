@@ -1010,26 +1010,30 @@ pub async fn content_stream(
         return Err(ApiError::Conflict("mls_not_joined".to_string()));
     }
 
-    let (after_epoch, after_seq) = if let Some(cursor) = after {
+    let (after_epoch, after_seq, after_commit) = if let Some(cursor) = after {
         let cursor = cursor.trim();
         if cursor.is_empty() || cursor.len() > 128 {
             return Err(ApiError::BadRequest("invalid_cursor".to_string()));
         }
-        let row: Option<(i64, i64)> =
-            sqlx::query_as("SELECT epoch, seq FROM room_messages WHERE id = ? AND room_id = ?")
-                .bind(cursor)
-                .bind(room_id)
-                .fetch_optional(&state.pool)
-                .await?;
-        let Some((epoch, seq)) = row else {
+        let row: Option<(i64, i64, String)> = sqlx::query_as(
+            "SELECT epoch, seq, content_type FROM room_messages WHERE id = ? AND room_id = ?",
+        )
+        .bind(cursor)
+        .bind(room_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        let Some((epoch, seq, content_type)) = row else {
             return Err(ApiError::BadRequest("invalid_cursor".to_string()));
         };
-        (epoch, seq)
+        (epoch, seq, i64::from(content_type == "commit"))
     } else {
-        (membership.joined_epoch, membership.joined_seq)
+        (membership.joined_epoch, membership.joined_seq, 0)
     };
 
     let max_limit = limit.clamp(1, 500);
+    // Commits are stored at their pre-commit epoch with seq 0, but logically
+    // follow all application/proposal rows of that epoch. Ordering commits
+    // after the epoch's messages keeps opaque cursors monotonic across epochs.
     let rows = sqlx::query(
         r#"
         SELECT m.id, m.room_id, m.sender_type, m.sender_user_id, m.sender_client_id,
@@ -1041,8 +1045,22 @@ pub async fn content_stream(
           AND m.edit_of IS NULL
           AND m.content_type IN ('application', 'commit', 'proposal')
           AND NOT (m.sender_type = 'bot' AND m.bot_id = ?)
-          AND (m.epoch > ? OR (m.epoch = ? AND m.seq > ?))
-        ORDER BY m.epoch ASC, m.seq ASC, m.id ASC
+          AND (
+              m.epoch > ?
+              OR (
+                  m.epoch = ?
+                  AND (
+                      (CASE WHEN m.content_type = 'commit' THEN 1 ELSE 0 END) > ?
+                      OR (
+                          (CASE WHEN m.content_type = 'commit' THEN 1 ELSE 0 END) = ?
+                          AND m.seq > ?
+                      )
+                  )
+              )
+          )
+        ORDER BY m.epoch ASC,
+                 CASE WHEN m.content_type = 'commit' THEN 1 ELSE 0 END ASC,
+                 m.seq ASC, m.id ASC
         LIMIT ?
         "#,
     )
@@ -1050,6 +1068,8 @@ pub async fn content_stream(
     .bind(bot_id)
     .bind(after_epoch)
     .bind(after_epoch)
+    .bind(after_commit)
+    .bind(after_commit)
     .bind(after_seq)
     .bind(max_limit + 1)
     .fetch_all(&state.pool)

@@ -532,6 +532,105 @@ impl ServerApi {
         self.request(Method::GET, &path, Some(bot_token), None).await
     }
 
+    pub async fn bot_keypackages_count(&self, bot_token: &str) -> Result<Value, ApiError> {
+        self.request(
+            Method::GET,
+            "/api/v1/bots/me/keypackages/count",
+            Some(bot_token),
+            None,
+        )
+        .await
+    }
+
+    pub async fn upload_bot_keypackages(
+        &self,
+        bot_token: &str,
+        payload: Value,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            "/api/v1/bots/me/keypackages",
+            Some(bot_token),
+            Some(&payload),
+        )
+        .await
+    }
+
+    pub async fn list_bot_welcomes(&self, bot_token: &str) -> Result<Value, ApiError> {
+        self.request(
+            Method::GET,
+            "/api/v1/bots/me/welcomes",
+            Some(bot_token),
+            None,
+        )
+        .await
+    }
+
+    pub async fn get_bot_welcome(
+        &self,
+        bot_token: &str,
+        welcome_id: &str,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::GET,
+            &format!("/api/v1/bots/me/welcomes/{}", urlencode(welcome_id)),
+            Some(bot_token),
+            None,
+        )
+        .await
+    }
+
+    pub async fn consume_bot_welcome(
+        &self,
+        bot_token: &str,
+        welcome_id: &str,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            &format!("/api/v1/bots/me/welcomes/{}/consume", urlencode(welcome_id)),
+            Some(bot_token),
+            None,
+        )
+        .await
+    }
+
+    pub async fn bot_content(
+        &self,
+        bot_token: &str,
+        room_id: &str,
+        after: Option<&str>,
+        limit: i64,
+    ) -> Result<Value, ApiError> {
+        let mut path = format!(
+            "/api/v1/bots/me/rooms/{}/content?limit={}",
+            urlencode(room_id),
+            limit
+        );
+        if let Some(cursor) = after {
+            path.push_str("&after=");
+            path.push_str(&urlencode(cursor));
+        }
+        self.request(Method::GET, &path, Some(bot_token), None).await
+    }
+
+    pub async fn request_bot_self_repair(
+        &self,
+        bot_token: &str,
+        room_id: &str,
+        reason: &str,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            &format!(
+                "/api/v1/bots/me/rooms/{}/mls/self-repair",
+                urlencode(room_id)
+            ),
+            Some(bot_token),
+            Some(&json!({ "reason": reason })),
+        )
+        .await
+    }
+
     pub async fn publish_surface_state(
         &self,
         bot_token: &str,
