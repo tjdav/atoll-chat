@@ -75,6 +75,7 @@ pub struct PendingRemove {
     pub id: String,
     pub room_id: String,
     pub target_user_id: Option<String>,
+    pub target_bot_id: Option<String>,
     pub target_client_id: Option<String>,
     pub queued_at: DateTime<Utc>,
     pub stale_at: Option<DateTime<Utc>>,
@@ -109,6 +110,7 @@ pub enum RoomMemberItem {
 
 pub enum MlsTarget<'a> {
     User(&'a str),
+    Bot(&'a str),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -131,6 +133,7 @@ pub struct AddMemberOutcome {
 pub struct PendingAddView {
     pub id: String,
     pub target_user_id: Option<String>,
+    pub target_bot_id: Option<String>,
     pub target_client_id: String,
     pub key_package_id: String,
     pub cipher_suite: i64,
@@ -953,7 +956,7 @@ pub async fn list_pending_removes(
 
     let rows = sqlx::query(
         r#"
-        SELECT id, room_id, target_user_id, target_client_id, queued_at, stale_at, remove_confirmed_at
+        SELECT id, room_id, target_user_id, target_bot_id, target_client_id, queued_at, stale_at, remove_confirmed_at
         FROM pending_mls_removes
         WHERE room_id = ? AND consumed_at IS NULL AND cancelled_at IS NULL
         ORDER BY queued_at ASC, id ASC
@@ -969,6 +972,7 @@ pub async fn list_pending_removes(
             id: row.get("id"),
             room_id: row.get("room_id"),
             target_user_id: row.get("target_user_id"),
+            target_bot_id: row.get("target_bot_id"),
             target_client_id: row.get("target_client_id"),
             queued_at: row.get("queued_at"),
             stale_at: row.get("stale_at"),
@@ -1003,18 +1007,19 @@ pub async fn consume_pending_remove(
     struct RemoveDetails {
         consumed_at: Option<DateTime<Utc>>,
         target_user_id: Option<String>,
+        target_bot_id: Option<String>,
         target_client_id: Option<String>,
     }
 
     let row: Option<RemoveDetails> =
-        sqlx::query_as("SELECT consumed_at, target_user_id, target_client_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
+        sqlx::query_as("SELECT consumed_at, target_user_id, target_bot_id, target_client_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
             .bind(remove_id)
             .bind(room_id)
             .fetch_optional(&mut *tx)
             .await?;
 
-    let (consumed_at_opt, target_user_id, target_client_id) = match row {
-        Some(r) => (r.consumed_at, r.target_user_id, r.target_client_id),
+    let (consumed_at_opt, target_user_id, target_bot_id, target_client_id) = match row {
+        Some(r) => (r.consumed_at, r.target_user_id, r.target_bot_id, r.target_client_id),
         None => return Err(RoomError::RemoveNotFound),
     };
 
@@ -1033,6 +1038,10 @@ pub async fn consume_pending_remove(
     .bind(room_id)
     .execute(&mut *tx)
     .await?;
+
+    if let Some(ref tb_id) = target_bot_id {
+        crate::bot::mls::mark_removed_in_tx(&mut tx, room_id, tb_id).await?;
+    }
 
     let mut seq_targets: Vec<(String, i64)> = Vec::new();
 
@@ -1055,6 +1064,7 @@ pub async fn consume_pending_remove(
     let room_payload = serde_json::json!({
         "room_id": room_id,
         "target_user_id": target_user_id,
+        "target_bot_id": target_bot_id,
         "target_client_id": target_client_id,
         "confirmed_at": now.to_rfc3339(),
     });
@@ -1070,6 +1080,7 @@ pub async fn consume_pending_remove(
         let user_payload = serde_json::json!({
             "room_id": room_id,
             "target_user_id": target_user_id,
+            "target_bot_id": target_bot_id,
             "target_client_id": target_client_id,
             "confirmed_at": now.to_rfc3339(),
             "user_seq": user_seq,
@@ -1440,23 +1451,37 @@ pub async fn queue_pending_mls_remove_for_client(
     target: MlsTarget<'_>,
     target_client_id: Option<&str>,
 ) -> Result<String, RoomError> {
-    let target_user_id = match target {
-        MlsTarget::User(uid) => uid,
-    };
-
     let remove_id = Ulid::new().to_string();
-    sqlx::query(
-        r#"
-        INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_client_id)
-        VALUES (?, ?, ?, ?)
-        "#,
-    )
-    .bind(&remove_id)
-    .bind(room_id)
-    .bind(target_user_id)
-    .bind(target_client_id)
-    .execute(&mut *tx)
-    .await?;
+    match target {
+        MlsTarget::User(uid) => {
+            sqlx::query(
+                r#"
+                INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_client_id)
+                VALUES (?, ?, ?, ?)
+                "#,
+            )
+            .bind(&remove_id)
+            .bind(room_id)
+            .bind(uid)
+            .bind(target_client_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        MlsTarget::Bot(bot_id) => {
+            sqlx::query(
+                r#"
+                INSERT INTO pending_mls_removes (id, room_id, target_bot_id, target_client_id)
+                VALUES (?, ?, ?, ?)
+                "#,
+            )
+            .bind(&remove_id)
+            .bind(room_id)
+            .bind(bot_id)
+            .bind(target_client_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
 
     Ok(remove_id)
 }
@@ -1471,25 +1496,40 @@ pub async fn queue_pending_mls_add_batch(
 ) -> Result<Vec<QueuedAdd>, RoomError> {
     let mut queued_adds = Vec::new();
 
-    let target_user_id = match target {
-        MlsTarget::User(uid) => uid,
-    };
-
     for (client_id, key_package_id) in key_package_selections {
         let add_id = Ulid::new().to_string();
-        sqlx::query(
-            r#"
-            INSERT INTO pending_mls_adds (id, room_id, target_user_id, target_client_id, key_package_id)
-            VALUES (?, ?, ?, ?, ?)
-            "#,
-        )
-        .bind(&add_id)
-        .bind(room_id)
-        .bind(target_user_id)
-        .bind(client_id)
-        .bind(key_package_id)
-        .execute(&mut *tx)
-        .await?;
+        match target {
+            MlsTarget::User(target_user_id) => {
+                sqlx::query(
+                    r#"
+                    INSERT INTO pending_mls_adds (id, room_id, target_user_id, target_client_id, key_package_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    "#,
+                )
+                .bind(&add_id)
+                .bind(room_id)
+                .bind(target_user_id)
+                .bind(client_id)
+                .bind(key_package_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+            MlsTarget::Bot(target_bot_id) => {
+                sqlx::query(
+                    r#"
+                    INSERT INTO pending_mls_adds (id, room_id, target_bot_id, target_client_id, key_package_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    "#,
+                )
+                .bind(&add_id)
+                .bind(room_id)
+                .bind(target_bot_id)
+                .bind(client_id)
+                .bind(key_package_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
 
         queued_adds.push(QueuedAdd {
             add_id,
@@ -1519,7 +1559,7 @@ pub async fn list_pending_adds(
 
     let rows = sqlx::query(
         r#"
-        SELECT p.id, p.target_user_id, p.target_client_id,
+        SELECT p.id, p.target_user_id, p.target_bot_id, p.target_client_id,
                p.key_package_id, p.queued_at, p.repair, kp.cipher_suite, kp.key_package
         FROM pending_mls_adds p
         JOIN key_packages kp ON kp.id = p.key_package_id
@@ -1537,6 +1577,7 @@ pub async fn list_pending_adds(
         pending_adds.push(PendingAddView {
             id: row.get("id"),
             target_user_id: row.get("target_user_id"),
+            target_bot_id: row.get("target_bot_id"),
             target_client_id: row.get("target_client_id"),
             key_package_id: row.get("key_package_id"),
             cipher_suite: row.get("cipher_suite"),
@@ -1737,13 +1778,13 @@ async fn select_client_key_package(
     Ok(pkg)
 }
 
-async fn fetch_pending_add_view(
+pub(crate) async fn fetch_pending_add_view(
     tx: &mut sqlx::SqliteConnection,
     add_id: &str,
 ) -> Result<PendingAddView, RoomError> {
     let row = sqlx::query(
         r#"
-        SELECT p.id, p.target_user_id, p.target_client_id,
+        SELECT p.id, p.target_user_id, p.target_bot_id, p.target_client_id,
                p.key_package_id, p.queued_at, p.repair, kp.cipher_suite, kp.key_package
         FROM pending_mls_adds p
         JOIN key_packages kp ON kp.id = p.key_package_id
@@ -1757,6 +1798,7 @@ async fn fetch_pending_add_view(
     Ok(PendingAddView {
         id: row.get("id"),
         target_user_id: row.get("target_user_id"),
+        target_bot_id: row.get("target_bot_id"),
         target_client_id: row.get("target_client_id"),
         key_package_id: row.get("key_package_id"),
         cipher_suite: row.get("cipher_suite"),

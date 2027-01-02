@@ -204,6 +204,21 @@ pub async fn post_bot_message(
             .await?;
     tx.commit().await?;
 
+    crate::bot::mls::spawn_content_wakeups(
+        state,
+        crate::bot::mls::RoomContentWakeup {
+            room_id: room_id.to_string(),
+            message_id: message_id.clone(),
+            epoch,
+            seq: next_seq,
+            content_type: "application".to_string(),
+            sender_type: "bot".to_string(),
+            sender_user_id: Some(auth.owner_user_id.clone()),
+            sender_bot_id: Some(auth.bot_id.clone()),
+            created_at: created_at.to_rfc3339(),
+        },
+    );
+
     let channel = format!("private-room-{}", room_id);
     let mut event_payload = json!({
         "id": message_id,
@@ -454,6 +469,7 @@ pub struct BotHistoryMessage {
     pub room_id: String,
     pub sender_type: String,
     pub sender_id: String,
+    pub sender_client_id: String,
     pub bot_id: Option<String>,
     pub epoch: i64,
     pub seq: i64,
@@ -501,14 +517,17 @@ pub async fn bot_room_history(
     require_capability(&state.pool, &auth.bot_id, room_id, "read_history").await?;
     let rows = sqlx::query(
         r#"
-        SELECT id, room_id, sender_user_id, client_id_dummy, sender_type, bot_id, epoch, seq,
+        SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq,
                content_type, ciphertext, reply_to, attachment_ids_json, created_at, deleted_at
         FROM (
-            SELECT m.id, m.room_id, m.sender_user_id, m.sender_client_id AS client_id_dummy,
+            SELECT m.id, m.room_id, m.sender_user_id, m.sender_client_id,
                    m.sender_type, m.bot_id, m.epoch, m.seq, m.content_type, m.ciphertext,
                    m.reply_to, m.attachment_ids_json, m.created_at, m.deleted_at
             FROM room_messages m
             WHERE m.room_id = ?
+              AND m.deleted_at IS NULL
+              AND m.edit_of IS NULL
+              AND NOT (m.sender_type = 'bot' AND m.bot_id = ?)
               AND (? IS NULL OR m.epoch = ?)
               AND (? IS NULL OR m.created_at >= ?)
               AND (? IS NULL OR m.content_type = ?)
@@ -531,6 +550,7 @@ pub async fn bot_room_history(
         "#,
     )
     .bind(room_id)
+    .bind(&auth.bot_id)
     .bind(epoch)
     .bind(epoch)
     .bind(&granted_at)
@@ -553,6 +573,7 @@ pub async fn bot_room_history(
         let sender_type: String = row.try_get("sender_type").unwrap_or_else(|_| "user".to_string());
         let bot_id: Option<String> = row.try_get("bot_id").ok().flatten();
         let sender_user_id: String = row.try_get("sender_user_id")?;
+        let sender_client_id: String = row.try_get("sender_client_id")?;
         let ciphertext: Vec<u8> = row.try_get("ciphertext")?;
         let attachment_json: Option<String> = row.try_get("attachment_ids_json").ok().flatten();
         out.push(BotHistoryMessage {
@@ -564,6 +585,7 @@ pub async fn bot_room_history(
                 sender_user_id
             },
             sender_type,
+            sender_client_id,
             bot_id,
             epoch: row.try_get("epoch")?,
             seq: row.try_get("seq")?,

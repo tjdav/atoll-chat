@@ -137,6 +137,17 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     .execute(&pool)
     .await
     .unwrap();
+    let user_after_id = "after-grant-user-message";
+    sqlx::query(
+        "INSERT INTO room_messages (id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, created_at) VALUES (?, ?, ?, 'client_owner', 0, 100, 'application', ?, datetime('now', '+1 minute'))",
+    )
+    .bind(user_after_id)
+    .bind(&room_id)
+    .bind(&owner_id)
+    .bind(b"user-ciphertext".as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
     let (status, history) = request_json(
         &app,
         Method::GET,
@@ -147,7 +158,11 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     .await;
     assert_eq!(status, StatusCode::OK, "{history}");
     let history_arr = history.as_array().unwrap();
-    assert!(history_arr.iter().any(|m| m["id"] == message_id), "history={history}");
+    assert!(history_arr.iter().any(|m| m["id"] == user_after_id), "history={history}");
+    assert!(
+        !history_arr.iter().any(|m| m["id"] == message_id),
+        "self-authored bot message must be excluded: {history}"
+    );
     assert!(!history_arr.iter().any(|m| m["id"] == old_id));
 
     // Publisher keys published by user and read by both user and bot.

@@ -40,7 +40,8 @@ pub struct UploadKeyPackagesResponse {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ClaimKeyPackageRequest {
-    pub user_id: String,
+    pub user_id: Option<String>,
+    pub bot_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -59,7 +60,10 @@ pub struct DeleteKeyPackagesResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ClaimKeyPackageResponse {
     pub id: String,
-    pub user_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_id: Option<String>,
     pub client_id: String,
     pub cipher_suite: i64,
     /// Base64url encoded binary MLS KeyPackage (§7.5)
@@ -222,8 +226,14 @@ pub async fn claim(
     auth: AuthUser,
     Json(payload): Json<ClaimKeyPackageRequest>,
 ) -> Result<Json<ClaimKeyPackageResponse>, ApiError> {
-    if payload.user_id.trim().is_empty() {
-        return Err(ApiError::BadRequest("user_id required".into()));
+    let target_user_id = payload.user_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let target_bot_id = payload.bot_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    match (target_user_id, target_bot_id) {
+        (Some(_), Some(_)) => {
+            return Err(ApiError::BadRequest("user_id_or_bot_id_required".into()))
+        }
+        (None, None) => return Err(ApiError::BadRequest("user_id required".into())),
+        _ => {}
     }
 
     // Rate limiting: minute window
@@ -262,11 +272,16 @@ pub async fn claim(
         });
     }
 
-    let claimed = key_packages::claim_key_package(&state.pool, &payload.user_id).await?;
+    let claimed = if let Some(bot_id) = target_bot_id {
+        key_packages::claim_key_package_for_bot(&state.pool, bot_id).await?
+    } else {
+        key_packages::claim_key_package(&state.pool, target_user_id.unwrap()).await?
+    };
 
     let response = ClaimKeyPackageResponse {
         id: claimed.id,
         user_id: claimed.user_id,
+        bot_id: claimed.bot_id,
         client_id: claimed.client_id,
         cipher_suite: claimed.cipher_suite,
         key_package_data: STANDARD.encode(&claimed.key_package_data),

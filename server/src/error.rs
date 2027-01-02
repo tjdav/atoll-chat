@@ -249,6 +249,7 @@ impl From<KeyPackageError> for ApiError {
                 ApiError::NotFound("no_packages_available".to_string())
             }
             KeyPackageError::UserNotFound => ApiError::NotFound("user_not_found".to_string()),
+            KeyPackageError::BotNotFound => ApiError::NotFound("bot_not_found".to_string()),
         }
     }
 }

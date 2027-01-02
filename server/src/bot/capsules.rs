@@ -707,7 +707,14 @@ pub async fn deploy_capsule(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    runtime::provision_bot_assignment(&state.pool, &bot_id, &capsule_id).await?;
+    runtime::provision_bot_assignment(
+        &state.pool,
+        &bot_id,
+        &capsule_id,
+        state.config.bot.mls_domain.as_deref(),
+        state.config.bot.mls_content_enabled,
+    )
+    .await?;
     audit(
         &state.pool,
         Some(owner_user_id),
@@ -1343,7 +1350,14 @@ pub async fn activate_version(
             Some(&bot_id),
             Some(&version_id),
             "runtime.activate_capsule_version",
-            json!({ "botId": bot_id, "capsuleId": capsule_id, "versionId": version_id, "version": version }),
+            json!({
+                "botId": bot_id,
+                "capsuleId": capsule_id,
+                "versionId": version_id,
+                "version": version,
+                "mlsContentEnabled": state.config.bot.mls_content_enabled,
+                "mlsDomain": state.config.bot.mls_domain
+            }),
         )
         .await;
     }

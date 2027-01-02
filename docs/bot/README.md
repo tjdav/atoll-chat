@@ -30,7 +30,8 @@ runbooks. [`conformance.md`](conformance.md) traces implemented areas to code an
    provisioning generates the bot identity, command and MLS keys, submits them to the server and
    records the KT leaf.
 3. **Grant to a room** — a room owner/admin approves an explicit capability subset. Content
-   capabilities add the bot to the room member list/MLS flow; expanded capabilities on upgrade
+   capabilities (`read_content`, including dependency closure) add the bot as a full CoreCrypto
+   MLS member via `bot-{bot_id}` pending adds/welcomes/removes; expanded capabilities on upgrade
    require room re-approval (`upgrade_pending`).
 4. **Invoke** — room members use namespaced slash commands, command palette entries, generated
    Capsule UI actions or direct API calls. Commands are encrypted to the bot command key, stored
@@ -48,8 +49,10 @@ runbooks. [`conformance.md`](conformance.md) traces implemented areas to code an
 
 Bot platform features are off by default. Read [`operations.md`](operations.md) for the complete
 environment matrix and defaults. The main switches are `BOTS_ENABLED`, `CAPSULES_ENABLED`,
-`BOT_ENGINE_AVAILABLE`, `BOT_ENGINE_URL`, `BOT_RUNTIME_ENROLLMENT_TOKEN`, and the optional
-`BOT_OPERATOR_QUEUE_ENABLED`, `BOT_WEBHOOKS_ENABLED`, and `BOT_LLM_PROXY_ENABLED` flags.
+`BOT_ENGINE_AVAILABLE`, `BOT_ENGINE_URL`, `BOT_RUNTIME_ENROLLMENT_TOKEN`, the MLS content
+switches `BOT_MLS_CONTENT_ENABLED` / `BOT_RUNTIME_MLS_ENABLED` plus required `BOT_MLS_DOMAIN`,
+and the optional `BOT_OPERATOR_QUEUE_ENABLED`, `BOT_WEBHOOKS_ENABLED`, and `BOT_LLM_PROXY_ENABLED`
+flags.
 
 The authoritative HTTP contract is generated at [`../openapi.json`](../openapi.json) from the
 server route annotations. Keep it in sync with `server openapi generate --out docs/openapi.json`.

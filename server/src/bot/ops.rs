@@ -158,6 +158,11 @@ pub async fn bot_health(
         let cnt: i64 = crow.try_get("cnt")?;
         commands.insert(state, json!(cnt));
     }
+    let mls_memberships = crate::bot::mls::list_memberships_for_bot(pool, bot_id).await?;
+    let mls_failure_count: u64 = mls_memberships
+        .iter()
+        .map(|m| m.failure_count as u64)
+        .sum();
     Ok(json!({
         "botId": bot_id,
         "status": row.try_get::<String, _>("status")?,
@@ -180,7 +185,10 @@ pub async fn bot_health(
         "lastSuccessAt": health_row
             .as_ref()
             .and_then(|r| r.try_get::<Option<DateTime<Utc>>, _>("last_success_at").ok().flatten()),
-        "commandStates": Value::Object(commands)
+        "commandStates": Value::Object(commands),
+        "mlsClientId": crate::bot::mls::bot_client_id(bot_id),
+        "mlsMemberships": mls_memberships,
+        "mlsFailureCount": mls_failure_count
     }))
 }
 
@@ -600,6 +608,11 @@ pub async fn admin_remove_bot(
             .fetch_optional(&state.pool)
             .await?;
     let capsule_id = capsule_id.ok_or_else(|| ApiError::NotFound("bot_not_found".to_string()))?;
+    let runtime_id: Option<String> =
+        sqlx::query_scalar("SELECT runtime_id FROM runtime_assignments WHERE bot_id = ? LIMIT 1")
+            .bind(bot_id)
+            .fetch_optional(&state.pool)
+            .await?;
     record_bot_audit(
         &state.pool,
         None,
@@ -613,6 +626,19 @@ pub async fn admin_remove_bot(
         .bind(&capsule_id)
         .execute(&state.pool)
         .await?;
+    if let Some(rt) = runtime_id {
+        // The bot identity (and any bot-bound job) is gone; enqueue an
+        // unbound revoke job so the runtime wipes the bot's encrypted DB/key.
+        let _ = runtime::create_job(
+            &state.pool,
+            &rt,
+            None,
+            None,
+            "runtime.revoke_bot",
+            json!({ "botId": bot_id, "reason": "admin_remove" }),
+        )
+        .await;
+    }
     audit(
         &state.pool,
         Some(actor_id),
